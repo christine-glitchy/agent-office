@@ -388,6 +388,119 @@ function roomFloor(g: Ctx, rb: RoomBox, dept: string | undefined, x: number, y: 
   rug(g, x, y, w, h, color);
 }
 
+// ---- the campus's ground, one tile at a time ---------------------------------------------------
+
+/** Lawn: soft grass with a few darker blades. */
+function grassTile(g: Ctx, x: number, y: number, r: () => number) {
+  const base = shade(P.leaves[1], 0.38);
+  rect(g, x, y, TILE, TILE, base);
+  for (let k = 0; k < 6; k++) rect(g, x + Math.floor(r() * 15), y + Math.floor(r() * 14), 1, 2, shade(base, -0.12));
+  if (r() > 0.86) rect(g, x + 3 + Math.floor(r() * 9), y + 3 + Math.floor(r() * 9), 2, 2, P.rugs[Math.floor(r() * P.rugs.length)]);
+}
+
+/** Paved path: offset pearl slabs with grout lines. */
+function pathTile(g: Ctx, x: number, y: number, i: number, j: number) {
+  const [a, b, grout] = [P.stone[1], P.stone[0], P.stone[2]];
+  rect(g, x, y, TILE, TILE, (i + j) % 3 === 0 ? b : a);
+  rect(g, x, y + 7, TILE, 1, grout);
+  rect(g, x, y + 15, TILE, 1, grout);
+  rect(g, x + (j % 2 ? 4 : 12), y, 1, 7, grout);
+  rect(g, x + (j % 2 ? 12 : 4), y + 8, 1, 7, grout);
+}
+
+/** Performance Centre: sprung maple boards, the same in every theme, as dance floors are. */
+function danceTile(g: Ctx, x: number, y: number, j: number, r: () => number) {
+  const tones = ["#e9cfa9", "#e3c69d", "#eed6b3"];
+  for (let row = 0; row < 4; row++) {
+    const py = y + row * 4;
+    rect(g, x, py, TILE, 4, tones[Math.floor(r() * tones.length)]);
+    rect(g, x, py + 3, TILE, 1, "#d4b386");
+    rect(g, x + ((j * 4 + row) * 5) % 16, py, 1, 3, "#d4b386");
+  }
+}
+
+/** Sound Lab: deep studio carpet, ribbed like acoustic felt. */
+function studioTile(g: Ctx, x: number, y: number) {
+  const base = shade(P.carpet, -0.28);
+  rect(g, x, y, TILE, TILE, base);
+  g.fillStyle = shade(base, -0.08);
+  for (let k = 1; k < TILE; k += 3) g.fillRect(x + k, y, 1, TILE);
+}
+
+/** The Styling Room: pearl and blush salon tiles. */
+function salonTile(g: Ctx, x: number, y: number, i: number, j: number) {
+  const a = P.wallFace;
+  const b = shade(P.rugs[3], 0.32);
+  for (let v = 0; v < 2; v++) for (let u = 0; u < 2; u++) rect(g, x + u * 8, y + v * 8, 8, 8, (u + v + i + j) % 2 ? a : b);
+}
+
+/** Artist Lounge: plush carpet, in the theme's lobby colour, softened. */
+function loungeTile(g: Ctx, x: number, y: number, i: number, j: number, r: () => number) {
+  const base = shade(P.lobbyRug, 0.42);
+  rect(g, x, y, TILE, TILE, base);
+  for (let k = 0; k < 5; k++) rect(g, x + Math.floor(r() * 15), y + Math.floor(r() * 15), 1, 1, shade(base, -0.06));
+  if ((i + j) % 4 === 0) {
+    rect(g, x + 7, y + 6, 1, 3, shade(base, 0.25));
+    rect(g, x + 6, y + 7, 3, 1, shade(base, 0.25));
+  }
+}
+
+/** Starship Lobby: polished marble in big squares, with a faint vein. */
+function lobbyTile(g: Ctx, x: number, y: number, i: number, j: number, r: () => number) {
+  const base = (i + j) % 2 ? P.stone[1] : shade(P.stone[1], -0.03);
+  rect(g, x, y, TILE, TILE, base);
+  rect(g, x, y, TILE, 1, shade(base, 0.06));
+  rect(g, x, y + 15, TILE, 1, shade(base, -0.1));
+  rect(g, x + 15, y, 1, TILE, shade(base, -0.1));
+  if (r() > 0.6) {
+    const vx = Math.floor(r() * 10) + 2;
+    for (let k = 0; k < 6; k++) rect(g, x + vx + k, y + 3 + Math.floor(k * 1.5), 1, 1, shade(base, -0.06));
+  }
+}
+
+/** Comeback Café: a checkerboard floor. */
+function cafeTile(g: Ctx, x: number, y: number, i: number, j: number) {
+  const a = P.keys;
+  const b = shade(P.rugs[0], 0.25);
+  for (let v = 0; v < 2; v++) for (let u = 0; u < 2; u++) rect(g, x + u * 8, y + v * 8, 8, 8, (u + v) % 2 ? a : b);
+  void i;
+  void j;
+}
+
+/** A building's corridor: a soft runner carpet, flecked. */
+function corridorTile(g: Ctx, x: number, y: number, i: number, j: number) {
+  const base = P.carpet;
+  rect(g, x, y, TILE, TILE, base);
+  rect(g, x + ((i * 5 + j * 3) % 13) + 1, y + ((i * 3 + j * 7) % 13) + 1, 1, 1, shade(base, -0.08));
+  rect(g, x + ((i * 11 + j * 5) % 13) + 1, y + ((i * 7 + j * 11) % 13) + 1, 1, 1, shade(base, 0.3));
+}
+
+/** Dreamscape: the roof terrace's timber decking. */
+function deckTile(g: Ctx, x: number, y: number, i: number) {
+  const tones = ["#d8b892", "#d1b08a", "#dcbf9a"];
+  for (let k = 0; k < 4; k++) {
+    rect(g, x + k * 4, y, 4, TILE, tones[(i + k) % 3]);
+    rect(g, x + k * 4 + 3, y, 1, TILE, "#b8946c");
+  }
+  rect(g, x, y + ((i * 7) % 16), TILE, 1, "#c4a07a");
+}
+
+/** Draws one of the campus's own tiles (CT in campus/layout.ts). Says whether it drew it. */
+export function campusTile(g: Ctx, t: number, x: number, y: number, i: number, j: number, r: () => number): boolean {
+  if (t === 5) grassTile(g, x, y, r);
+  else if (t === 6) pathTile(g, x, y, i, j);
+  else if (t === 7) danceTile(g, x, y, j, r);
+  else if (t === 8) studioTile(g, x, y);
+  else if (t === 9) salonTile(g, x, y, i, j);
+  else if (t === 10) loungeTile(g, x, y, i, j, r);
+  else if (t === 11) lobbyTile(g, x, y, i, j, r);
+  else if (t === 12) cafeTile(g, x, y, i, j);
+  else if (t === 13) corridorTile(g, x, y, i, j);
+  else if (t === 14) deckTile(g, x, y, i);
+  else return false;
+  return true;
+}
+
 /** Draws the campus's floors and wall pieces. Says whether it drew `kind`, so the office skips it. */
 export function campusFloor(g: Ctx, kind: string, x: number, y: number, w: number, h: number, cut?: { x: number; y: number }): boolean {
   if (kind === "mirror-wall") mirrorWall(g, x, y);

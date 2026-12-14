@@ -4,7 +4,8 @@
 import { type Agent, type Room, areaColor } from "../api";
 import { Layout, PITCH, RoomBox, layoutOffice } from "./layout";
 import { themeDef } from "../themes";
-import { type Dept, deptsFor } from "../campus/departments";
+import { type Dept, deptDef, deptsFor } from "../campus/departments";
+import { campusLayout } from "../campus/layout";
 import { framesFor, lookId } from "../characters/looks";
 import { frameTop } from "../characters/registry";
 import { NavGrid, navFor } from "./nav";
@@ -14,7 +15,8 @@ export type Focus =
   | { kind: "agent"; id: string; name: string }
   | { kind: "cos"; name: string }
   | { kind: "hire"; roomId: string; roomName: string; slot: number }
-  | { kind: "addroom" }
+  /** The add-a-room plot; on the campus, a department building's plot for a new studio. */
+  | { kind: "addroom"; dept?: string; deptName?: string }
   | null;
 
 export interface WorldEvents {
@@ -22,7 +24,7 @@ export interface WorldEvents {
   onOpen(agentId: string): void;
   onCos(): void;
   onHire(roomId: string, roomName: string, slot: number): void;
-  onAddRoom(): void;
+  onAddRoom(dept?: string): void;
 }
 
 type Pose = "stand" | "sit" | "wave";
@@ -268,7 +270,9 @@ export class World {
       .sort((a, b) => (a.area ?? "").localeCompare(b.area ?? "") || a.name.localeCompare(b.name));
     const counts = new Map<string, number>();
     for (const a of workers) counts.set(a.roomId, (counts.get(a.roomId) ?? 0) + 1);
-    const layout = layoutOffice(rooms, counts);
+    // The IDOLVERSE themes build the campus, with each room in its department's building; Summer
+    // keeps the office.
+    const layout = this.theme && themeDef(this.theme).campus ? campusLayout(rooms, counts, depts) : layoutOffice(rooms, counts);
     if (layout.key !== this.layout?.key) this.rebuild(layout);
 
     const used = new Map<string, Set<number>>();
@@ -485,7 +489,7 @@ export class World {
     if (f.kind === "agent") this.ev.onOpen(f.id);
     else if (f.kind === "cos") this.ev.onCos();
     else if (f.kind === "hire") this.ev.onHire(f.roomId, f.roomName, f.slot);
-    else this.ev.onAddRoom();
+    else this.ev.onAddRoom(f.dept);
   }
 
   private toWorld(cx: number, cy: number) {
@@ -575,11 +579,14 @@ export class World {
         });
       }
     }
-    const vacant = this.layout?.rooms.find((rb) => rb.vacant);
-    if (!best && vacant) {
+    for (const vacant of this.layout?.rooms.filter((rb) => rb.vacant) ?? []) {
+      if (best) break;
       const { x0, x1, y0, y1 } = vacant;
       const p = this.player;
-      if (p.x > x0 - 0.6 && p.x < x1 + 0.6 && p.y > y0 - 0.6 && p.y < y1 + 0.6) best = { kind: "addroom" };
+      if (p.x > x0 - 0.6 && p.x < x1 + 0.6 && p.y > y0 - 0.6 && p.y < y1 + 0.6) {
+        const dept = vacant.room.id.startsWith("vacant:") ? (vacant.room.id.slice(7) as Dept) : undefined;
+        best = dept ? { kind: "addroom", dept, deptName: deptDef(dept).name } : { kind: "addroom" };
+      }
     }
     const key = best ? JSON.stringify(best) : "";
     if (key !== this.focusKey) {
@@ -776,7 +783,7 @@ export class World {
     const sy = (y: number) => (y * TILE * s + ty) / this.dpr;
     // Each room's name hangs on the wall beside its door, where you walk past it.
     for (const rb of l.rooms)
-      this.plaque(g, sx(rb.sign.x), sy(rb.sign.y), rb.vacant ? "+ Add a room" : rb.room.name, this.waitingRooms.has(rb.room.id), rb.vacant, rb.sign.align);
+      this.plaque(g, sx(rb.sign.x), sy(rb.sign.y), rb.vacant ? (l.campus ? rb.room.name : "+ Add a room") : rb.room.name, this.waitingRooms.has(rb.room.id), rb.vacant, rb.sign.align);
     // The campus's open spaces wear their names in the theme's colour.
     for (const sg of this.signs) this.plaque(g, sx(sg.x), sy(sg.y), sg.text, false, false, sg.align ?? "center", scene().cosTag);
     for (const p of people) {

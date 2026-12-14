@@ -32,7 +32,7 @@ export function Office({
   onOpenAgent: (id: string) => void;
   onOpenCos: () => void;
   onHire: (roomId: string, roomName: string, slot: number) => void;
-  onAddRoom: () => void;
+  onAddRoom: (dept?: string) => void;
 }) {
   const host = useRef<HTMLDivElement>(null);
   const world = useRef<World | null>(null);
@@ -47,7 +47,7 @@ export function Office({
       onOpen: (id) => cb.current.onOpenAgent(id),
       onCos: () => cb.current.onOpenCos(),
       onHire: (roomId, roomName, slot) => cb.current.onHire(roomId, roomName, slot),
-      onAddRoom: () => cb.current.onAddRoom(),
+      onAddRoom: (dept) => cb.current.onAddRoom(dept),
     });
     world.current = w;
     onWorld(w);
@@ -86,7 +86,9 @@ export function Office({
         : focus?.kind === "hire"
           ? `Hire someone for ${focus.roomName}`
           : focus?.kind === "addroom"
-            ? "Add a room"
+            ? focus.deptName
+              ? `Add a studio to ${focus.deptName}`
+              : "Add a room"
             : null;
 
   return (

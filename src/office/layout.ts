@@ -63,6 +63,12 @@ export interface Layout {
   key: string;
   /** Each room's campus department, by room id, once the campus has dressed the office. */
   depts?: Record<string, string>;
+  /** Which building each tile belongs to, on the campus (see campus/layout.ts ZONE). */
+  zones?: Uint8Array;
+  /** Built as the IDOLVERSE campus: its floors are its tiles, with no rugs laid over rooms. */
+  campus?: boolean;
+  /** Each department building's own space, like the Sound Lab's vocal booths. */
+  amenities?: { dept: string; x0: number; y0: number; x1: number; y1: number }[];
   /** Signs for the open spaces, like the lobby and the café, in tiles. */
   signs?: { x: number; y: number; text: string; align?: "left" | "right" | "center" }[];
 }

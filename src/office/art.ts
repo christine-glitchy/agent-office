@@ -4,7 +4,7 @@ import { Layout, T, tileAt } from "./layout";
 
 import { type ThemeId, themeDef } from "../themes";
 import { PALETTES } from "../themes/palettes";
-import { CAMPUS_ART, campusFloor, campusRoomFloor } from "../campus/art";
+import { CAMPUS_ART, campusFloor, campusRoomFloor, campusTile } from "../campus/art";
 
 export const TILE = 16;
 
@@ -25,7 +25,9 @@ export const rect = (g: Ctx, x: number, y: number, w: number, h: number, c: stri
 };
 
 export function shade(hex: string, f: number): string {
-  const n = parseInt(hex.slice(1), 16);
+  // Takes "#rrggbb", or the "rgb(r,g,b)" shade itself returns, so shades can be shaded again.
+  const m = hex.match(/^rgb\((\d+),(\d+),(\d+)\)$/);
+  const n = m ? (+m[1] << 16) | (+m[2] << 8) | +m[3] : parseInt(hex.slice(1), 16);
   const ch = (s: number) => {
     const v = (n >> s) & 255;
     return Math.round(f < 0 ? v * (1 + f) : v + (255 - v) * f);
@@ -281,6 +283,9 @@ export function floorLayer(l: Layout): HTMLCanvasElement {
       const x = i * TILE;
       const y = j * TILE;
       const r = rng((i + 7) * 7919 + (j + 3) * 104729);
+      if (t > T.DOOR && campusTile(g, t, x, y, i, j, r)) continue;
+      // A campus doorway: a threshold of corridor boards.
+      if (t === T.DOOR && l.campus && campusTile(g, 13, x, y, i, j, r)) continue;
       if (t === T.VOID) rect(g, x, y, TILE, TILE, P.void);
       else if (t === T.WOOD) woodTile(g, x, y, r);
       else if (t === T.WALL) {
@@ -290,7 +295,8 @@ export function floorLayer(l: Layout): HTMLCanvasElement {
     }
   const X = (tx: number) => (tx - l.ox) * TILE;
   for (const rb of l.rooms) {
-    if (rb.vacant) continue;
+    // On the campus, a room's floor is its building's own tiles.
+    if (rb.vacant || l.campus) continue;
     const [rx, ry, rw, rh] = [X(rb.x0 + 1) + 6, (rb.y0 + 2) * TILE + 6, (rb.x1 - rb.x0 - 1) * TILE - 12, (rb.y1 - rb.y0 - 2) * TILE - 12];
     // On the campus, each room's floor is its department's.
     if (!campusRoomFloor(g, l, rb, rx, ry, rw, rh)) rug(g, rx, ry, rw, rh, P.rugs[rb.rug]);

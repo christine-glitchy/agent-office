@@ -2,8 +2,10 @@ import { useState } from "react";
 import { open } from "@tauri-apps/plugin-dialog";
 import { api } from "../api";
 import { Dialog } from "./Dialog";
+import { deptDef, type Dept } from "../campus/departments";
 
-export function AddRoomDialog({ host, onClose }: { host: string; onClose: () => void }) {
+/** Adds a folder as a room; from a campus building's plot, as a studio in that department. */
+export function AddRoomDialog({ host, dept, onAdded, onClose }: { host: string; dept?: Dept; onAdded?: (path: string) => void; onClose: () => void }) {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const pick = async () => {
@@ -13,6 +15,7 @@ export function AddRoomDialog({ host, onClose }: { host: string; onClose: () => 
     setBusy(true);
     try {
       await api.addRoom(dir);
+      onAdded?.(dir);
       onClose();
     } catch (e) {
       setError(String(e));
@@ -31,8 +34,8 @@ export function AddRoomDialog({ host, onClose }: { host: string; onClose: () => 
           </svg>
         </span>
       }
-      title="Add a room"
-      sub={<span>A room is a folder your agents work in, usually a code repo.</span>}
+      title={dept ? `New studio in ${deptDef(dept).name}` : "Add a room"}
+      sub={<span>{dept ? "A studio" : "A room"} is a folder your agents work in, usually a code repo.</span>}
     >
       <p className="topic">
         {host === "Orca" ? "Pick a folder and it's added to Orca." : "Pick a folder."} Its room appears here with a free desk,

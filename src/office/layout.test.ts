@@ -6,6 +6,7 @@ import { describe, expect, it } from "vitest";
 import type { Room } from "../api";
 import { THEMES } from "../themes";
 import { DEPTS, deptsFor } from "../campus/departments";
+import { campusLayout } from "../campus/layout";
 import { Layout, T, layoutOffice } from "./layout";
 import { NavGrid, navFor } from "./nav";
 
@@ -87,6 +88,60 @@ describe.each(DRESSINGS)("$name", ({ dress }) => {
     expect(look.tiles).toEqual(l.tiles);
     expect(look.rooms).toEqual(l.rooms);
     expect([look.cos, look.reception, look.spawn, look.entrance]).toEqual([l.cos, l.reception, l.spawn, l.entrance]);
+  });
+});
+
+/** Campuses from empty to large, with the rooms spread over the departments every which way. */
+function campuses(): { name: string; l: Layout }[] {
+  const out: { name: string; l: Layout }[] = [];
+  for (const n of [0, 1, 2, 3, 5, 7, 9, 12])
+    for (const pattern of [[0], [1], [3, 0, 1], [7, 2], [11, 0, 4, 1]])
+      for (let k = 0; k < DEPTS.length; k++) {
+        const rooms = Array.from({ length: n }, (_, i) => room(i));
+        const counts = new Map(rooms.map((r, i) => [r.id, pattern[i % pattern.length]]));
+        // Rotated, and every third room piled into the first department, so buildings differ in size.
+        const ids = rooms.map((r) => r.id);
+        const depts = deptsFor(ids.slice(k).concat(ids.slice(0, k)), {});
+        rooms.forEach((r, i) => i % 3 === 0 && depts.set(r.id, DEPTS[k].id));
+        out.push({ name: `${n} rooms, agents ${pattern.join("/")}, rotation ${k}`, l: campusLayout(rooms, counts, depts) });
+      }
+  return out;
+}
+
+describe("the campus", () => {
+  it.each(campuses())("$name: everywhere you need to go is reachable", ({ l }) => {
+    const nav = navFor(l);
+    expect(nav.walkable(l.spawn.x, l.spawn.y)).toBe(true);
+    const fail: string[] = [];
+    const check = (what: string, p: { x: number; y: number }, r = 0) => {
+      if (!reach(nav, l.spawn, p, r)) fail.push(`${what} at ${p.x.toFixed(2)},${p.y.toFixed(2)}`);
+    };
+    check("reception", l.cos, 2.1);
+    for (const d of doorSpots(l)) check("door", d, 0.5);
+    for (const a of l.amenities ?? []) check(`${a.dept} amenity`, { x: (a.x0 + a.x1 + 1) / 2, y: (a.y0 + a.y1 + 1) / 2 }, 1);
+    for (const rb of l.rooms) {
+      if (rb.vacant) check(`${rb.room.id} plot`, { x: (rb.x0 + rb.x1 + 1) / 2, y: (rb.y0 + rb.y1 + 1) / 2 });
+      rb.slots.forEach((s, i) => {
+        check(`${rb.room.id} desk ${i}, seated`, { x: s.x + 1, y: s.y + 1.75 }, 1.6);
+        check(`${rb.room.id} desk ${i}, hiring`, { x: s.x + 1, y: s.y + 2.2 }, 1.1);
+        check(`${rb.room.id} desk ${i}, waving`, { x: s.x + 2.5, y: s.y + 1.7 }, 1.6);
+      });
+    }
+    expect(fail).toEqual([]);
+  });
+
+  it("puts every room in its department's building, with a free desk", () => {
+    const rooms = [room(0), room(1), room(2)];
+    const depts = new Map([["r0", "sound" as const], ["r1", "sound" as const], ["r2", "lounge" as const]]);
+    const l = campusLayout(rooms, new Map([["r0", 4], ["r1", 0], ["r2", 2]]), depts);
+    const box = (id: string) => l.rooms.find((r) => r.room.id === id)!;
+    expect(box("r0").slots.length).toBeGreaterThanOrEqual(5);
+    expect(box("r1").slots.length).toBeGreaterThanOrEqual(1);
+    // Same building: the same columns.
+    expect(box("r0").x0).toBe(box("r1").x0);
+    expect(box("r2").x0).not.toBe(box("r0").x0);
+    // A plot for a new studio in every building.
+    expect(l.rooms.filter((r) => r.vacant)).toHaveLength(4);
   });
 });
 

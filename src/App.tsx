@@ -21,6 +21,7 @@ import { Toasts } from "./ui/Toasts";
 import { CharacterGallery } from "./ui/CharacterGallery";
 import { charactersReady, hasPack } from "./characters/registry";
 import { handOut, setLooks } from "./characters/looks";
+import type { Dept } from "./campus/departments";
 
 type Open =
   // An agent's card; opened from the Screens view, it shows that screen and closes back to it.
@@ -29,7 +30,7 @@ type Open =
   | { kind: "screen"; screen: Screen }
   | { kind: "cos" }
   | { kind: "hire"; roomId: string; roomName: string; slot: number | null }
-  | { kind: "addroom" }
+  | { kind: "addroom"; dept?: Dept }
   | { kind: "settings" }
   | { kind: "characters"; who?: string }
   | { kind: "name" }
@@ -53,6 +54,17 @@ export default function App() {
   useEffect(() => {
     charactersReady.then(() => setCharsReady(true));
   }, []);
+  // A folder added from a building's plot joins that department once its room appears.
+  const [filing, setFiling] = useState<{ path: string; dept: Dept; at: number } | null>(null);
+  useEffect(() => {
+    if (!snap || !filing) return;
+    const room = snap.rooms.find((r) => r.path.replace(/\/+$/, "") === filing.path.replace(/\/+$/, ""));
+    if (room) {
+      api.setRoomStyle(room.id, filing.dept).catch(() => {});
+      setFiling(null);
+    } else if (Date.now() - filing.at > 60_000) setFiling(null);
+  }, [snap, filing]);
+
   // Anyone without a character is handed one from the pack that nobody else is wearing, and keeps it.
   const handedOut = useRef("");
   useEffect(() => {
@@ -164,7 +176,7 @@ export default function App() {
         onOpenAgent={(id) => setOpen({ kind: "agent", id })}
         onOpenCos={openCos}
         onHire={(roomId, roomName, slot) => setOpen({ kind: "hire", roomId, roomName, slot })}
-        onAddRoom={() => setOpen({ kind: "addroom" })}
+        onAddRoom={(dept?: string) => setOpen({ kind: "addroom", dept: dept as Dept | undefined })}
       />
       <Hud
         snap={snap}
@@ -265,7 +277,9 @@ export default function App() {
           onClose={close}
         />
       )}
-      {open?.kind === "addroom" && <AddRoomDialog host={host} onClose={close} />}
+      {open?.kind === "addroom" && (
+        <AddRoomDialog host={host} dept={open.dept} onAdded={(path) => open.dept && setFiling({ path, dept: open.dept, at: Date.now() })} onClose={close} />
+      )}
       {open?.kind === "settings" && <SettingsDialog setup={snap.setup} theme={theme} onClose={close} />}
       {open?.kind === "characters" && <CharacterGallery snap={snap} who={open.who} onClose={close} />}
       {open?.kind === "name" && <NameCosDialog name={snap.cosName} onClose={close} />}

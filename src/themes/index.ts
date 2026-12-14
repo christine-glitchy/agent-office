@@ -3,7 +3,6 @@
 // own furniture, as long as every room, desk and door stays where it is (see layout.test.ts).
 
 import { type Layout, dreamHouse } from "../office/layout";
-import { campus } from "../campus/campus";
 import type { Dept } from "../campus/departments";
 
 export type ThemeId = "pink-venom" | "dream" | "euphoria" | "midnight" | "summer";
@@ -18,6 +17,8 @@ export interface ThemeDef {
   cosTag: string;
   /** Who works here: people, or Summer's golden retrievers. */
   figures: "people" | "dogs";
+  /** Built as the IDOLVERSE campus (see campus/layout.ts), or as the office. */
+  campus: boolean;
   /** The theme's own furniture, on top of the office's rooms and desks, given each room's department. */
   dress: (l: Layout, depts: Map<string, Dept>) => Layout;
 }
@@ -31,7 +32,8 @@ export const THEMES: ThemeDef[] = [
     swatches: ["#ff4fa3", "#1e1a22", "#c9c5cf", "#f6b3d0"],
     cosTag: "#e2397f",
     figures: "people",
-    dress: campus,
+    campus: true,
+    dress: (l) => l,
   },
   {
     id: "dream",
@@ -40,7 +42,8 @@ export const THEMES: ThemeDef[] = [
     swatches: ["#9d88d0", "#fbf9fe", "#f3b9cf", "#c6def3"],
     cosTag: "#7d66c2",
     figures: "people",
-    dress: campus,
+    campus: true,
+    dress: (l) => l,
   },
   {
     id: "euphoria",
@@ -49,7 +52,8 @@ export const THEMES: ThemeDef[] = [
     swatches: ["#f6c6cf", "#fff9f1", "#bcd7ee", "#c48d7e"],
     cosTag: "#b8786a",
     figures: "people",
-    dress: campus,
+    campus: true,
+    dress: (l) => l,
   },
   {
     id: "midnight",
@@ -58,7 +62,8 @@ export const THEMES: ThemeDef[] = [
     swatches: ["#1a1c3d", "#7a5cf0", "#c6c9e2", "#3e74ff"],
     cosTag: "#3e74ff",
     figures: "people",
-    dress: campus,
+    campus: true,
+    dress: (l) => l,
   },
   {
     id: "summer",
@@ -67,6 +72,7 @@ export const THEMES: ThemeDef[] = [
     swatches: ["#f7b7d2", "#fff4f8", "#f6dc8a", "#ecb86c"],
     cosTag: "#c95b8f",
     figures: "dogs",
+    campus: false,
     dress: (l) => dreamHouse(l),
   },
 ];
