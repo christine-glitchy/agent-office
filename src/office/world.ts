@@ -3,7 +3,7 @@
 
 import { type Agent, type Room, areaColor } from "../api";
 import { Layout, PITCH, RoomBox, dreamHouse, layoutOffice } from "./layout";
-import { NavGrid } from "./nav";
+import { NavGrid, navFor } from "./nav";
 import { Dir, Frames, SCREEN, TILE, YOU, chairSprite, currentTheme, deskSprite, figureFrames, floorLayer, lookForAgent, outlined, propSprite, scene } from "./art";
 
 export type Focus =
@@ -357,27 +357,16 @@ export class World {
       CHAIR = outlined(chairSprite());
       furnished = currentTheme();
     }
-    const nav = new NavGrid(l.ox, 0, l.ox + l.w, l.h);
+    // Walls, solid furniture, desks and chairs: everything you can't walk through.
+    const nav = navFor(l, look);
     this.nav = nav;
-    // Walls and anything you can't walk through.
-    for (let j = 0; j < l.h; j++)
-      for (let i = 0; i < l.w; i++) {
-        const t = l.tiles[j * l.w + i];
-        if (t === 1 || t === 0) nav.block(i + l.ox, j, i + l.ox + 0.999, j + 0.999, 0.28);
-      }
     this.props = [];
     for (const p of look.props) {
       const s = propSprite(p.kind);
-      if (p.blocks) nav.block(p.x, p.y, p.x + p.w - 0.001, p.y + p.h - 0.001, 0.25);
       if (!s) continue;
       const bottom = (p.y + p.h) * TILE;
       this.props.push({ y: p.y + p.h, img: s.img, x: (p.x - l.ox) * TILE - 1, top: bottom - s.img.height + 1 });
     }
-    for (const rb of l.rooms)
-      for (const s of rb.slots) {
-        nav.block(s.x, s.y, s.x + 1.999, s.y + 0.999, 0.25);
-        nav.block(s.x + 0.6, s.y + 1, s.x + 1.4, s.y + 1.9, 0.12);
-      }
     for (const r of this.residents.values()) this.settle(r, true);
     if (this.first || !nav.walkable(this.player.x, this.player.y)) {
       this.player.x = l.spawn.x;

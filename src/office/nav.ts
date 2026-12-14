@@ -1,5 +1,7 @@
 // A walkability grid over the office floor (in tiles), used for collision and click-to-walk paths.
 
+import type { Layout } from "./layout";
+
 export const CELL = 0.25;
 
 export class NavGrid {
@@ -176,4 +178,22 @@ class MinHeap {
     [this.k[a], this.k[b]] = [this.k[b], this.k[a]];
     [this.p[a], this.p[b]] = [this.p[b], this.p[a]];
   }
+}
+
+/** Where you can walk in an office: walls, solid furniture, desks and chairs are blocked. `look`
+ * is the same office as the current theme dresses it, so its furniture is what blocks. */
+export function navFor(l: Layout, look: Layout = l): NavGrid {
+  const nav = new NavGrid(l.ox, 0, l.ox + l.w, l.h);
+  for (let j = 0; j < l.h; j++)
+    for (let i = 0; i < l.w; i++) {
+      const t = l.tiles[j * l.w + i];
+      if (t === 1 || t === 0) nav.block(i + l.ox, j, i + l.ox + 0.999, j + 0.999, 0.28);
+    }
+  for (const p of look.props) if (p.blocks) nav.block(p.x, p.y, p.x + p.w - 0.001, p.y + p.h - 0.001, 0.25);
+  for (const rb of l.rooms)
+    for (const s of rb.slots) {
+      nav.block(s.x, s.y, s.x + 1.999, s.y + 0.999, 0.25);
+      nav.block(s.x + 0.6, s.y + 1, s.x + 1.4, s.y + 1.9, 0.12);
+    }
+  return nav;
 }

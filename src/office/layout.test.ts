@@ -1,0 +1,94 @@
+// The office's ground rules, for every size of office and every way a theme dresses it: you can
+// walk to every door, every desk and the chief of staff, and dressing an office never moves a
+// room, a desk or a wall.
+
+import { describe, expect, it } from "vitest";
+import type { Room } from "../api";
+import { Layout, T, dreamHouse, layoutOffice } from "./layout";
+import { NavGrid, navFor } from "./nav";
+
+const room = (i: number): Room => ({ id: `r${i}`, name: `room ${i}`, original: `room ${i}`, path: `/r${i}`, kind: "repo", color: null, areas: [] });
+
+/** Offices from empty to large, with rooms from empty to full. */
+function offices(): { name: string; l: Layout }[] {
+  const out: { name: string; l: Layout }[] = [];
+  for (const n of [0, 1, 2, 3, 4, 5, 7, 9, 12])
+    for (const pattern of [[0], [1], [3, 0, 1], [7, 2], [11, 0, 4, 1]]) {
+      const rooms = Array.from({ length: n }, (_, i) => room(i));
+      const counts = new Map(rooms.map((r, i) => [r.id, pattern[i % pattern.length]]));
+      out.push({ name: `${n} rooms, agents ${pattern.join("/")}`, l: layoutOffice(rooms, counts) });
+    }
+  return out;
+}
+
+/** Every way a theme can dress an office. Add each new dressing here. */
+export const DRESSINGS: { name: string; dress: (l: Layout) => Layout }[] = [
+  { name: "office", dress: (l) => l },
+  { name: "dream house", dress: dreamHouse },
+];
+
+/** Whether you can walk to somewhere within `r` tiles of `to`: the range at which the office lets
+ * you talk to someone (1.6) or hire into a desk (1.1). */
+function reach(nav: NavGrid, from: { x: number; y: number }, to: { x: number; y: number }, r = 0) {
+  for (let dy = -r; dy <= r; dy += 0.25)
+    for (let dx = -r; dx <= r; dx += 0.25) {
+      const p = { x: to.x + dx, y: to.y + dy };
+      if (Math.hypot(dx, dy) > r || !nav.walkable(p.x, p.y)) continue;
+      const path = nav.path(from.x, from.y, p.x, p.y);
+      const end = path?.[path.length - 1];
+      if (end && Math.hypot(end.x - to.x, end.y - to.y) <= r + 0.3) return true;
+    }
+  return false;
+}
+
+/** The middle of every door tile. Doors are two tiles wide, and the walls either side pad into them. */
+function doorSpots(l: Layout) {
+  const spots: { x: number; y: number }[] = [];
+  for (let j = 0; j < l.h; j++)
+    for (let i = 0; i < l.w; i++) if (l.tiles[j * l.w + i] === T.DOOR) spots.push({ x: i + 0.5, y: j + 0.5 });
+  return spots;
+}
+
+describe.each(DRESSINGS)("$name", ({ dress }) => {
+  it.each(offices())("$name: everywhere you need to go is reachable", ({ l }) => {
+    const look = dress(l);
+    const nav = navFor(l, look);
+    expect(nav.walkable(l.spawn.x, l.spawn.y)).toBe(true);
+    const fail: string[] = [];
+    const check = (what: string, p: { x: number; y: number }, r = 0) => {
+      if (!reach(nav, l.spawn, p, r)) fail.push(`${what} at ${p.x.toFixed(2)},${p.y.toFixed(2)}`);
+    };
+    // Close enough to hand the chief of staff a task.
+    check("reception", l.cos, 2.1);
+    for (const d of doorSpots(l)) check("door", d, 0.5);
+    for (const rb of l.rooms) {
+      if (rb.vacant) check("the add-a-room plot", { x: (rb.x0 + rb.x1 + 1) / 2, y: (rb.y0 + rb.y1 + 1) / 2 });
+      rb.slots.forEach((s, i) => {
+        // Close enough to talk to whoever sits here, and to hire into it while it's free.
+        check(`${rb.room.id} desk ${i}, seated`, { x: s.x + 1, y: s.y + 1.75 }, 1.6);
+        check(`${rb.room.id} desk ${i}, hiring`, { x: s.x + 1, y: s.y + 2.2 }, 1.1);
+        // Close enough to someone standing beside it to wave you over.
+        check(`${rb.room.id} desk ${i}, waving`, { x: s.x + 2.5, y: s.y + 1.7 }, 1.6);
+      });
+    }
+    expect(fail).toEqual([]);
+  });
+
+  it.each(offices())("$name: dressing keeps every room, desk and wall", ({ l }) => {
+    const look = dress(l);
+    expect(look.tiles).toEqual(l.tiles);
+    expect(look.rooms).toEqual(l.rooms);
+    expect([look.cos, look.reception, look.spawn, look.entrance]).toEqual([l.cos, l.reception, l.spawn, l.entrance]);
+  });
+});
+
+describe("layout", () => {
+  it("gives every room a desk per agent plus a free one", () => {
+    const rooms = [room(0), room(1), room(2)];
+    const l = layoutOffice(rooms, new Map([["r0", 0], ["r1", 3], ["r2", 9]]));
+    const slots = (id: string) => l.rooms.find((r) => r.room.id === id)!.slots.length;
+    expect(slots("r0")).toBeGreaterThanOrEqual(1);
+    expect(slots("r1")).toBeGreaterThanOrEqual(4);
+    expect(slots("r2")).toBeGreaterThanOrEqual(10);
+  });
+});
