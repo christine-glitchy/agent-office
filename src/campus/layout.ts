@@ -55,7 +55,9 @@ const TERRACE_H = 7;
 const LOBBY_W = 25;
 const LOBBY_H = 15;
 const CAFE_W = 15;
-const CAFE_H = 10;
+const CAFE_H = 14;
+/** The lobby's side doors, from its top wall: the café's and the lounge's doors line up with them. */
+const SIDE_DOOR = 9;
 
 export const vacantId = (d: Dept) => `vacant:${d}`;
 
@@ -187,6 +189,8 @@ export function campusLayout(rooms: Room[], counts: Map<string, number>, depts: 
   const cx0 = x;
   box(cx0, yMid, cx0 + CAFE_W - 1, yMid + CAFE_H - 1, CT.CAFE, ZONE.CAFE);
   fill(cx0 + CAFE_W - 5, yMid, cx0 + CAFE_W - 4, yMid, T.DOOR, ZONE.CAFE);
+  // Its side door, facing the lobby's.
+  fill(cx0 + CAFE_W - 1, yMid + SIDE_DOOR, cx0 + CAFE_W - 1, yMid + SIDE_DOOR + 1, T.DOOR, ZONE.CAFE);
   signs.push({ x: cx0 + CAFE_W / 2, y: yMid + 0.1, text: "COMEBACK CAFÉ" });
 
   const lx0 = cx0 + CAFE_W + GAP;
@@ -198,11 +202,11 @@ export function campusLayout(rooms: Room[], counts: Map<string, number>, depts: 
   // Four ways in: from the main path, the plaza, the café and the lounge.
   fill(cx - 1, ly0, cx, ly0, T.DOOR, ZONE.LOBBY);
   fill(cx - 1, ly1, cx, ly1, T.DOOR, ZONE.LOBBY);
-  fill(lx0, ly0 + 9, lx0, ly0 + 10, T.DOOR, ZONE.LOBBY);
-  fill(lx1, ly0 + 9, lx1, ly0 + 10, T.DOOR, ZONE.LOBBY);
+  fill(lx0, ly0 + SIDE_DOOR, lx0, ly0 + SIDE_DOOR + 1, T.DOOR, ZONE.LOBBY);
+  fill(lx1, ly0 + SIDE_DOOR, lx1, ly0 + SIDE_DOOR + 1, T.DOOR, ZONE.LOBBY);
   // Paths to the side doors, and down to the plaza when the lobby is shorter than the row.
-  fill(cx0 + CAFE_W, ly0 + 9, lx0 - 1, ly0 + 10, CT.PATH);
-  fill(lx1 + 1, ly0 + 9, lx1 + GAP, ly0 + 10, CT.PATH);
+  fill(cx0 + CAFE_W, ly0 + SIDE_DOOR, lx0 - 1, ly0 + SIDE_DOOR + 1, CT.PATH);
+  fill(lx1 + 1, ly0 + SIDE_DOOR, lx1 + GAP, ly0 + SIDE_DOOR + 1, CT.PATH);
   if (ly1 + 1 < yPlaza) fill(cx - 1, ly1 + 1, cx, yPlaza - 1, CT.PATH);
   // Your office, in the lobby's top left corner, its door onto the hall.
   const ex1 = lx0 + 8;
@@ -250,6 +254,8 @@ export function campusLayout(rooms: Room[], counts: Map<string, number>, depts: 
   );
 
   building("lounge", lx1 + 1 + GAP, "top", yMid);
+  // The lounge's side door, onto its corridor, facing the lobby's.
+  fill(lx1 + 1 + GAP, yMid + SIDE_DOOR, lx1 + 1 + GAP, yMid + SIDE_DOOR + 1, T.DOOR, ZONE.lounge);
 
   const key = `campus|${out.map((r) => `${r.room.id}:${r.slots.length}@${r.x0},${r.y0},${r.x1},${r.y1}`).join("|")}`;
   return {

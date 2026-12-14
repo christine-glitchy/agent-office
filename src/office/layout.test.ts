@@ -6,7 +6,7 @@ import { describe, expect, it } from "vitest";
 import type { Room } from "../api";
 import { THEMES } from "../themes";
 import { DEPTS, deptsFor } from "../campus/departments";
-import { campusLayout } from "../campus/layout";
+import { CT, campusLayout } from "../campus/layout";
 import { Layout, T, layoutOffice } from "./layout";
 import { NavGrid, navFor } from "./nav";
 
@@ -128,6 +128,59 @@ describe("the campus", () => {
       });
     }
     expect(fail).toEqual([]);
+  });
+
+  it.each(campuses())("$name: every building joins the paths, without cutting across the lawn", ({ l }) => {
+    // Flood from the lobby over every tile but walls and grass: paths, doorways and floors.
+    const at = (i: number, j: number) => l.tiles[j * l.w + i];
+    const seen = new Uint8Array(l.w * l.h);
+    const start = [Math.floor(l.cos.x), Math.floor(l.cos.y) - 1];
+    const stack = [start];
+    seen[start[1] * l.w + start[0]] = 1;
+    while (stack.length) {
+      const [i, j] = stack.pop()!;
+      for (const [di, dj] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const [ni, nj] = [i + di, j + dj];
+        const t = at(ni, nj);
+        if (ni < 0 || nj < 0 || ni >= l.w || nj >= l.h || seen[nj * l.w + ni] || t === T.WALL || t === T.VOID || t === CT.GRASS) continue;
+        seen[nj * l.w + ni] = 1;
+        stack.push([ni, nj]);
+      }
+    }
+    const missed: string[] = [];
+    for (let j = 0; j < l.h; j++)
+      for (let i = 0; i < l.w; i++) {
+        const t = at(i, j);
+        if (t !== T.WALL && t !== T.VOID && t !== CT.GRASS && !seen[j * l.w + i]) missed.push(`${i},${j} (tile ${t})`);
+      }
+    expect(missed).toEqual([]);
+  });
+
+  it.each(campuses())("$name: every path between two buildings ends at a door both ways", ({ l }) => {
+    const at = (i: number, j: number) => (i < 0 || j < 0 || i >= l.w || j >= l.h ? T.WALL : l.tiles[j * l.w + i]);
+    const ends: string[] = [];
+    // A stub is a path two tiles wide that runs one way only; the plaza and main path are wider.
+    for (const [di, dj, si, sj] of [[1, 0, 0, 1], [0, 1, 1, 0]] as const)
+      for (let j = 0; j < l.h; j++)
+        for (let i = 0; i < l.w; i++) {
+          // How thick the path is here, across the way it runs: a stub is exactly two tiles thick.
+          const thick = (x: number, y: number) => {
+            let n = 0;
+            for (let d = -3; d <= 3; d++) if (at(x + si * d, y + sj * d) === CT.PATH) n++;
+            return n;
+          };
+          const stub = (x: number, y: number) =>
+            at(x, y) === CT.PATH && thick(x, y) === 2 && (at(x + si, y + sj) === CT.PATH || at(x - si, y - sj) === CT.PATH);
+          if (!stub(i, j) || stub(i - di, j - dj)) continue;
+          // From its first tile to its last: what's beyond each end?
+          let k = 0;
+          while (stub(i + di * (k + 1), j + dj * (k + 1))) k++;
+          const before = at(i - di, j - dj);
+          const after = at(i + di * (k + 1), j + dj * (k + 1));
+          for (const [t, x, y] of [[before, i - di, j - dj], [after, i + di * (k + 1), j + dj * (k + 1)]])
+            if (t !== T.DOOR && t !== CT.PATH) ends.push(`${x},${y} (tile ${t})`);
+        }
+    expect(ends).toEqual([]);
   });
 
   it("puts every room in its department's building, with a free desk", () => {
