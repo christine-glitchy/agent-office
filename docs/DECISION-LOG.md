@@ -1,0 +1,29 @@
+# Decision log
+
+Every decision that materially shapes IDOLVERSE, newest last. Never edit or delete an entry: to
+change a decision, add a new entry that supersedes it and says so. Maintained by the Lead Developer.
+
+| # | Date | Decision | Decided by | Notes |
+| --- | --- | --- | --- | --- |
+| D1 | 2026-12-14 | Redesign Agent Office as IDOLVERSE, a K-pop-inspired entertainment agency campus, preserving all existing functionality. | Product Owner | Original brief. |
+| D2 | 2026-12-14 | Use placeholder or original artwork; do not bundle or reproduce copyrighted SKZOO or BT21 artwork without permission. The team won't design lookalikes. | Product Owner / Lead Developer | Still in force; see D21. |
+| D3 | 2026-12-14 | Keep Summer as a fifth theme, in the original dream house. | Product Owner | |
+| D4 | 2026-12-14 | Department styles assigned per room are fine. | Product Owner | |
+| D5 | 2026-12-14 | Stay with the original procedural art for now. | Product Owner | Superseded in part by D10 for characters. |
+| D6 | 2026-12-14 | Work in the Product Owner's own fork (github.com/christine-glitchy/agent-office), branch `idolverse`. | Product Owner | The fork is public. |
+| D7 | 2026-12-14 | Keep the bundle identifier, hook markers, `~/.agent-office` paths, `AGENT_OFFICE_SCREENS` and the agent contract unchanged. | Lead Developer | Protects existing data and integrations. |
+| D8 | 2026-12-14 | Move the café to the bottom left; extend the lobby rug. | Product Owner | Office-dressing era; superseded by the campus (D12). |
+| D9 | 2026-12-14 | Show the usage bar in the top bar at all times. | Product Owner | |
+| D10 | 2026-12-14 | Build characters from the Product Owner's own sprite sheet; keep the sheet and the pack local only (git-ignored) and never describe who they depict. | Product Owner / Lead Developer | |
+| D11 | 2026-12-14 | Campus redesign: each department is a building; repos are studios inside. | Product Owner | |
+| D12 | 2026-12-14 | Summer keeps its original dream house. | Product Owner | Reaffirms D3. |
+| D13 | 2026-12-14 | Agents walking between areas: ignore for now. | Product Owner | Parked; see roadmap Phase 4. |
+| D14 | 2026-12-14 | The executive office is where the user starts. | Product Owner | |
+| D15 | 2026-12-14 | Join the lobby's side paths to the café and lounge with doors. | Product Owner | |
+| D16 | 2026-12-14 | Add a zoom step that fits the whole campus in the window. | Product Owner | |
+| D17 | 2026-12-14 | Install each new build into Applications (by moving, so no duplicate). | Product Owner | |
+| D18 | 2026-12-15 | Usage bar: "Session N% · resets <time> (in <countdown>)". | Product Owner | |
+| D19 | 2026-12-15 | Usage from every Claude Code session through an opt-in Settings switch that edits `~/.claude/settings.json` (marked, backed up, reversible). | Product Owner | |
+| D20 | 2026-12-15 | Approval-based team: the Lead Developer orchestrates seven specialist subagents; PROPOSE → REVIEW → APPROVE → IMPLEMENT → TEST → PRESENT. | Product Owner | Master team setup brief. |
+| D21 | 2026-12-15 | Character collections may feature SKZOO and BT21 only from official assets the Product Owner supplies or licenses; no scraping or redistribution; original art clearly distinguished. | Product Owner | Open: source, licence, and keeping them out of the public repo (roadmap gap 1). |
+| D22 | 2026-12-15 | Phase 2 doesn't start until the Product Owner explicitly approves it. | Product Owner | |

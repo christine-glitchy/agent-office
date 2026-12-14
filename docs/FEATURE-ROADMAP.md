@@ -1,0 +1,70 @@
+# Feature roadmap
+
+Maintained by the Lead Developer. A phase starts only with the Product Owner's explicit approval,
+after the previous phase is reviewed. Later phases may be researched, not built.
+
+## Phase 1: Repository audit and team setup (current)
+
+- [x] Repository audited; stack, functionality, agents, integrations and constraints recorded.
+- [x] Seven specialist subagents in `.claude/agents/`.
+- [x] Shared documentation in `docs/`; orchestration rules in `CLAUDE.md`.
+- [ ] Product Owner review and approval of the setup and the open decisions below.
+
+## Phase 2: Dreamy K-pop visual transformation (not started; awaiting approval)
+
+Already built before this team was set up (2026-12-14/15, see `DECISION-LOG.md`): the five themes,
+the campus with seven areas, the lobby and activity wall, building interiors, café and terrace,
+exteriors, the whole-campus zoom, and the usage bar.
+
+Proposed scope for review (Agent 01 leads):
+
+1. Design-system audit: contrast in every theme, spacing and radius tokens, typography scale, the
+   interface (top bar, panels, dialogs) brought into the dreamy direction.
+2. Celestial and lighting details: sky and time-of-day tint, soft glows, sparkles, all optional
+   under Reduce Motion and cheap per frame.
+3. Interface polish: dialogs, inbox and team panel restyled with the tokens; empty, loading and error
+   states; transitions.
+4. Campus refinements the Product Owner asks for.
+
+## Phase 3: Character universe and collection system
+
+Collections (original vs imported, labelled), the three roles (avatar, companion, decoration),
+wardrobe (accessory overlays), richer animation states and expressions, character names, support for
+the user's official SKZOO and BT21 assets, kept local.
+
+## Phase 4: Campus interactivity and agent behaviours
+
+Interactive places (sit at the café, sing at karaoke, pose at the arch), cosmetic agent behaviours,
+and the parked idea of idle or finished agents strolling to the café or lounge and back when work
+arrives.
+
+## Phase 5: Gamification and progression
+
+Per `GAME-MECHANICS.md`: quests, XP, achievements, collection rewards, daily activities, seasonal
+events, balance.
+
+## Phase 6: Quality assurance and release
+
+Full regression against `EXISTING-FUNCTIONALITY.md`, performance, accessibility audit, packaging.
+Releasing needs approval; signing and notarisation would need an Apple Developer account.
+
+## Gaps and conflicts found in the audit (need decisions)
+
+1. **SKZOO and BT21 vs a public repo.** The vision features them; the fork on GitHub is public. Only
+   user-supplied official or licensed assets can be used, and they must stay out of the repo (the
+   pack folder is git-ignored). Needed: confirmation of the source and licence, and that they stay
+   local. The team won't draw lookalikes.
+2. **Phase 2 overlaps work already done.** The campus and themes exist. Decide whether Phase 2 is a
+   refinement of what's there (recommended) or a fresh visual direction.
+3. **"Agent behaviours" vs real sessions.** Agents are real Claude Code sessions; behaviours can only
+   be cosmetic. Agents walking around was parked by the Product Owner on 2026-12-14.
+4. **Gamification in a work tool.** Mechanics must not reward usage or pressure the user (principles
+   in `GAME-MECHANICS.md`). Needs the Product Owner's agreement to those principles.
+5. **Permissions are partly by instruction.** Claude Code enforces each agent's tools, not which files
+   it edits; file ownership is enforced by review. Optional: hard limits through project settings.
+6. **Release.** The app is unsigned; distribution beyond this Mac needs signing and notarisation.
+7. **Documentation and naming.** The README still describes Agent Office; the package is
+   `agent-office`. Renaming them is a decision (the bundle identifier must stay).
+8. **Flaky test.** One Vitest run on 2026-12-15 had 4 failures that didn't recur. To investigate.
+9. **Large modules.** `styles.css`, `world.ts` and `art.ts` are large; splitting them would ease
+   parallel work by different agents.
