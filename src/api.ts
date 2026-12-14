@@ -201,6 +201,8 @@ export interface Snapshot {
   dreamHouse: boolean;
   /** The campus theme: "pink-venom", "dream", "euphoria", "midnight" or "summer". */
   theme: string;
+  /** The campus department you picked for each room, by room id. */
+  roomStyles: Record<string, string>;
   setup: Setup;
   /** Claude plan usage and saved accounts, from Orca. */
   usage: Usage | null;
@@ -283,6 +285,8 @@ export const api = {
   addRoom: (path: string) => invoke<void>("add_room", { path }),
   renameRoom: (roomId: string, name: string) => invoke<void>("rename_room", { roomId, name }),
   setRoomHidden: (roomId: string, hidden: boolean) => invoke<void>("set_room_hidden", { roomId, hidden }),
+  /** An empty style puts the room back in the rotation. */
+  setRoomStyle: (roomId: string, style: string) => invoke<void>("set_room_style", { roomId, style }),
   moveRoom: (roomId: string, delta: number) => invoke<void>("move_room", { roomId, delta }),
   work: (agentId: string) => invoke<WorkEvent[]>("work", { agentId }),
   helpers: (agentId: string) => invoke<Helper[]>("helpers", { agentId }),

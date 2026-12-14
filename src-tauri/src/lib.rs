@@ -1204,10 +1204,28 @@ async fn set_dream_house(sh: State<'_, Shared>, on: bool) -> Res<()> {
 #[tauri::command]
 async fn set_theme(sh: State<'_, Shared>, theme: String) -> Res<()> {
     if !office::THEMES.contains(&theme.as_str()) {
-        return Err(format!("There's no {theme} theme.").into());
+        return Err(format!("There's no {theme} theme."));
     }
     let mut o = sh.office.lock().await;
     o.p.theme = theme;
+    o.save();
+    drop(o);
+    sh.nudge();
+    Ok(())
+}
+
+/// Makes a room one of the campus departments; an empty style puts it back in the rotation.
+#[tauri::command]
+async fn set_room_style(sh: State<'_, Shared>, room_id: String, style: String) -> Res<()> {
+    if !style.is_empty() && !office::ROOM_STYLES.contains(&style.as_str()) {
+        return Err(format!("There's no {style} department."));
+    }
+    let mut o = sh.office.lock().await;
+    if style.is_empty() {
+        o.p.room_styles.remove(&room_id);
+    } else {
+        o.p.room_styles.insert(room_id, style);
+    }
     o.save();
     drop(o);
     sh.nudge();
@@ -2059,6 +2077,7 @@ pub fn run() {
             set_notifications,
             set_dream_house,
             set_theme,
+            set_room_style,
             save_attachment,
             import_attachment,
             set_room_hidden,
@@ -2094,12 +2113,12 @@ pub fn run() {
 /// The app menu, with Quit going through `request_quit` so it can ask first.
 fn menu(app: &AppHandle) -> tauri::Result<tauri::menu::Menu<tauri::Wry>> {
     use tauri::menu::{Menu, MenuItem, PredefinedMenuItem as P, Submenu};
-    let quit = MenuItem::with_id(app, "quit", "Quit Agent Office", true, Some("CmdOrCtrl+Q"))?;
+    let quit = MenuItem::with_id(app, "quit", "Quit IDOLVERSE", true, Some("CmdOrCtrl+Q"))?;
     let app_menu = Submenu::with_items(
         app,
-        "Agent Office",
+        "IDOLVERSE",
         true,
-        &[&P::about(app, Some("About Agent Office"), None)?, &P::separator(app)?, &P::hide(app, None)?, &P::hide_others(app, None)?, &P::show_all(app, None)?, &P::separator(app)?, &quit],
+        &[&P::about(app, Some("About IDOLVERSE"), None)?, &P::separator(app)?, &P::hide(app, None)?, &P::hide_others(app, None)?, &P::show_all(app, None)?, &P::separator(app)?, &quit],
     )?;
     let edit = Submenu::with_items(
         app,

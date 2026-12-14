@@ -4,6 +4,7 @@ import { Layout, T, tileAt } from "./layout";
 
 import { type ThemeId, themeDef } from "../themes";
 import { PALETTES } from "../themes/palettes";
+import { CAMPUS_ART, campusFloor, campusRoomFloor } from "../campus/art";
 
 export const TILE = 16;
 
@@ -18,12 +19,12 @@ export function canvas(w: number, h: number): [HTMLCanvasElement, Ctx] {
   return [c, g];
 }
 
-const rect = (g: Ctx, x: number, y: number, w: number, h: number, c: string) => {
+export const rect = (g: Ctx, x: number, y: number, w: number, h: number, c: string) => {
   g.fillStyle = c;
   g.fillRect(x, y, w, h);
 };
 
-function shade(hex: string, f: number): string {
+export function shade(hex: string, f: number): string {
   const n = parseInt(hex.slice(1), 16);
   const ch = (s: number) => {
     const v = (n >> s) & 255;
@@ -32,12 +33,13 @@ function shade(hex: string, f: number): string {
   return `rgb(${ch(16)},${ch(8)},${ch(0)})`;
 }
 
-function rng(seed: number) {
+export function rng(seed: number) {
   let s = seed % 2147483647 || 1;
   return () => (s = (s * 16807) % 2147483647) / 2147483647;
 }
 
-const P = {
+/** The current theme's colours. setTheme repaints this object in place. */
+export const P = {
   outline: "#2a2433",
   void: "#2b2d38",
   wood: ["#c99c6e", "#c09163", "#cfa577", "#c59767"],
@@ -145,7 +147,7 @@ function wallTile(g: Ctx, x: number, y: number, front: boolean) {
 }
 
 /** A heart three pixels wide. */
-function tinyHeart(g: Ctx, x: number, y: number, c: string) {
+export function tinyHeart(g: Ctx, x: number, y: number, c: string) {
   rect(g, x, y, 1, 1, c);
   rect(g, x + 2, y, 1, 1, c);
   rect(g, x, y + 1, 3, 1, c);
@@ -234,7 +236,7 @@ function curtainWindow(g: Ctx, x: number, y: number) {
   rect(g, x + 25, y + 9, 4, 1, "#e9c25a");
 }
 
-function rug(g: Ctx, x: number, y: number, w: number, h: number, color: string) {
+export function rug(g: Ctx, x: number, y: number, w: number, h: number, color: string) {
   rect(g, x, y, w, h, shade(color, -0.22));
   rect(g, x + 2, y + 2, w - 4, h - 4, color);
   g.fillStyle = shade(color, 0.18);
@@ -289,9 +291,12 @@ export function floorLayer(l: Layout): HTMLCanvasElement {
   const X = (tx: number) => (tx - l.ox) * TILE;
   for (const rb of l.rooms) {
     if (rb.vacant) continue;
-    rug(g, X(rb.x0 + 1) + 6, (rb.y0 + 2) * TILE + 6, (rb.x1 - rb.x0 - 1) * TILE - 12, (rb.y1 - rb.y0 - 2) * TILE - 12, P.rugs[rb.rug]);
+    const [rx, ry, rw, rh] = [X(rb.x0 + 1) + 6, (rb.y0 + 2) * TILE + 6, (rb.x1 - rb.x0 - 1) * TILE - 12, (rb.y1 - rb.y0 - 2) * TILE - 12];
+    // On the campus, each room's floor is its department's.
+    if (!campusRoomFloor(g, l, rb, rx, ry, rw, rh)) rug(g, rx, ry, rw, rh, P.rugs[rb.rug]);
   }
   for (const p of l.props) {
+    campusFloor(g, p.kind, X(p.x), p.y * TILE, p.w * TILE, p.h * TILE);
     if (p.kind === "whiteboard") (theme === "summer" ? heartMirror : whiteboard)(g, X(p.x), p.y * TILE);
     if (p.kind === "window") (theme === "summer" ? curtainWindow : windowOnWall)(g, X(p.x), p.y * TILE);
     if (p.kind === "rug-heart") heartRug(g, X(p.x), p.y * TILE, p.w * TILE, p.h * TILE, P.lobbyRug);
@@ -334,7 +339,7 @@ export interface Sprite {
   up: number;
 }
 
-function leaves(g: Ctx, cx: number, cy: number, rx: number, ry: number, n: number, seed: number) {
+export function leaves(g: Ctx, cx: number, cy: number, rx: number, ry: number, n: number, seed: number) {
   const r = rng(seed);
   for (let k = 0; k < n; k++) {
     const a = r() * Math.PI * 2;
@@ -578,7 +583,7 @@ const PROP_ART: Record<string, () => Sprite> = {
 };
 const propCache = new Map<string, Sprite>();
 export function propSprite(kind: string): Sprite | null {
-  const art = (theme === "summer" && SUMMER_ART[kind]) || PROP_ART[kind];
+  const art = (theme === "summer" && SUMMER_ART[kind]) || CAMPUS_ART[kind] || PROP_ART[kind];
   if (!art) return null;
   if (!propCache.has(kind)) propCache.set(kind, outlined(art()));
   return propCache.get(kind)!;

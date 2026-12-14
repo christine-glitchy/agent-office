@@ -5,6 +5,7 @@
 import { describe, expect, it } from "vitest";
 import type { Room } from "../api";
 import { THEMES } from "../themes";
+import { DEPTS, deptsFor } from "../campus/departments";
 import { Layout, T, layoutOffice } from "./layout";
 import { NavGrid, navFor } from "./nav";
 
@@ -23,7 +24,16 @@ function offices(): { name: string; l: Layout }[] {
 }
 
 /** Every way a theme can dress an office: the bare office, and each theme's own furniture. */
-const DRESSINGS: { name: string; dress: (l: Layout) => Layout }[] = [{ name: "bare office", dress: (l) => l }, ...THEMES.map((t) => ({ name: t.name, dress: t.dress }))];
+const DRESSINGS: { name: string; dress: (l: Layout) => Layout }[] = [
+  { name: "bare office", dress: (l) => l },
+  // Every room is checked as every department.
+  ...THEMES.flatMap((t) =>
+    DEPTS.map((d, k) => ({
+      name: `${t.name}, first room ${d.name}`,
+      dress: (l: Layout) => t.dress(l, deptsFor(l.rooms.map((r) => r.room.id).slice(k).concat(l.rooms.map((r) => r.room.id).slice(0, k)), {})),
+    })),
+  ),
+];
 
 /** Whether you can walk to somewhere within `r` tiles of `to`: the range at which the office lets
  * you talk to someone (1.6) or hire into a desk (1.1). */

@@ -168,6 +168,7 @@ const snap: Snapshot = {
   notifications: true,
   dreamHouse: true,
   theme: params.get("theme") ?? "dream",
+  roomStyles: {},
   briefing: {
     summary: "Three things need you; everyone else is moving.",
     at: Date.now() - 120_000,
@@ -254,6 +255,15 @@ mockIPC(
     return null;
   }
   if (cmd === "terminal_attach") return [1, toB64(screen)];
+  if (cmd === "set_room_style") {
+    const { roomId, style } = args as { roomId: string; style: string };
+    const next = { ...snap.roomStyles };
+    if (style) next[roomId] = style;
+    else delete next[roomId];
+    snap.roomStyles = next;
+    emit("snapshot", { ...snap });
+    return null;
+  }
   if (cmd === "set_theme") {
     snap.theme = (args as { theme: string }).theme;
     emit("snapshot", { ...snap });

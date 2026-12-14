@@ -59,6 +59,10 @@ export interface Layout {
   /** The open middle of the office, in tiles: left and right floor columns, top and bottom rows. */
   atrium: { x0: number; x1: number; y0: number; y1: number };
   key: string;
+  /** Each room's campus department, by room id, once the campus has dressed the office. */
+  depts?: Record<string, string>;
+  /** Signs for the open spaces, like the lobby and the café, in tiles. */
+  signs?: { x: number; y: number; text: string; align?: "left" | "right" | "center" }[];
 }
 
 interface Shape {

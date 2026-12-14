@@ -173,7 +173,7 @@ export default function App() {
       {!snap.connected && !open && !terminal && snap.setup.host !== "builtin" && (
         <div className="notice">
           <h2>{`${host} isn't running`}</h2>
-          <p>Agent Office shows the Claude Code sessions you run in {host}. Open it and the office fills in by itself, or switch to the office's own terminals in Settings.</p>
+          <p>IDOLVERSE shows the Claude Code sessions you run in {host}. Open it and the office fills in by itself, or switch to the office's own terminals in Settings.</p>
           <button className="btn ghost" onClick={openSettings}>
             Settings
           </button>

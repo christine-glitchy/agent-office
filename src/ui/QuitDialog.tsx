@@ -8,7 +8,7 @@ const list = (names: string[]) =>
 export function QuitDialog({ names, onClose }: { names: string[]; onClose: () => void }) {
   return (
     <Dialog
-      label="Quit Agent Office"
+      label="Quit IDOLVERSE"
       onClose={onClose}
       head={
         <span className="portrait t-empty" style={{ width: 52, height: 52 }} aria-hidden="true">

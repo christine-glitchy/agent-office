@@ -14,7 +14,7 @@ const names = (list: string[]) => (list.length === 1 ? list[0] : `${list.slice(0
 
 function hostLine(s: Setup): string {
   if (s.host === "builtin") {
-    if (s.preference !== "auto") return "Agents run in the office's own terminals, inside Agent Office.";
+    if (s.preference !== "auto") return "Agents run in the office's own terminals, inside IDOLVERSE.";
     return s.orca || s.cmux
       ? "Agents run in the office's own terminals while any are at work there."
       : "Agents run in the office's own terminals, since neither Orca nor cmux is running.";

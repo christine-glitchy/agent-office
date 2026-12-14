@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Agent, CosRequest, Room, Snapshot, api, areaColor, isBusy, needsSetup, needsYou } from "../api";
 import { Portrait } from "./Dialog";
+import { DEPTS, type Dept, deptDef, deptsFor } from "../campus/departments";
 import { UsageButton, UsagePanel } from "./Usage";
 import { ConnectionsButton, ConnectionsPanel } from "./Connections";
 
@@ -54,7 +55,7 @@ function Person({ a, onOpen }: { a: Agent; onOpen: (id: string) => void }) {
 }
 
 /** A room's name, which you can click to rename, with controls to move or hide it. */
-function RoomHeader({ room, count, first, last }: { room: Room; count: number; first: boolean; last: boolean }) {
+function RoomHeader({ room, count, first, last, dept, turn, picked }: { room: Room; count: number; first: boolean; last: boolean; dept: Dept; turn: Dept; picked: boolean }) {
   const [editing, setEditing] = useState(false);
   const [value, setValue] = useState(room.name);
   const save = () => {
@@ -101,6 +102,20 @@ function RoomHeader({ room, count, first, last }: { room: Room; count: number; f
         {room.name}
       </button>
       <span className="room-tools">
+        <select
+          className="room-dept"
+          value={picked ? dept : ""}
+          onChange={(e) => api.setRoomStyle(room.id, e.target.value)}
+          aria-label={`Department for ${room.name}`}
+          title={`${deptDef(dept).name}: ${deptDef(dept).blurb}`}
+        >
+          <option value="">Auto: {deptDef(turn).short}</option>
+          {DEPTS.map((d) => (
+            <option key={d.id} value={d.id}>
+              {d.short}
+            </option>
+          ))}
+        </select>
         <button disabled={first} onClick={() => api.moveRoom(room.id, -1)} aria-label={`Move ${room.name} back`} title="Move back">
           ↑
         </button>
@@ -117,6 +132,10 @@ function RoomHeader({ room, count, first, last }: { room: Room; count: number; f
 }
 
 function Team({ snap, onOpenAgent, onAddRoom }: { snap: Snapshot; onOpenAgent: (id: string) => void; onAddRoom: () => void }) {
+  const ids = snap.rooms.map((r) => r.id);
+  // What each room is, and what it would be if you put it back in the rotation.
+  const depts = deptsFor(ids, snap.roomStyles);
+  const turns = deptsFor(ids, {});
   return (
     <aside className="team" aria-label="Team">
       {snap.rooms.map((room, i) => {
@@ -130,7 +149,15 @@ function Team({ snap, onOpenAgent, onAddRoom }: { snap: Snapshot; onOpenAgent: (
           : [[null, people]];
         return (
           <section key={room.id}>
-            <RoomHeader room={room} count={people.length} first={i === 0} last={i === snap.rooms.length - 1} />
+            <RoomHeader
+              room={room}
+              count={people.length}
+              first={i === 0}
+              last={i === snap.rooms.length - 1}
+              dept={depts.get(room.id)!}
+              turn={turns.get(room.id)!}
+              picked={room.id in snap.roomStyles}
+            />
             {people.length === 0 && <p className="nobody">No one yet</p>}
             {groups.map(([area, list]) =>
               list.length === 0 ? null : (
@@ -228,7 +255,7 @@ export function Hud({
     <>
       <div className="hud-top" data-tauri-drag-region>
         <span className="wordmark" data-tauri-drag-region>
-          Agent Office
+          IDOLVERSE
         </span>
         <span className="chip" data-tauri-drag-region>
           <i className="dot blue" />

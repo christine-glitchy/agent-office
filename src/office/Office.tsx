@@ -56,7 +56,7 @@ export function Office({
   }, []);
 
   useEffect(() => {
-    world.current?.setData(snap.rooms, snap.agents, snap.cosName, selected, cosState);
+    world.current?.setData(snap.rooms, snap.agents, snap.cosName, selected, cosState, snap.roomStyles);
   }, [snap, selected, cosState]);
 
   useEffect(() => {

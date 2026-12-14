@@ -4,6 +4,7 @@
 import { type Agent, type Room, areaColor } from "../api";
 import { Layout, PITCH, RoomBox, layoutOffice } from "./layout";
 import { themeDef } from "../themes";
+import { type Dept, deptsFor } from "../campus/departments";
 import { NavGrid, navFor } from "./nav";
 import { Dir, Frames, SCREEN, TILE, YOU, chairSprite, currentTheme, deskSprite, figureFrames, floorLayer, lookForAgent, outlined, propSprite, scene } from "./art";
 
@@ -122,6 +123,9 @@ export class World {
   private slotOf = new Map<string, { roomId: string; slot: number }>();
   private player = new Walker(figureFrames(YOU()), 7);
   private theme = currentTheme();
+  private depts = new Map<string, Dept>();
+  private deptKey = "";
+  private signs: NonNullable<Layout["signs"]> = [];
   private keys = new Set<string>();
   private zoom = 3;
   private cosState: "idle" | "busy" | "asking" | "brief" = "idle";
@@ -243,9 +247,16 @@ export class World {
 
   // ---- data -----------------------------------------------------------------------------
 
-  setData(rooms: Room[], agents: Agent[], cosName: string, selected: string | null, cosState: World["cosState"] = "idle") {
+  setData(rooms: Room[], agents: Agent[], cosName: string, selected: string | null, cosState: World["cosState"] = "idle", roomStyles: Record<string, string> = {}) {
     this.cosState = cosState;
+    // Each room's campus department; a change refurnishes the rooms, and nothing else moves.
+    const depts = deptsFor(rooms.map((r) => r.id), roomStyles);
+    const deptKey = [...depts].join("|");
+    const refurnish = deptKey !== this.deptKey;
+    this.depts = depts;
+    this.deptKey = deptKey;
     if (currentTheme() !== this.theme) this.retheme();
+    else if (refurnish && this.layout) this.rebuild(this.layout);
     // Sorted by area so people in the same area sit together.
     const workers = agents
       .filter((a) => a.role === "worker" && rooms.some((r) => r.id === a.roomId))
@@ -351,7 +362,8 @@ export class World {
   private rebuild(l: Layout) {
     this.layout = l;
     // A theme's dressing keeps every room, desk and door, and changes what stands around them.
-    const look = this.theme ? themeDef(this.theme).dress(l) : l;
+    const look = this.theme ? themeDef(this.theme).dress(l, this.depts) : l;
+    this.signs = look.signs ?? [];
     this.floor = floorLayer(look);
     if (furnished !== currentTheme()) {
       DESK = outlined(deskSprite());
@@ -745,6 +757,8 @@ export class World {
     // Each room's name hangs on the wall beside its door, where you walk past it.
     for (const rb of l.rooms)
       this.plaque(g, sx(rb.sign.x), sy(rb.sign.y), rb.vacant ? "+ Add a room" : rb.room.name, this.waitingRooms.has(rb.room.id), rb.vacant, rb.sign.align);
+    // The campus's open spaces wear their names in the theme's colour.
+    for (const sg of this.signs) this.plaque(g, sx(sg.x), sy(sg.y), sg.text, false, false, sg.align ?? "center", scene().cosTag);
     for (const p of people) {
       const x = sx(p.w.x);
       const feet = sy(p.w.y);
@@ -857,7 +871,7 @@ export class World {
   }
 
   /** A small sign beside a door. */
-  private plaque(g: CanvasRenderingContext2D, x: number, y: number, text: string, flag: boolean, quiet = false, align: "left" | "right" | "center" = "right") {
+  private plaque(g: CanvasRenderingContext2D, x: number, y: number, text: string, flag: boolean, quiet = false, align: "left" | "right" | "center" = "right", color = "#2a2433") {
     // Room names are signage: big enough to read across the office, growing as you zoom in.
     const z = LEVELS[this.zoom] / this.dpr;
     const size = Math.round(Math.min(19, Math.max(13, 6.5 * z)));
@@ -866,7 +880,7 @@ export class World {
     const w = g.measureText(text).width + size * 1.3;
     if (align === "right") x -= w;
     if (align === "center") x -= w / 2;
-    g.fillStyle = flag ? "#bf3a2c" : quiet ? "rgba(42,36,51,0.5)" : "#2a2433";
+    g.fillStyle = flag ? "#bf3a2c" : quiet ? "rgba(42,36,51,0.5)" : color;
     this.round(g, x, y, w, h, 6);
     g.fill();
     if (quiet) {

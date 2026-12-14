@@ -25,6 +25,9 @@ const NAMES: &[&str] = &[
 /// The themes the office can wear.
 pub const THEMES: [&str; 5] = ["pink-venom", "dream", "euphoria", "midnight", "summer"];
 
+/// The departments a room can be: the Performance Centre, Sound Lab, Styling Room or Artist Lounge.
+pub const ROOM_STYLES: [&str; 4] = ["performance", "sound", "styling", "lounge"];
+
 /// The theme you picked, or, before you've picked one, what the office already looked like: the
 /// dream house if Summer is chief of staff and you hadn't turned it off, and DREAM otherwise.
 pub fn theme_or_default(p: &Persisted) -> String {
@@ -69,6 +72,8 @@ pub struct Persisted {
     /// The campus theme you picked: "pink-venom", "dream", "euphoria", "midnight" or "summer".
     /// Empty until you pick one; see `theme_or_default`.
     pub theme: String,
+    /// Each room's department on the campus, keyed by room id. Rooms not listed take one in turn.
+    pub room_styles: HashMap<String, String>,
     /// Which terminal app to show: "auto" (Orca when it's running, else cmux), "orca" or "cmux".
     pub host: String,
     pub cmux_password: String,
@@ -289,6 +294,8 @@ pub struct Snapshot {
     pub dream_house: bool,
     /// The campus theme, never empty.
     pub theme: String,
+    /// The departments you picked for rooms, by room id.
+    pub room_styles: HashMap<String, String>,
     pub setup: Setup,
     pub usage: Option<crate::usage::Usage>,
     pub mcp: Vec<crate::mcp::Server>,
@@ -1304,6 +1311,7 @@ impl Office {
             notifications: !self.p.notifications_off,
             dream_house: !self.p.dream_house_off,
             theme: theme_or_default(&self.p),
+            room_styles: self.p.room_styles.clone(),
             usage: self.live.usage.clone(),
             mcp: self.live.mcp_servers.clone(),
             briefing: self.p.briefing.clone(),
