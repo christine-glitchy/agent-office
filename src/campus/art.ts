@@ -4,6 +4,7 @@
 
 import { type Sprite, P, TILE, canvas, chairSprite, leaves, rect, rng, rug, shade, tinyHeart } from "../office/art";
 import { pixelText, textWidth } from "./font";
+import type { Layout } from "../office/layout";
 
 type Ctx = CanvasRenderingContext2D;
 
@@ -732,7 +733,215 @@ function flowerBed(g: Ctx, x: number, y: number, w: number, h: number) {
   }
 }
 
+// ---- outside: facades, the hedge, doorways, greenery ---------------------------------------------
+
+/** Tiles you're outdoors on (see CT in campus/layout.ts): lawn, paving and the terrace deck. */
+const outdoors = (t: number) => t === 5 || t === 6 || t === 14;
+
+/** Each building's own outside: the colour of its roofline and the material of its front. Indexed
+ * by zone (ZONE in campus/layout.ts). */
+type Facade = { roof: string; face: string; trim: string; texture: (g: Ctx, x: number, y: number, i: number) => void; glass?: boolean };
+const FACADES: Record<number, () => Facade> = {
+  // The Starship Lobby: a glass front with silver mullions.
+  1: () => ({
+    roof: "#b9c0cc",
+    face: "#cfe6f2",
+    trim: "#e9eef5",
+    glass: true,
+    texture: (g, x, y) => {
+      for (let k = 3; k < 16; k += 5) rect(g, x + k, y + 4, 1, 10, "#e9eef5");
+      rect(g, x + 1, y + 6, 1, 1, "#ffffff");
+      rect(g, x + 2, y + 5, 1, 1, "#ffffff");
+    },
+  }),
+  // Performance Centre: warm timber planks.
+  2: () => ({
+    roof: "#8a5a3c",
+    face: "#c99c6e",
+    trim: "#ddb88c",
+    texture: (g, x, y) => {
+      for (let k = 0; k < 16; k += 4) rect(g, x + k, y + 4, 1, 10, "#b88a5d");
+    },
+  }),
+  // Sound Lab: charcoal, in a grid of acoustic squares.
+  3: () => ({
+    roof: "#24202b",
+    face: "#3a3446",
+    trim: "#4a4556",
+    texture: (g, x, y) => {
+      for (let k = 1; k < 16; k += 5) for (let m = 5; m < 13; m += 4) rect(g, x + k, y + m, 3, 3, "#463f54");
+    },
+  }),
+  // The Styling Room: blush, with a gold line.
+  4: () => ({
+    roof: "#c8708c",
+    face: "#f6cfd9",
+    trim: "#e8c25a",
+    texture: (g, x, y) => rect(g, x, y + 9, 16, 1, "#e8c25a"),
+  }),
+  // Artist Lounge: lavender, with dots.
+  5: () => ({
+    roof: "#7e6bbd",
+    face: "#d9cff5",
+    trim: "#ece6fb",
+    texture: (g, x, y, i) => {
+      rect(g, x + 3 + (i % 2) * 6, y + 6, 2, 2, "#ece6fb");
+      rect(g, x + 9 - (i % 2) * 6, y + 10, 2, 2, "#ece6fb");
+    },
+  }),
+  // Comeback Café: cream brick under a striped awning.
+  6: () => ({
+    roof: accent(),
+    face: "#efdcc8",
+    trim: "#ffffff",
+    texture: (g, x, y, i) => {
+      for (let m = 6; m < 14; m += 3) rect(g, x, y + m, 16, 1, "#dcc3aa");
+      for (let m = 6, row = 0; m < 14; m += 3, row++) rect(g, x + ((row + i) % 2 ? 4 : 12), y + m - 2, 1, 2, "#dcc3aa");
+    },
+  }),
+};
+
+/** A clipped hedge, the campus's boundary. */
+function hedgeTile(g: Ctx, x: number, y: number, front: boolean, r: () => number) {
+  const [dark, mid, light] = [P.leaves[2], P.leaves[0], P.leaves[1]];
+  rect(g, x, y, TILE, TILE, mid);
+  for (let k = 0; k < 10; k++) rect(g, x + Math.floor(r() * 15), y + Math.floor(r() * 12), 2, 2, k % 2 ? dark : light);
+  if (r() > 0.75) rect(g, x + 4 + Math.floor(r() * 8), y + 3 + Math.floor(r() * 6), 2, 2, P.leaves[3]);
+  if (front) {
+    rect(g, x, y + 12, TILE, 4, dark);
+    rect(g, x, y + 12, TILE, 1, shade(dark, -0.15));
+  }
+}
+
+/** A building's wall, seen from outside: its front with windows, or its roofline. */
+function facadeTile(g: Ctx, l: Layout, i: number, j: number, x: number, y: number, zone: number, front: boolean) {
+  const f = FACADES[zone]?.();
+  if (!f) return false;
+  const t = (a: number, b: number) => (a < 0 || b < 0 || a >= l.w || b >= l.h ? 1 : l.tiles[b * l.w + a]);
+  if (!front) {
+    // The roofline: the building's colour, with a light edge.
+    rect(g, x, y, TILE, TILE, f.roof);
+    rect(g, x, y, TILE, 1, shade(f.roof, 0.25));
+    rect(g, x, y + 15, TILE, 1, shade(f.roof, -0.2));
+    return true;
+  }
+  rect(g, x, y, TILE, 4, f.roof);
+  rect(g, x, y, TILE, 1, shade(f.roof, 0.25));
+  rect(g, x, y + 4, TILE, 10, f.face);
+  f.texture(g, x, y, i);
+  // Windows every third tile, not right beside a door, lit softly. The lobby is glass already.
+  const byDoor = t(i - 1, j) === 4 || t(i + 1, j) === 4;
+  if (!f.glass && i % 3 === 1 && !byDoor) {
+    rect(g, x + 3, y + 5, 10, 7, f.trim);
+    rect(g, x + 4, y + 6, 8, 5, "#bfe1ee");
+    rect(g, x + 4, y + 6, 8, 1, "#e9f6fb");
+    rect(g, x + 8, y + 6, 1, 5, f.trim);
+  }
+  // Sound Lab's on-air light, over its door.
+  if (zone === 3 && byDoor && t(i + 1, j) === 4) {
+    rect(g, x + 6, y + 6, 8, 4, "#1c1923");
+    rect(g, x + 7, y + 7, 6, 2, "#ff5a6e");
+  }
+  // The café's awning hangs over its front.
+  if (zone === 6) {
+    for (let k = 0; k < 16; k += 4) rect(g, x + k, y + 2, 2, 4, "#ffffff");
+    for (let k = 1; k < 16; k += 4) rect(g, x + k, y + 6, 2, 1, accent());
+  }
+  rect(g, x, y + 14, TILE, 2, shade(f.face, -0.3));
+  return true;
+}
+
+/** Draws the campus's walls and doorways. Says whether it drew the tile, so the office skips it. */
+export function campusEdge(g: Ctx, l: Layout, i: number, j: number, x: number, y: number, r: () => number): boolean {
+  const t = (a: number, b: number) => (a < 0 || b < 0 || a >= l.w || b >= l.h ? 1 : l.tiles[b * l.w + a]);
+  const here = t(i, j);
+  const zone = l.zones?.[j * l.w + i] ?? 0;
+  const below = t(i, j + 1);
+  const front = below !== 1 && below !== 0;
+  if (here === 1) {
+    if (zone === 0) {
+      hedgeTile(g, x, y, front, r);
+      return true;
+    }
+    // Only a building's outer walls: those with the outdoors beside them.
+    let outer = false;
+    for (let b = j - 1; b <= j + 1; b++) for (let a = i - 1; a <= i + 1; a++) if (outdoors(t(a, b))) outer = true;
+    if (!outer) return false;
+    return facadeTile(g, l, i, j, x, y, zone, front && outdoors(below));
+  }
+  if (here === 4) {
+    campusTile(g, 13, x, y, i, j, r);
+    const outside = [t(i - 1, j), t(i + 1, j), t(i, j - 1), t(i, j + 1)].some(outdoors);
+    if (outside) {
+      // A front door: glass-door frames either side, and a mat in the theme's colour.
+      if (t(i - 1, j) === 1) rect(g, x, y, 2, TILE, P.steel);
+      if (t(i + 1, j) === 1) rect(g, x + 14, y, 2, TILE, P.steel);
+      if (t(i, j - 1) === 1) rect(g, x, y, TILE, 2, P.steel);
+      if (t(i, j + 1) === 1) rect(g, x, y + 14, TILE, 2, P.steel);
+      rect(g, x + 3, y + 5, 10, 6, accent());
+      rect(g, x + 4, y + 6, 8, 4, accentHi());
+    }
+    return true;
+  }
+  return false;
+}
+
+/** A garden tree, planted in the lawn: a trunk and a full round crown. Two tiles wide. */
+function gardenTree(): Sprite {
+  const [c, g] = canvas(32, 46);
+  const [dark, mid, light] = [P.leaves[2], P.leaves[0], P.leaves[1]];
+  g.fillStyle = "rgba(40,60,30,0.22)";
+  g.fillRect(6, 42, 20, 4);
+  rect(g, 14, 26, 4, 18, "#7a5a40");
+  rect(g, 14, 26, 1, 18, "#94704f");
+  rect(g, 12, 42, 8, 2, "#6a4c35");
+  // The crown: overlapping rounds, dark below and light where the sun catches it.
+  const blob = (cx: number, cy: number, r: number, col: string) => {
+    for (let y = -r; y <= r; y++) {
+      const half = Math.round(Math.sqrt(r * r - y * y));
+      rect(g, cx - half, cy + y, half * 2, 1, col);
+    }
+  };
+  blob(16, 18, 13, dark);
+  blob(10, 15, 9, mid);
+  blob(22, 15, 9, mid);
+  blob(16, 11, 10, mid);
+  blob(13, 9, 5, light);
+  blob(20, 13, 4, light);
+  const r = rng(99);
+  for (let k = 0; k < 14; k++) rect(g, 5 + Math.floor(r() * 22), 4 + Math.floor(r() * 22), 1, 1, k % 3 ? dark : light);
+  for (const [x, y] of [[8, 18], [21, 8], [24, 21]]) rect(g, x, y, 2, 2, P.leaves[3]);
+  return { img: c, up: 30 };
+}
+
+/** A round garden shrub. */
+function bush(): Sprite {
+  const [c, g] = canvas(16, 16);
+  rect(g, 2, 4, 12, 10, P.leaves[0]);
+  rect(g, 1, 6, 14, 7, P.leaves[0]);
+  rect(g, 4, 2, 8, 3, P.leaves[0]);
+  rect(g, 4, 4, 4, 3, P.leaves[1]);
+  rect(g, 9, 8, 3, 2, P.leaves[1]);
+  rect(g, 3, 11, 10, 3, P.leaves[2]);
+  rect(g, 10, 4, 2, 2, P.leaves[3]);
+  rect(g, 5, 9, 2, 2, P.leaves[3]);
+  return { img: c, up: 0 };
+}
+
+/** A patch of wildflowers on the lawn: walk right through it. */
+function flowerPatch(g: Ctx, x: number, y: number, w: number, h: number) {
+  const r = rng(x * 13 + y * 7);
+  for (let k = 0; k < (w * h) / 28; k++) {
+    const fx = x + 2 + Math.floor(r() * (w - 4));
+    const fy = y + 3 + Math.floor(r() * (h - 5));
+    rect(g, fx, fy + 1, 1, 2, P.leaves[2]);
+    rect(g, fx - 1, fy - 1, 3, 2, BLOOMS()[k % 6]);
+  }
+}
+
 export const CAMPUS_ART: Record<string, () => Sprite> = {
+  bush,
+  "garden-tree": gardenTree,
   vending,
   "dessert-case": dessertCase,
   "kitchen-range": kitchenRange,
@@ -1009,6 +1218,7 @@ export function campusFloor(g: Ctx, kind: string, x: number, y: number, w: numbe
   else if (kind === "menu-board") menuBoard(g, x, y);
   else if (kind === "kitchen-floor") kitchenFloor(g, x, y, w, h);
   else if (kind === "flower-bed") flowerBed(g, x, y, w, h);
+  else if (kind === "flower-patch") flowerPatch(g, x, y, w, h);
   else return false;
   return true;
 }

@@ -4,7 +4,7 @@ import { Layout, T, tileAt } from "./layout";
 
 import { type ThemeId, themeDef } from "../themes";
 import { PALETTES } from "../themes/palettes";
-import { CAMPUS_ART, campusFloor, campusTile } from "../campus/art";
+import { CAMPUS_ART, campusEdge, campusFloor, campusTile } from "../campus/art";
 
 export const TILE = 16;
 
@@ -284,8 +284,8 @@ export function floorLayer(l: Layout): HTMLCanvasElement {
       const y = j * TILE;
       const r = rng((i + 7) * 7919 + (j + 3) * 104729);
       if (t > T.DOOR && campusTile(g, t, x, y, i, j, r)) continue;
-      // A campus doorway: a threshold of corridor boards.
-      if (t === T.DOOR && l.campus && campusTile(g, 13, x, y, i, j, r)) continue;
+      // The campus's own walls: hedges, facades and doorways.
+      if (l.campus && (t === T.WALL || t === T.DOOR) && campusEdge(g, l, i, j, x, y, r)) continue;
       if (t === T.VOID) rect(g, x, y, TILE, TILE, P.void);
       else if (t === T.WOOD) woodTile(g, x, y, r);
       else if (t === T.WALL) {

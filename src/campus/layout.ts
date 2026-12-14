@@ -143,6 +143,65 @@ function piecesFor(d: Dept, rooms: Room[], counts: Map<string, number>): Piece[]
 
 const heightOf = (pieces: Piece[]) => pieces.reduce((a, p) => a + p.h - 1, 0) + 1;
 
+/** A number from 0 to 1 that's the same for a tile every time, so the garden doesn't move. */
+const hash = (i: number, j: number, salt = 0) => {
+  let h = (i * 374761393 + j * 668265263 + salt * 2246822519) | 0;
+  h = Math.imul(h ^ (h >>> 13), 1274126177);
+  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+};
+
+/** Lamp posts along both edges of each path, then trees, shrubs and wildflowers across the lawn.
+ * Everything that blocks stands on lawn with lawn all round it, so no path or doorway is ever
+ * narrowed and you can walk round all of it. `paths` are the top rows of the three-row paths. */
+function outdoorsProps(tiles: Uint8Array, W: number, H: number, paths: number[]): Prop[] {
+  const out: Prop[] = [];
+  const taken = new Uint8Array(W * H);
+  const grass = (i: number, j: number) => i >= 0 && j >= 0 && i < W && j < H && tiles[j * W + i] === CT.GRASS && !taken[j * W + i];
+  const clear = (x0: number, y0: number, x1: number, y1: number) => {
+    for (let j = y0; j <= y1; j++) for (let i = x0; i <= x1; i++) if (!grass(i, j)) return false;
+    return true;
+  };
+  const take = (x0: number, y0: number, x1: number, y1: number) => {
+    for (let j = y0; j <= y1; j++) for (let i = x0; i <= x1; i++) if (i >= 0 && j >= 0 && i < W && j < H) taken[j * W + i] = 1;
+  };
+  // Lamps: on the lawn just off each path, every six tiles or more.
+  for (const yp of paths)
+    for (const [row, away] of [[yp - 1, -1], [yp + PATH_H, 1]] as const) {
+      let last = -99;
+      for (let i = 3; i < W - 3; i++) {
+        if (i - last < 6) continue;
+        const ok = clear(i - 1, Math.min(row, row + away), i + 1, Math.max(row, row + away));
+        if (!ok) continue;
+        out.push({ kind: "lamp-post", x: i, y: row, w: 1, h: 1, blocks: true });
+        take(i - 1, row - 1, i + 1, row + 1);
+        last = i;
+      }
+    }
+  // Greenery, in an order that looks scattered but is the same every time.
+  const spots: [number, number][] = [];
+  for (let j = 1; j < H - 1; j++) for (let i = 1; i < W - 1; i++) spots.push([i, j]);
+  spots.sort((a, b) => hash(a[0], a[1]) - hash(b[0], b[1]));
+  // Trees first, as they need the most room, then shrubs in the gaps, then a few wildflowers.
+  for (const [i, j] of spots) {
+    if (hash(i, j, 1) > 0.5 || !clear(i - 2, j - 2, i + 3, j + 1)) continue;
+    out.push({ kind: "garden-tree", x: i, y: j, w: 2, h: 1, blocks: true });
+    take(i - 2, j - 2, i + 3, j + 1);
+  }
+  for (const [i, j] of spots) {
+    if (hash(i, j, 2) > 0.35 || !clear(i - 1, j - 1, i + 1, j + 1)) continue;
+    out.push({ kind: "bush", x: i, y: j, w: 1, h: 1, blocks: true });
+    // Room between shrubs, so they never line up into a hedge.
+    take(i - 3, j - 3, i + 3, j + 3);
+  }
+  for (const [i, j] of spots) {
+    if (hash(i, j, 3) > 0.12 || !clear(i - 1, j, i + 2, j)) continue;
+    out.push({ kind: "flower-patch", x: i, y: j, w: 2, h: 1, blocks: false });
+    take(i - 1, j - 1, i + 2, j + 1);
+  }
+  // Flowers under everything else: floor drawings go first.
+  return [...out.filter((p) => !p.blocks), ...out.filter((p) => p.blocks)];
+}
+
 export function campusLayout(rooms: Room[], counts: Map<string, number>, depts: Map<string, Dept>): Layout {
   const byDept = new Map<Dept, Room[]>(DEPTS.map((d) => [d.id, []]));
   for (const r of rooms) byDept.get(depts.get(r.id) ?? "performance")!.push(r);
@@ -381,6 +440,7 @@ export function campusLayout(rooms: Room[], counts: Map<string, number>, depts: 
   fill(lx1 + 1 + GAP, yMid + SIDE_DOOR, lx1 + 1 + GAP, yMid + SIDE_DOOR + 1, T.DOOR, ZONE.lounge);
 
   props.push(...terrace);
+  props.push(...outdoorsProps(tiles, W, H, [yPath, yPlaza]));
   const key = `campus|${out.map((r) => `${r.room.id}:${r.slots.length}@${r.x0},${r.y0},${r.x1},${r.y1}`).join("|")}`;
   return {
     w: W,
