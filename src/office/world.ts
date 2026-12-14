@@ -96,6 +96,8 @@ interface Resident {
 }
 
 // Zoom levels in device pixels per art pixel, so pixel art always lands on whole pixels.
+/** The white card edge round each standee, by the figure it was cut for. */
+const STANDEE_EDGES = new WeakMap<HTMLCanvasElement, HTMLCanvasElement>();
 const LEVELS = [2, 3, 4, 5, 6, 8];
 let DESK = outlined(deskSprite());
 let CHAIR = outlined(chairSprite());
@@ -224,6 +226,57 @@ export class World {
     this.dialogOpen = open;
   }
 
+
+  /** A cardboard standee of a person's character, as they look now, on a little stand. */
+  private standee(g: CanvasRenderingContext2D, x: number, bottom: number, who: "you" | "cos") {
+    const cos = [...this.residents.values()].find((r) => r.agent.role === "cos");
+    const img = (who === "you" ? this.player.frames : cos?.w.frames)?.["down-0"];
+    if (!img) return;
+    // A white card edge round the figure, then the figure, then its stand.
+    let edge = STANDEE_EDGES.get(img);
+    if (!edge) {
+      const c = document.createElement("canvas");
+      c.width = img.width + 2;
+      c.height = img.height + 2;
+      const cg = c.getContext("2d")!;
+      for (const [dx, dy] of [[0, 1], [2, 1], [1, 0], [1, 2]]) cg.drawImage(img, dx, dy);
+      cg.globalCompositeOperation = "source-in";
+      cg.fillStyle = "#fbf8f4";
+      cg.fillRect(0, 0, c.width, c.height);
+      edge = c;
+      STANDEE_EDGES.set(img, edge);
+    }
+    const left = Math.round(x - img.width / 2);
+    const top = bottom - img.height - 2;
+    g.fillStyle = "rgba(40,25,15,0.22)";
+    g.fillRect(left + 1, bottom, img.width - 2, 2);
+    g.drawImage(edge, left - 1, top - 1);
+    g.drawImage(img, left, top);
+    g.fillStyle = "#c9a57c";
+    g.fillRect(left + 2, bottom - 2, img.width - 4, 3);
+    g.fillStyle = "#a88560";
+    g.fillRect(left + 2, bottom, img.width - 4, 1);
+  }
+
+  /** Lights strung between two lamp-post tops at x0 and x1, sagging in the middle; they twinkle
+   * unless motion is reduced. */
+  private stringLights(g: CanvasRenderingContext2D, x0: number, x1: number, y: number, now: number) {
+    const sag = Math.min(10, (x1 - x0) / 10);
+    const at = (t: number) => ({ x: x0 + (x1 - x0) * t, y: y + Math.sin(Math.PI * t) * sag });
+    g.fillStyle = "#3a3446";
+    for (let t = 0; t <= 1; t += 1 / (x1 - x0)) {
+      const p = at(t);
+      g.fillRect(Math.round(p.x), Math.round(p.y), 1, 1);
+    }
+    const colors = ["#fff1b8", "#ffc2de", "#c6def3", "#d9f2c4"];
+    const n = Math.max(2, Math.floor((x1 - x0) / 9));
+    for (let k = 1; k < n; k++) {
+      const p = at(k / n);
+      const dim = !this.calm && Math.floor(now / 500 + k * 1.7) % 5 === 0;
+      g.fillStyle = dim ? "#8a8070" : colors[k % colors.length];
+      g.fillRect(Math.round(p.x) - 1, Math.round(p.y) + 1, 2, 3);
+    }
+  }
 
   /** The lobby's activity wall: a live screen of who's working, who needs you and who's done, with
    * a light for each agent. Its foot is at x, bottom; `w` pixels wide. */
@@ -763,6 +816,7 @@ export class World {
     type D = { y: number; f: () => void };
     const list: D[] = [];
     for (const p of this.props) list.push({ y: p.y, f: () => g.drawImage(p.img, p.x, p.top) });
+    for (const st of l.standees ?? []) list.push({ y: st.y + 1, f: () => this.standee(g, wx(st.x) + 8, (st.y + 1) * TILE - 2, st.who) });
     const wall = l.display;
     if (wall) list.push({ y: wall.y + 1, f: () => this.activityWall(g, wx(wall.x), (wall.y + 1) * TILE, wall.w * TILE, now) });
 
@@ -840,6 +894,8 @@ export class World {
     }
     list.sort((a, b) => a.y - b.y);
     for (const d of list) d.f();
+    // String lights overhead, over everyone.
+    for (const ln of l.lights ?? []) this.stringLights(g, wx(ln.x0) + 8, wx(ln.x1) + 8, (ln.y + 1) * TILE - 41, now);
 
     // Screen-space labels on top, at full resolution.
     g.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);

@@ -183,6 +183,38 @@ describe("the campus", () => {
     expect(ends).toEqual([]);
   });
 
+  it.each(campuses().filter((_, i) => i % 8 === 0))("$name: you can walk up to every piece of furniture", ({ l }) => {
+    // Everywhere you can stand, on a quarter-tile grid, flooding out from where you start.
+    const nav = navFor(l);
+    const S = 4;
+    const [gw, gh] = [l.w * S, l.h * S];
+    const seen = new Uint8Array(gw * gh);
+    const ok = (i: number, j: number) => i >= 0 && j >= 0 && i < gw && j < gh && !seen[j * gw + i] && nav.walkable((i + 0.5) / S, (j + 0.5) / S);
+    const start = [Math.floor(l.spawn.x * S), Math.floor(l.spawn.y * S)];
+    const stack = [start];
+    seen[start[1] * gw + start[0]] = 1;
+    while (stack.length) {
+      const [i, j] = stack.pop()!;
+      for (const [ni, nj] of [[i + 1, j], [i - 1, j], [i, j + 1], [i, j - 1]])
+        if (ok(ni, nj)) {
+          seen[nj * gw + ni] = 1;
+          stack.push([ni, nj]);
+        }
+    }
+    const near = (x0: number, y0: number, x1: number, y1: number, r: number) => {
+      for (let j = Math.max(0, Math.floor((y0 - r) * S)); j < Math.min(gh, Math.ceil((y1 + r) * S)); j++)
+        for (let i = Math.max(0, Math.floor((x0 - r) * S)); i < Math.min(gw, Math.ceil((x1 + r) * S)); i++) {
+          if (!seen[j * gw + i]) continue;
+          const [px, py] = [(i + 0.5) / S, (j + 0.5) / S];
+          if (Math.hypot(Math.max(x0 - px, 0, px - x1), Math.max(y0 - py, 0, py - y1)) <= r) return true;
+        }
+      return false;
+    };
+    const onWall = (p: { x: number; y: number }) => l.tiles[Math.floor(p.y) * l.w + Math.floor(p.x)] === T.WALL;
+    const missed = l.props.filter((p) => !onWall(p) && !near(p.x, p.y, p.x + p.w, p.y + p.h, 1)).map((p) => `${p.kind} at ${p.x},${p.y}`);
+    expect(missed).toEqual([]);
+  });
+
   it("puts every room in its department's building, with a free desk", () => {
     const rooms = [room(0), room(1), room(2)];
     const depts = new Map([["r0", "sound" as const], ["r1", "sound" as const], ["r2", "lounge" as const]]);

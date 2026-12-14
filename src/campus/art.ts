@@ -540,7 +540,208 @@ function tapeMarks(g: Ctx, x: number, y: number, w: number, h: number) {
     }
 }
 
+// ---- the Comeback Café -------------------------------------------------------------------------
+
+/** A vending machine: drinks behind glass, a lit panel, the slot at the bottom. */
+function vending(): Sprite {
+  const [c, g] = canvas(16, 38);
+  rect(g, 0, 0, 16, 36, accent());
+  rect(g, 0, 0, 16, 2, accentHi());
+  rect(g, 2, 4, 9, 22, "#2b3348");
+  const cans = ["#7cb9e0", "#f07b6b", "#8fd6a0", "#e5b567", "#f4f1f6", accentHi()];
+  for (let r = 0; r < 4; r++) for (let k = 0; k < 3; k++) rect(g, 3 + k * 3, 6 + r * 5, 2, 4, cans[(r * 3 + k) % cans.length]);
+  rect(g, 2, 4, 9, 1, "rgba(255,255,255,0.4)");
+  rect(g, 12, 6, 3, 6, "#e9f6fb");
+  for (let k = 0; k < 3; k++) rect(g, 12, 14 + k * 3, 3, 2, "#2b2735");
+  rect(g, 3, 29, 10, 4, "#1c1923");
+  rect(g, 0, 36, 16, 2, shade(accent(), -0.35));
+  return { img: c, up: 22 };
+}
+
+/** A dessert case: two glass shelves of cakes, macarons and tarts. Two tiles wide. */
+function dessertCase(): Sprite {
+  const [c, g] = canvas(32, 30);
+  rect(g, 0, 8, 32, 22, P.reception.front);
+  rect(g, 0, 8, 32, 1, P.reception.trim);
+  rect(g, 2, 0, 28, 17, "rgba(225,242,250,0.55)");
+  rect(g, 2, 0, 28, 1, "#ffffff");
+  rect(g, 2, 8, 28, 1, P.steel);
+  // Top shelf: macarons in a row. Bottom: a cake with a slice out, and tarts.
+  const mac = [P.rugs[0], P.rugs[3], "#8fd6a0", P.rugs[5], "#e5b567", P.rugs[2]];
+  mac.forEach((col, i) => {
+    rect(g, 4 + i * 4, 4, 3, 1, col);
+    rect(g, 4 + i * 4, 5, 3, 1, "#fff8ef");
+    rect(g, 4 + i * 4, 6, 3, 1, col);
+  });
+  rect(g, 4, 11, 10, 5, "#fff3e6");
+  rect(g, 4, 11, 10, 2, accentHi());
+  rect(g, 11, 11, 3, 5, "rgba(225,242,250,0.55)");
+  rect(g, 8, 9, 2, 2, "#f07b6b");
+  for (let k = 0; k < 3; k++) {
+    rect(g, 17 + k * 4, 13, 3, 3, "#e0b072");
+    rect(g, 17 + k * 4, 13, 3, 1, k === 1 ? "#f07b6b" : "#fff1b8");
+  }
+  rect(g, 4, 20, 24, 1, shade(P.reception.front, -0.15));
+  rect(g, 1, 28, 30, 2, P.reception.base);
+  return { img: c, up: 14 };
+}
+
+/** The kitchen's range: an oven under a four-ring hob, with a pan on. Two tiles wide. */
+function kitchenRange(): Sprite {
+  const [c, g] = canvas(32, 30);
+  rect(g, 0, 10, 32, 20, "#dfe2e7");
+  rect(g, 0, 10, 32, 2, "#f6f7f9");
+  for (const [x, y] of [[4, 12], [12, 12], [20, 12], [26, 12]] as const) rect(g, x, y, 4, 2, "#3a3446");
+  rect(g, 3, 6, 8, 5, "#4a4556");
+  rect(g, 11, 8, 6, 1, "#4a4556");
+  rect(g, 4, 3, 1, 2, "rgba(255,255,255,0.7)");
+  rect(g, 7, 2, 1, 3, "rgba(255,255,255,0.7)");
+  rect(g, 3, 16, 26, 10, "#2b2735");
+  rect(g, 5, 18, 22, 6, "#4a3a3a");
+  rect(g, 5, 15, 22, 1, P.steel);
+  rect(g, 0, 28, 32, 2, "#b9c0c9");
+  return { img: c, up: 14 };
+}
+
+/** The kitchen's fridge, tall and pearly, with a magnet or two. */
+function fridge(): Sprite {
+  const [c, g] = canvas(16, 38);
+  rect(g, 0, 0, 16, 38, "#eef0f4");
+  rect(g, 0, 0, 16, 1, "#ffffff");
+  rect(g, 0, 13, 16, 1, "#c9ced6");
+  rect(g, 12, 4, 1, 6, "#9aa1ab");
+  rect(g, 12, 17, 1, 10, "#9aa1ab");
+  rect(g, 3, 18, 3, 3, accent());
+  rect(g, 6, 22, 2, 2, "#8fd6a0");
+  rect(g, 0, 36, 16, 2, "#b9c0c9");
+  return { img: c, up: 22 };
+}
+
+/** The menu over the counter: today's drinks on a chalkboard, on the wall. Two tiles wide. */
+function menuBoard(g: Ctx, x: number, y: number) {
+  rect(g, x + 2, y + 2, 28, 12, "#6b5444");
+  rect(g, x + 3, y + 3, 26, 10, "#2f3a36");
+  for (let k = 0; k < 3; k++) {
+    rect(g, x + 5, y + 5 + k * 3, 10 + ((k * 5) % 7), 1, "#e9efe9");
+    rect(g, x + 22, y + 5 + k * 3, 4, 1, "#fff1b8");
+  }
+}
+
+/** The kitchen's floor: small white tiles with grey grout. */
+function kitchenFloor(g: Ctx, x: number, y: number, w: number, h: number) {
+  rect(g, x, y, w, h, "#f2f3f6");
+  for (let j = 0; j < h; j += 4) rect(g, x, y + j, w, 1, "#d9dce2");
+  for (let i = 0; i < w; i += 4) rect(g, x + i, y, 1, h, "#d9dce2");
+}
+
+// ---- the Dreamscape terrace ---------------------------------------------------------------------
+
+/** Flowers stay flower-coloured in every theme, with the theme's accent among them. */
+const BLOOMS = () => ["#ff8fb8", "#ffd166", "#c49bff", "#ffffff", accentHi(), "#ff6f91"];
+
+/** A bench for the audience, slatted, on iron legs. Two tiles wide. */
+function bench(): Sprite {
+  const [c, g] = canvas(32, 18);
+  rect(g, 0, 2, 32, 3, "#c99c6e");
+  rect(g, 0, 6, 32, 3, "#c99c6e");
+  rect(g, 0, 10, 32, 3, "#b88a5d");
+  rect(g, 0, 2, 32, 1, "#ddb88c");
+  for (const x of [2, 28]) rect(g, x, 5, 2, 13, "#3a3446");
+  return { img: c, up: 2 };
+}
+
+/** A café table under a parasol in the theme's colours, two stools tucked in. */
+function parasolTable(): Sprite {
+  const [c, g] = canvas(16, 40);
+  const a = accent();
+  const b = "#fbf7f2";
+  for (let k = 0; k < 4; k++) rect(g, k * 4, 4, 4, 6, k % 2 ? b : a);
+  rect(g, 2, 2, 12, 2, a);
+  rect(g, 6, 0, 4, 2, a);
+  rect(g, 0, 10, 16, 1, shade(a, -0.25));
+  rect(g, 7, 11, 2, 18, "#9aa1ab");
+  rect(g, 1, 28, 14, 3, P.reception.top);
+  rect(g, 1, 31, 14, 1, shade(P.reception.top, -0.2));
+  rect(g, 7, 32, 2, 6, "#9aa1ab");
+  rect(g, 4, 38, 8, 2, "#9aa1ab");
+  return { img: c, up: 24 };
+}
+
+/** The photo arch: two posts wound with flowers, an arc of blooms over the top. Three tiles wide. */
+function photoArch(): Sprite {
+  const [c, g] = canvas(48, 44);
+  const leaf = P.leaves[1];
+  const blooms = BLOOMS();
+  for (const x of [3, 42]) {
+    rect(g, x, 12, 3, 32, "#f4f1f6");
+    for (let y = 14; y < 42; y += 5) {
+      rect(g, x - 1, y, 5, 3, leaf);
+      rect(g, x + (y % 2 ? -1 : 3), y + 1, 2, 2, blooms[(y / 5) % blooms.length | 0]);
+    }
+  }
+  // The arc, as a band of leaves following a half circle, studded with flowers.
+  const arc = (a: number) => {
+    const t = (a * Math.PI) / 180;
+    return [Math.round(24 - Math.cos(t) * 20), Math.round(16 - Math.sin(t) * 13)];
+  };
+  for (let a = 0; a <= 180; a += 3) {
+    const [px, py] = arc(a);
+    rect(g, px - 1, py - 1, 4, 4, leaf);
+  }
+  // The flowers go on after all the leaves, so none are hidden.
+  for (let a = 0; a <= 180; a += 9) {
+    const [px, py] = arc(a);
+    rect(g, px, py - 1 + ((a / 9) % 2), 3, 3, blooms[(a / 9) % blooms.length]);
+  }
+  return { img: c, up: 28 };
+}
+
+/** A giant picture frame on an easel, to pose in. Two tiles wide. */
+function photoFrame(): Sprite {
+  const [c, g] = canvas(32, 40);
+  rect(g, 4, 30, 2, 10, "#8a6a4a");
+  rect(g, 26, 30, 2, 10, "#8a6a4a");
+  rect(g, 0, 0, 32, 30, "#e8c25a");
+  rect(g, 1, 1, 30, 1, "#fff0a8");
+  rect(g, 4, 4, 24, 22, "rgba(255,255,255,0.12)");
+  g.clearRect(5, 5, 22, 20);
+  for (const [x, y] of [[0, 0], [28, 0], [0, 26], [28, 26]] as const) rect(g, x, y, 4, 4, accentHi());
+  return { img: c, up: 24 };
+}
+
+/** A garden lamp post: the string lights hang from its top. */
+function lampPost(): Sprite {
+  const [c, g] = canvas(16, 44);
+  rect(g, 7, 6, 2, 36, "#3a3446");
+  rect(g, 5, 0, 6, 7, "#3a3446");
+  rect(g, 6, 2, 4, 4, "#fff1b8");
+  rect(g, 5, 42, 6, 2, "#3a3446");
+  return { img: c, up: 28 };
+}
+
+/** A raised flower bed: a timber edge round a bed of blooms. */
+function flowerBed(g: Ctx, x: number, y: number, w: number, h: number) {
+  rect(g, x + 1, y + 2, w - 2, h - 3, "#a77d55");
+  rect(g, x + 3, y + 4, w - 6, h - 8, "#6b5040");
+  const r = rng(w * 31 + h * 7 + x);
+  for (let k = 0; k < (w * h) / 22; k++) {
+    const fx = x + 4 + Math.floor(r() * (w - 9));
+    const fy = y + 5 + Math.floor(r() * (h - 11));
+    rect(g, fx, fy + 1, 3, 2, P.leaves[k % 2]);
+    rect(g, fx, fy - 1, 2, 2, BLOOMS()[k % 6]);
+  }
+}
+
 export const CAMPUS_ART: Record<string, () => Sprite> = {
+  vending,
+  "dessert-case": dessertCase,
+  "kitchen-range": kitchenRange,
+  fridge,
+  bench,
+  "parasol-table": parasolTable,
+  "photo-arch": photoArch,
+  "photo-frame": photoFrame,
+  "lamp-post": lampPost,
   "choreo-screen": choreoScreen,
   "vocal-booth": vocalBooth,
   "mixing-desk": mixingDesk,
@@ -805,6 +1006,9 @@ export function campusFloor(g: Ctx, kind: string, x: number, y: number, w: numbe
   else if (kind === "stage") stage(g, x, y, w, h);
   else if (kind === "logo-floor") logoFloor(g, x, y, w, h);
   else if (kind === "tape-marks") tapeMarks(g, x, y, w, h);
+  else if (kind === "menu-board") menuBoard(g, x, y);
+  else if (kind === "kitchen-floor") kitchenFloor(g, x, y, w, h);
+  else if (kind === "flower-bed") flowerBed(g, x, y, w, h);
   else return false;
   return true;
 }

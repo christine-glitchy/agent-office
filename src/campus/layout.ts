@@ -187,10 +187,47 @@ export function campusLayout(rooms: Room[], counts: Map<string, number>, depts: 
   fill(2, yPath, W - 3, yPath + PATH_H - 1, CT.PATH);
   fill(2, yPlaza, W - 3, yPlaza + PATH_H - 1, CT.PATH);
   fill(2, yDeck, W - 3, yDeck + TERRACE_H - 1, CT.DECK, ZONE.DREAMSCAPE);
+  const signs: NonNullable<Layout["signs"]> = [];
+  const lights: NonNullable<Layout["lights"]> = [];
+  const terrace: Prop[] = [];
+  {
+    // The Dreamscape, out from the plaza: a stage in the middle, a photo zone either side, tables
+    // under parasols, flower beds at each end, and lamp posts strung with lights along the back.
+    const tc = Math.floor(W / 2);
+    const [tx0, tx1] = [2, W - 3];
+    const y = yDeck;
+    const at = (kind: string, x: number, dy: number, w = 1, h = 1, blocks = true) => {
+      if (x >= tx0 && x + w - 1 <= tx1) terrace.push({ kind, x, y: y + dy, w, h, blocks });
+    };
+    at("stage", tc - 4, 1, 8, 3, false);
+    at("spotlight", tc - 6, 1);
+    at("spotlight", tc + 5, 1);
+    at("speaker", tc - 6, 3);
+    at("speaker", tc + 5, 3);
+    for (const x of [tc - 5, tc - 2, tc + 1, tc + 4]) at("bench", x, 5, 2);
+    // Pose under the arch (walk right through it) or inside the frame.
+    at("photo-arch", tc - 13, 3, 3, 1, false);
+    at("standee", tc - 13, 3);
+    at("standee", tc - 11, 3);
+    at("photo-frame", tc + 10, 3, 2);
+    at("flower-box", tc + 9, 3);
+    at("flower-box", tc + 12, 3);
+    for (const m of [-1, 1]) {
+      for (const d of [16, 20, 24]) at("parasol-table", tc + m * d, 2);
+      for (const d of [18, 22]) at("parasol-table", tc + m * d, 5);
+    }
+    at("flower-bed", tx0 + 1, 1, 5, 2);
+    at("flower-bed", tx0 + 1, 4, 5, 2);
+    at("flower-bed", tx1 - 5, 1, 5, 2);
+    at("flower-bed", tx1 - 5, 4, 5, 2);
+    const posts = [-31, -24, -16, -8, 8, 16, 24, 31].map((d) => tc + d).filter((x) => x >= tx0 && x <= tx1);
+    for (const x of posts) at("lamp-post", x, 0);
+    for (let k = 1; k < posts.length; k++) lights.push({ x0: posts[k - 1], x1: posts[k], y });
+    signs.push({ x: tc, y: y + 0.15, text: "DREAMSCAPE" });
+  }
 
   const out: RoomBox[] = [];
   const props: Prop[] = [];
-  const signs: NonNullable<Layout["signs"]> = [];
   const amenities: { dept: Dept; x0: number; y0: number; x1: number; y1: number }[] = [];
 
   /** A department building at x0, its door on the side facing the path. */
@@ -254,6 +291,30 @@ export function campusLayout(rooms: Room[], counts: Map<string, number>, depts: 
   // Its side door, facing the lobby's.
   fill(cx0 + CAFE_W - 1, yMid + SIDE_DOOR, cx0 + CAFE_W - 1, yMid + SIDE_DOOR + 1, T.DOOR, ZONE.CAFE);
   signs.push({ x: cx0 + CAFE_W / 2, y: yMid + 0.1, text: "COMEBACK CAFÉ" });
+  const standees: NonNullable<Layout["standees"]> = [];
+  {
+    const at = (kind: string, x: number, y: number, w = 1, h = 1, blocks = true) => props.push({ kind, x: cx0 + x, y: yMid + y, w, h, blocks });
+    // The kitchen, behind the counter: its own tiled floor, the range, the fridge, the menu.
+    at("kitchen-floor", 1, 1, 6, 3, false);
+    at("menu-board", 4, 0, 2, 1, false);
+    at("kitchen-range", 1, 1, 2);
+    at("fridge", 3, 1);
+    at("plant-small", 6, 1);
+    // The counter, with the coffee machine and the dessert case; staff slip through at the end.
+    at("cafe-counter", 1, 4, 3);
+    at("dessert-case", 4, 4, 2);
+    // Vending machines by the door from the main path.
+    at("vending", 12, 1);
+    at("vending", 13, 1);
+    // Dining tables, clear of the way between the two doors.
+    for (const [x, y] of [[2, 7], [5, 7], [8, 7], [2, 10], [5, 10], [8, 10]]) at("cafe-table", x, y);
+    // The fan corner: life-size standees of you and your chief of staff, with plush and a lightstick.
+    at("standee", 11, 12);
+    at("standee", 13, 12);
+    at("plush", 12, 12);
+    at("lightstick", 10, 12);
+    standees.push({ x: cx0 + 11, y: yMid + 12, who: "you" }, { x: cx0 + 13, y: yMid + 12, who: "cos" });
+  }
 
   const lx0 = cx0 + CAFE_W + GAP;
   const lx1 = lx0 + LOBBY_W - 1;
@@ -319,6 +380,7 @@ export function campusLayout(rooms: Room[], counts: Map<string, number>, depts: 
   // The lounge's side door, onto its corridor, facing the lobby's.
   fill(lx1 + 1 + GAP, yMid + SIDE_DOOR, lx1 + 1 + GAP, yMid + SIDE_DOOR + 1, T.DOOR, ZONE.lounge);
 
+  props.push(...terrace);
   const key = `campus|${out.map((r) => `${r.room.id}:${r.slots.length}@${r.x0},${r.y0},${r.x1},${r.y1}`).join("|")}`;
   return {
     w: W,
@@ -331,6 +393,8 @@ export function campusLayout(rooms: Room[], counts: Map<string, number>, depts: 
     props,
     signs,
     amenities,
+    standees,
+    lights,
     display: { x: lx0 + 16, y: ly0 + 1, w: 7 },
     entrance: { x: cx + 3.5, y: cy + 3 },
     cos: { x: cx, y: cy + 0.95 },

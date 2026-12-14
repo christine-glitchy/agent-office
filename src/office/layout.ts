@@ -65,6 +65,10 @@ export interface Layout {
   zones?: Uint8Array;
   /** Built as the IDOLVERSE campus: its floors are its tiles, with no rugs laid over rooms. */
   campus?: boolean;
+  /** Cardboard standees of people's characters, drawn by the world from their current looks. */
+  standees?: { x: number; y: number; who: "you" | "cos" }[];
+  /** String lights between two lamp posts, by the posts' tiles, on row y. */
+  lights?: { x0: number; x1: number; y: number }[];
   /** The lobby's live activity wall, in tiles: drawn by the world each frame, from the agents. */
   display?: { x: number; y: number; w: number };
   /** Each department building's own space, like the Sound Lab's vocal booths. */
