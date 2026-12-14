@@ -4,7 +4,8 @@
 
 import { describe, expect, it } from "vitest";
 import type { Room } from "../api";
-import { Layout, T, dreamHouse, layoutOffice } from "./layout";
+import { THEMES } from "../themes";
+import { Layout, T, layoutOffice } from "./layout";
 import { NavGrid, navFor } from "./nav";
 
 const room = (i: number): Room => ({ id: `r${i}`, name: `room ${i}`, original: `room ${i}`, path: `/r${i}`, kind: "repo", color: null, areas: [] });
@@ -21,11 +22,8 @@ function offices(): { name: string; l: Layout }[] {
   return out;
 }
 
-/** Every way a theme can dress an office. Add each new dressing here. */
-export const DRESSINGS: { name: string; dress: (l: Layout) => Layout }[] = [
-  { name: "office", dress: (l) => l },
-  { name: "dream house", dress: dreamHouse },
-];
+/** Every way a theme can dress an office: the bare office, and each theme's own furniture. */
+const DRESSINGS: { name: string; dress: (l: Layout) => Layout }[] = [{ name: "bare office", dress: (l) => l }, ...THEMES.map((t) => ({ name: t.name, dress: t.dress }))];
 
 /** Whether you can walk to somewhere within `r` tiles of `to`: the range at which the office lets
  * you talk to someone (1.6) or hire into a desk (1.1). */

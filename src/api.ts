@@ -199,6 +199,8 @@ export interface Snapshot {
   notifications: boolean;
   /** With Summer as chief of staff: the dream house (true) or the normal office. */
   dreamHouse: boolean;
+  /** The campus theme: "pink-venom", "dream", "euphoria", "midnight" or "summer". */
+  theme: string;
   setup: Setup;
   /** Claude plan usage and saved accounts, from Orca. */
   usage: Usage | null;
@@ -264,6 +266,7 @@ export const api = {
   answerAsk: (agentId: string, answers: string[]) => invoke<void>("answer_ask", { agentId, answers }),
   setNotifications: (on: boolean) => invoke<void>("set_notifications", { on }),
   setDreamHouse: (on: boolean) => invoke<void>("set_dream_house", { on }),
+  setTheme: (theme: string) => invoke<void>("set_theme", { theme }),
   openTerminal: (agentId: string) => invoke<void>("open_terminal", { agentId }),
   refreshUsage: () => invoke<void>("refresh_usage"),
   mcpSignIn: (name: string) => invoke<void>("mcp_sign_in", { name }),

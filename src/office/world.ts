@@ -2,7 +2,8 @@
 // frame only while something moves, and drops to a slow tick when the office is quiet.
 
 import { type Agent, type Room, areaColor } from "../api";
-import { Layout, PITCH, RoomBox, dreamHouse, layoutOffice } from "./layout";
+import { Layout, PITCH, RoomBox, layoutOffice } from "./layout";
+import { themeDef } from "../themes";
 import { NavGrid, navFor } from "./nav";
 import { Dir, Frames, SCREEN, TILE, YOU, chairSprite, currentTheme, deskSprite, figureFrames, floorLayer, lookForAgent, outlined, propSprite, scene } from "./art";
 
@@ -349,8 +350,8 @@ export class World {
 
   private rebuild(l: Layout) {
     this.layout = l;
-    // The dream house keeps every room, desk and door, and changes what stands around them.
-    const look = this.theme === "summer" ? dreamHouse(l) : l;
+    // A theme's dressing keeps every room, desk and door, and changes what stands around them.
+    const look = this.theme ? themeDef(this.theme).dress(l) : l;
     this.floor = floorLayer(look);
     if (furnished !== currentTheme()) {
       DESK = outlined(deskSprite());

@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Setup, api } from "../api";
-import { isSummer } from "../office/art";
+import { THEMES, themeDef } from "../themes";
 import { Dialog } from "./Dialog";
 
 const HOSTS: { id: Setup["preference"]; label: string }[] = [
@@ -28,7 +28,7 @@ function hostLine(s: Setup): string {
   return (s.host === "orca" ? s.orca : s.cmux) ? `Showing ${name}.` : `Showing ${name}, which isn't running right now.`;
 }
 
-export function SettingsDialog({ setup, cosName, dreamHouse, onClose }: { setup: Setup; cosName: string; dreamHouse: boolean; onClose: () => void }) {
+export function SettingsDialog({ setup, theme, onClose }: { setup: Setup; theme: string; onClose: () => void }) {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [password, setPassword] = useState("");
@@ -64,8 +64,32 @@ export function SettingsDialog({ setup, cosName, dreamHouse, onClose }: { setup:
         </span>
       }
       title="Settings"
-      sub={<span>How the office connects to your terminals.</span>}
+      sub={<span>How the campus looks, and how it connects to your terminals.</span>}
     >
+      <section className="setting">
+        <h3>Theme</h3>
+        <div className="theme-picker" role="radiogroup" aria-label="Theme">
+          {THEMES.map((t) => (
+            <button
+              key={t.id}
+              role="radio"
+              aria-checked={themeDef(theme).id === t.id}
+              className="theme-choice"
+              onClick={() => run(() => api.setTheme(t.id))}
+              disabled={busy}
+            >
+              <span className="theme-swatches" aria-hidden="true">
+                {t.swatches.map((c) => (
+                  <i key={c} style={{ background: c }} />
+                ))}
+              </span>
+              <b>{t.name}</b>
+              <span className="quiet">{t.tagline}</span>
+            </button>
+          ))}
+        </div>
+      </section>
+
       <section className="setting">
         <h3>Terminal app</h3>
         <div className="seg" role="group" aria-label="Terminal app">
@@ -119,19 +143,6 @@ export function SettingsDialog({ setup, cosName, dreamHouse, onClose }: { setup:
             <span className="quiet">Signed out, or switching plans? Claude Code's own sign-in opens in a terminal.</span>
             <button className="btn ghost" onClick={() => run(api.claudeSignIn)} disabled={busy || !setup.claude}>
               Sign in
-            </button>
-          </div>
-        </section>
-      )}
-
-      {isSummer(cosName) && (
-        <section className="setting">
-          <h3>Dream house</h3>
-          <p>With {cosName.trim()} as chief of staff, the office is a pink dream house full of golden retrievers.</p>
-          <div className="handoff-row">
-            <span className="quiet">{dreamHouse ? "On." : `Off: the normal office, with ${cosName.trim()} at reception.`}</span>
-            <button className="btn ghost" onClick={() => run(() => api.setDreamHouse(!dreamHouse))} disabled={busy}>
-              {dreamHouse ? "Turn off" : "Turn on"}
             </button>
           </div>
         </section>

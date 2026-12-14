@@ -167,6 +167,7 @@ const snap: Snapshot = {
   askCosName: params.get("first") !== null,
   notifications: true,
   dreamHouse: true,
+  theme: params.get("theme") ?? "dream",
   briefing: {
     summary: "Three things need you; everyone else is moving.",
     at: Date.now() - 120_000,
@@ -253,6 +254,11 @@ mockIPC(
     return null;
   }
   if (cmd === "terminal_attach") return [1, toB64(screen)];
+  if (cmd === "set_theme") {
+    snap.theme = (args as { theme: string }).theme;
+    emit("snapshot", { ...snap });
+    return null;
+  }
   if (cmd === "set_dream_house") {
     snap.dreamHouse = (args as { on: boolean }).on;
     emit("snapshot", { ...snap });

@@ -2,6 +2,9 @@
 
 import { Layout, T, tileAt } from "./layout";
 
+import { type ThemeId, themeDef } from "../themes";
+import { PALETTES } from "../themes/palettes";
+
 export const TILE = 16;
 
 type Ctx = CanvasRenderingContext2D;
@@ -79,74 +82,25 @@ const P = {
   lift: { frame: "#6f7480", frameHi: "#8a909b", door: "#aab1bb", doorHi: "#bdc4cd", seam: "#7d838e", sill: "#565a64" },
 };
 
-export type Theme = "office" | "summer";
+export type Palette = typeof P;
+export type { ThemeId as Theme };
 
-export const isSummer = (cosName: string) => cosName.trim().toLowerCase() === "summer";
-
-/** Name your chief of staff Summer and the office becomes a pink dream house of golden retrievers, unless you've turned that off. */
-export const themeFor = (cosName: string, dreamHouse = true): Theme => (dreamHouse && isSummer(cosName) ? "summer" : "office");
-
-const OFFICE: typeof P = structuredClone(P);
-
-const SUMMER: typeof P = {
-  outline: "#6a3a57",
-  void: "#7a5a6e",
-  wood: ["#f9dbe8", "#f7d3e2", "#fbe2ec", "#f8d7e5"],
-  woodSeam: "#ecbcd0",
-  carpet: "#fdf0f6",
-  carpetAlt: "#fffafc",
-  hallRug: "#f9cfe1",
-  wallCap: "#e7a9c4",
-  wallCapHi: "#f1c3d6",
-  wallFace: "#fff4f8",
-  wallFaceLo: "#fde8f1",
-  base: "#f2bcd3",
-  rugs: ["#f9c4da", "#dccdf1", "#c8e8ef", "#ffd6e0", "#f6cfe2", "#e6d0f1", "#ffe3ee", "#f4c2d6"],
-  deskTop: "#fffbfd",
-  deskHi: "#ffffff",
-  deskFront: "#f7c3d9",
-  deskDark: "#eaa9c5",
-  leg: "#c98aa8",
-  bezel: "#8a5a76",
-  steel: "#d9a3bd",
-  keys: "#ffffff",
-  chair: "#f5afcd",
-  chairHi: "#fad0e1",
-  chairDark: "#df90b2",
-  pot: "#f9c6dc",
-  potRim: "#fcdbe9",
-  potDark: "#eaa9c5",
-  leaves: ["#5fa36a", "#74b877", "#4f8a57", "#ffa6cf"],
-  shelf: "#fbd9e7",
-  shelfLight: "#fff2f7",
-  shelfBack: "#f0bfd4",
-  books: ["#f7a8cb", "#d4b8f0", "#fbe08a", "#a8dde8", "#ffc2d4", "#ffffff", "#e2bdf0", "#f4b0cb"],
-  sofa: "#f7b7d2",
-  sofaHi: "#fbd2e3",
-  sofaDark: "#e79ebf",
-  lobbyRug: "#f9c9dd",
-  stone: ["#fff7fa", "#ffffff", "#f3d8e4"],
-  lampShade: ["#fac8dd", "#fde4ee", "#ecb0c9"],
-  windowFrame: "#e7a9c4",
-  reception: { top: "#ffffff", topHi: "#fffbfd", front: "#f5b3cf", trim: "#f6dc8a", slat: "#eaa2c2", base: "#cf8fae" },
-  lift: { frame: "#f7b7d2", frameHi: "#fbd2e3", door: "#f9e6b0", doorHi: "#fff3cf", seam: "#e9cf86", sill: "#df90b2" },
-};
-
-let theme: Theme = "office";
+// Nothing is painted in a theme until the app picks one; the colours above are the starting point.
+let theme: ThemeId | null = null;
 export const currentTheme = () => theme;
 
 /** Repaints everything in the theme's colours from here on. Says whether anything changed. */
-export function setTheme(t: Theme): boolean {
+export function setTheme(t: ThemeId): boolean {
   if (t === theme) return false;
   theme = t;
-  Object.assign(P, structuredClone(t === "summer" ? SUMMER : OFFICE));
+  Object.assign(P, structuredClone(PALETTES[t]));
   propCache.clear();
   portraits.clear();
   return true;
 }
 
 /** Colours the office view draws itself, outside the sprites. */
-export const scene = () => ({ void: P.void, cosTag: theme === "summer" ? "#c95b8f" : "#2f7350" });
+export const scene = () => ({ void: P.void, cosTag: theme ? themeDef(theme).cosTag : "#2f7350" });
 
 // ---- floor layer ----------------------------------------------------------------------------
 
@@ -837,6 +791,8 @@ const SUMMER_ART: Record<string, () => Sprite> = {
 
 // ---- people ---------------------------------------------------------------------------------
 
+const dogs = () => theme !== null && themeDef(theme).figures === "dogs";
+
 const SKIN = ["#f6cfae", "#e8b48f", "#c98e66", "#a36a48", "#71472f"];
 const HAIR = ["#2b2220", "#5a3a28", "#8b5a35", "#c9965a", "#e3c27e", "#9a9aa3", "#b24a3a", "#3c2f4a"];
 const SHIRT = ["#4f7aa3", "#c25b4f", "#5d9a6b", "#d6b24c", "#8b6aa8", "#e6e1d6", "#3d4a5c", "#d9824f", "#4f9a9a"];
@@ -870,7 +826,7 @@ const portraits = new Map<string, string>();
 export function portraitURL(a: { name: string; role: string }): string {
   const k = `${a.role}:${a.name}`;
   if (!portraits.has(k)) {
-    const f = frame((g) => (theme === "summer" ? dogFront : front)(g, lookForAgent(a), 0, -1));
+    const f = frame((g) => (dogs() ? dogFront : front)(g, lookForAgent(a), 0, -1));
     const [c, g] = canvas(16, 16);
     g.drawImage(f, -2, 0);
     portraits.set(k, c.toDataURL());
@@ -1284,5 +1240,5 @@ function dogFrames(L: Look): Frames {
 
 /** Everyone in the office, in the current theme: people, or golden retrievers. */
 export function figureFrames(L: Look): Frames {
-  return theme === "summer" ? dogFrames(L) : personFrames(L);
+  return dogs() ? dogFrames(L) : personFrames(L);
 }

@@ -18,6 +18,12 @@
   --on-glass-2: rgba(247, 243, 236, 0.62);
   --void: #2b2d38;
   --pop: 0 4px 0 var(--ink), 0 18px 40px rgba(10, 8, 16, 0.35);
+  /* The primary button, the focus ring and the 3D buttons' edge: each theme sets its own. */
+  --accent: var(--ink);
+  --accent-hi: #3b3446;
+  --accent-ink: var(--paper);
+  --focus: #7fb6d8;
+  --btn-edge: #1c1823;
   color-scheme: light;
 }
 
@@ -61,7 +67,7 @@ button:disabled {
 }
 
 :focus-visible {
-  outline: 2px solid #7fb6d8;
+  outline: 2px solid var(--focus);
   outline-offset: 2px;
 }
 
@@ -719,12 +725,12 @@ kbd {
 }
 
 .btn.primary {
-  background: var(--ink);
-  color: var(--paper);
+  background: var(--accent);
+  color: var(--accent-ink);
 }
 
 .btn.primary:hover:not(:disabled) {
-  background: #3b3446;
+  background: var(--accent-hi);
 }
 
 .btn.primary:disabled {
@@ -2899,7 +2905,7 @@ blockquote .link-more {
 
 /* A raised button that presses down when clicked. */
 .btn3d {
-  border: 1px solid #1c1823;
+  border: 1px solid var(--btn-edge);
   border-radius: 7px;
   padding: 6px 12px;
   background: var(--ink);
@@ -2907,7 +2913,7 @@ blockquote .link-more {
   font-size: 12.5px;
   font-weight: 650;
   white-space: nowrap;
-  box-shadow: 0 2px 0 #1c1823;
+  box-shadow: 0 2px 0 var(--btn-edge);
   transition:
     transform 0.08s,
     box-shadow 0.08s;
@@ -2915,7 +2921,7 @@ blockquote .link-more {
 
 .btn3d:hover:not(:disabled) {
   transform: translateY(-1px);
-  box-shadow: 0 3px 0 #1c1823;
+  box-shadow: 0 3px 0 var(--btn-edge);
 }
 
 .btn3d:active:not(:disabled) {
@@ -3031,8 +3037,8 @@ blockquote .link-more {
 }
 
 .btn.primary {
-  border-color: #1c1823;
-  box-shadow: 0 2px 0 #1c1823;
+  border-color: var(--btn-edge);
+  box-shadow: 0 2px 0 var(--btn-edge);
 }
 
 .btn.ghost {
@@ -3059,7 +3065,7 @@ blockquote .link-more {
 }
 
 .btn.primary:hover:not(:disabled) {
-  box-shadow: 0 3px 0 #1c1823;
+  box-shadow: 0 3px 0 var(--btn-edge);
 }
 
 .btn.ghost:hover:not(:disabled) {
@@ -3599,29 +3605,4 @@ blockquote .link-more {
 
 .term-body .xterm-viewport {
   scrollbar-width: thin;
-}
-
-/* ---- summer: the dream house ---------------------------------------------------------------- */
-
-.app.theme-summer {
-  --ink: #5a2c47;
-  --ink-2: #8a5a76;
-  --ink-3: #b08aa0;
-  --paper: #fff9fb;
-  --paper-2: #fdeef4;
-  --line: rgba(90, 44, 71, 0.12);
-  --blue: #c95b8f;
-  --glass: rgba(122, 78, 104, 0.8);
-  --glass-hi: rgba(255, 220, 236, 0.16);
-  --void: #7a5a6e;
-  --pop: 0 4px 0 var(--ink), 0 18px 40px rgba(90, 44, 71, 0.25);
-  --edge: #f4d3e2;
-  --depth: #f8e0ea;
-  --edge-hi: #edbfd3;
-  --g-edge: rgba(255, 215, 232, 0.24);
-}
-
-.app.theme-summer .btn.primary {
-  background: #c95b8f;
-  border-color: #5a2c47;
 }

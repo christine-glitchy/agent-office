@@ -22,6 +22,19 @@ const NAMES: &[&str] = &[
     "Theo", "Una", "Vida", "Wynn", "Alma", "Bo", "Clem", "Dot", "Esme", "Fern", "Gil", "Hollis",
 ];
 
+/// The themes the office can wear.
+pub const THEMES: [&str; 5] = ["pink-venom", "dream", "euphoria", "midnight", "summer"];
+
+/// The theme you picked, or, before you've picked one, what the office already looked like: the
+/// dream house if Summer is chief of staff and you hadn't turned it off, and DREAM otherwise.
+pub fn theme_or_default(p: &Persisted) -> String {
+    if THEMES.contains(&p.theme.as_str()) {
+        return p.theme.clone();
+    }
+    let summer = p.cos_name.trim().eq_ignore_ascii_case("summer") && !p.dream_house_off;
+    if summer { "summer" } else { "dream" }.to_string()
+}
+
 pub fn now_ms() -> i64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
@@ -53,6 +66,9 @@ pub struct Persisted {
     pub notifications_off: bool,
     /// With Summer as chief of staff, keep the normal office instead of the dream house.
     pub dream_house_off: bool,
+    /// The campus theme you picked: "pink-venom", "dream", "euphoria", "midnight" or "summer".
+    /// Empty until you pick one; see `theme_or_default`.
+    pub theme: String,
     /// Which terminal app to show: "auto" (Orca when it's running, else cmux), "orca" or "cmux".
     pub host: String,
     pub cmux_password: String,
@@ -271,6 +287,8 @@ pub struct Snapshot {
     pub ask_cos_name: bool,
     pub notifications: bool,
     pub dream_house: bool,
+    /// The campus theme, never empty.
+    pub theme: String,
     pub setup: Setup,
     pub usage: Option<crate::usage::Usage>,
     pub mcp: Vec<crate::mcp::Server>,
@@ -1285,6 +1303,7 @@ impl Office {
             ask_cos_name: self.p.ask_cos_name,
             notifications: !self.p.notifications_off,
             dream_house: !self.p.dream_house_off,
+            theme: theme_or_default(&self.p),
             usage: self.live.usage.clone(),
             mcp: self.live.mcp_servers.clone(),
             briefing: self.p.briefing.clone(),
@@ -1866,5 +1885,19 @@ mod tests {
         let (state, brief, _) = derive(Some(&s), "", 0);
         assert_eq!(state, "waiting");
         assert_eq!(brief.unwrap().headline, "Waiting for your OK to use Bash");
+    }
+
+    #[test]
+    fn theme_keeps_what_the_office_looked_like_until_you_pick() {
+        let mut p = Persisted::default();
+        assert_eq!(theme_or_default(&p), "dream");
+        p.cos_name = " Summer ".into();
+        assert_eq!(theme_or_default(&p), "summer");
+        p.dream_house_off = true;
+        assert_eq!(theme_or_default(&p), "dream");
+        p.theme = "midnight".into();
+        assert_eq!(theme_or_default(&p), "midnight");
+        p.theme = "not-a-theme".into();
+        assert_eq!(theme_or_default(&p), "dream");
     }
 }

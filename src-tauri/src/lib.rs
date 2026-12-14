@@ -1201,6 +1201,19 @@ async fn set_dream_house(sh: State<'_, Shared>, on: bool) -> Res<()> {
     Ok(())
 }
 
+#[tauri::command]
+async fn set_theme(sh: State<'_, Shared>, theme: String) -> Res<()> {
+    if !office::THEMES.contains(&theme.as_str()) {
+        return Err(format!("There's no {theme} theme.").into());
+    }
+    let mut o = sh.office.lock().await;
+    o.p.theme = theme;
+    o.save();
+    drop(o);
+    sh.nudge();
+    Ok(())
+}
+
 const MAX_ATTACHMENT: u64 = 50 * 1024 * 1024;
 
 /// Keeps the file's own name, so agents can tell notes.md from a screenshot, in a folder of its own.
@@ -2045,6 +2058,7 @@ pub fn run() {
             reset_agent,
             set_notifications,
             set_dream_house,
+            set_theme,
             save_attachment,
             import_attachment,
             set_room_hidden,

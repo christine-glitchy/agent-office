@@ -2,7 +2,9 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { listen } from "@tauri-apps/api/event";
 import { Screen, Snapshot, api, hostName, isBusy } from "./api";
 import { Office } from "./office/Office";
-import { setTheme, themeFor } from "./office/art";
+import { setTheme } from "./office/art";
+import { themeDef } from "./themes";
+import "./themes/themes.css";
 import type { World } from "./office/world";
 import { Hud, finishedList, needsList } from "./ui/Hud";
 import { AddRoomDialog } from "./ui/AddRoomDialog";
@@ -112,8 +114,8 @@ export default function App() {
 
   if (!snap) return <div className="boot" data-tauri-drag-region />;
 
-  // Before anything draws: the office and every portrait follow the chief of staff's name.
-  const theme = themeFor(snap.cosName, snap.dreamHouse);
+  // Before anything draws: the campus and every portrait wear the theme you picked.
+  const theme = themeDef(snap.theme).id;
   setTheme(theme);
   const agent = open?.kind === "agent" ? snap.agents.find((a) => a.id === open.id) : undefined;
   const host = hostName(snap.setup);
@@ -239,7 +241,7 @@ export default function App() {
         />
       )}
       {open?.kind === "addroom" && <AddRoomDialog host={host} onClose={close} />}
-      {open?.kind === "settings" && <SettingsDialog setup={snap.setup} cosName={snap.cosName} dreamHouse={snap.dreamHouse} onClose={close} />}
+      {open?.kind === "settings" && <SettingsDialog setup={snap.setup} theme={theme} onClose={close} />}
       {open?.kind === "name" && <NameCosDialog name={snap.cosName} onClose={close} />}
       {quitting && <QuitDialog names={quitting} onClose={() => setQuitting(null)} />}
       {terminal && (
