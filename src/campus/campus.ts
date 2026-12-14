@@ -5,9 +5,10 @@
 // - The atrium is the STARSHIP LOBBY: the chief of staff at reception, a star rug, lightsticks.
 // - Each room is furnished as its department (Performance Centre, Sound Lab, Styling Room or
 //   Artist Lounge), with that department's pieces in the spots the office's furniture had.
-// - The COMEBACK CAFÉ takes the atrium's lower left, and DREAMSCAPE, a garden stage, its lower right.
+// - The COMEBACK CAFÉ sits in the campus's bottom left corner (or, without room there, the
+//   atrium's lower left), and DREAMSCAPE, a garden stage, takes the atrium's lower right.
 
-import type { Layout, Prop, RoomBox } from "../office/layout";
+import { type Layout, type Prop, type RoomBox, T } from "../office/layout";
 import type { Dept } from "./departments";
 
 /** What each department puts in place of the office's furniture, footprint for footprint. */
@@ -17,6 +18,37 @@ const SWAP: Record<Dept, Record<string, string>> = {
   styling: { bookcase: "dress-form", plant: "vanity", whiteboard: "moodboard" },
   lounge: { bookcase: "gacha", plant: "plush", whiteboard: "polaroids" },
 };
+
+/** A counter and two tables, with the café's floor and sign, from (x0, y0) and no lower than
+ * `yMax`. Says whether there was room for it. */
+function cafe(props: Prop[], signs: NonNullable<Layout["signs"]>, x0: number, x1: number, y0: number, yMax: number): boolean {
+  if (x1 - x0 < 3 || yMax - y0 < 1) return false;
+  props.push({ kind: "cafe-floor", x: x0, y: y0, w: x1 - x0 + 1, h: Math.min(yMax, y0 + 2) - y0 + 1 });
+  props.push({ kind: "cafe-counter", x: x0, y: y0, w: 3, h: 1, blocks: true });
+  if (y0 + 2 <= yMax) {
+    props.push({ kind: "cafe-table", x: x0 + 1, y: y0 + 2, w: 1, h: 1, blocks: true });
+    if (x0 + 4 <= x1) props.push({ kind: "cafe-table", x: x0 + 4, y: y0 + 2, w: 1, h: 1, blocks: true });
+  }
+  // Above the counter, clear of the espresso machine.
+  signs.push({ x: x0 + 1.5, y: y0 - 1.45, text: "COMEBACK CAFÉ" });
+  return true;
+}
+
+/** The open floor in the campus's bottom left corner, left of the bottom row of rooms and level
+ * with them, if there's a clear patch at least six tiles wide and four deep. */
+function bottomLeft(l: Layout, props: Prop[]) {
+  const bottom = l.rooms.filter((r) => r.side === "bottom");
+  if (!bottom.length) return null;
+  const x0 = 1;
+  const x1 = Math.min(...bottom.map((r) => r.x0)) - 1;
+  const y0 = Math.min(...bottom.map((r) => r.y0));
+  const y1 = l.h - 2;
+  if (x1 - x0 + 1 < 6 || y1 - y0 + 1 < 4) return null;
+  for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) if (l.tiles[y * l.w + x] !== T.STONE) return null;
+  const overlaps = (p: Prop) => p.x <= x1 && p.x + p.w - 1 >= x0 && p.y <= y1 && p.y + p.h - 1 >= y0;
+  if (props.some(overlaps) || l.props.some(overlaps)) return null;
+  return { x0, x1, y0, y1 };
+}
 
 const inside = (p: Prop, rb: RoomBox) => p.x >= rb.x0 && p.x <= rb.x1 && p.y >= rb.y0 && p.y <= rb.y1;
 
@@ -48,21 +80,14 @@ export function campus(l: Layout, depts: Map<string, Dept>): Layout {
   // On the rug's top left corner, clear of the chief of staff's speech bubbles.
   signs.push({ x: lobby.x + 0.6, y: lobby.y + 0.35, text: "STARSHIP LOBBY", align: "left" });
 
-  // The Comeback Café: a counter and two tables in the lower left, clear of the side doors (two
-  // columns in from the walls) and below where you start. Too small an atrium gets no café.
-  const fx0 = ax0 + 2;
-  const fx1 = Math.min(cx - 2, fx0 + 7);
-  const fy0 = cy + 3;
-  if (fx1 - fx0 >= 3 && ay1 - fy0 >= 1) {
-    props.push({ kind: "cafe-floor", x: fx0, y: fy0, w: fx1 - fx0 + 1, h: Math.min(ay1, fy0 + 2) - fy0 + 1 });
-    props.push({ kind: "cafe-counter", x: fx0, y: fy0, w: 3, h: 1, blocks: true });
-    if (fy0 + 2 <= ay1) {
-      props.push({ kind: "cafe-table", x: fx0 + 1, y: fy0 + 2, w: 1, h: 1, blocks: true });
-      if (fx0 + 4 <= fx1) props.push({ kind: "cafe-table", x: fx0 + 4, y: fy0 + 2, w: 1, h: 1, blocks: true });
-    }
-    // Above the counter, clear of the espresso machine.
-    signs.push({ x: fx0 + 1.5, y: fy0 - 1.45, text: "COMEBACK CAFÉ" });
-  }
+  // The Comeback Café: a counter and two tables, in the campus's bottom left corner, beside the
+  // bottom row of rooms. A campus whose bottom row reaches the corner has the café in the lobby's
+  // lower left instead, clear of the side doors and below where you start.
+  const corner = bottomLeft(l, props);
+  const placed = corner
+    ? cafe(props, signs, corner.x0 + 1, Math.min(corner.x1 - 1, corner.x0 + 8), corner.y0 + 1, corner.y1)
+    : false;
+  if (!placed) cafe(props, signs, ax0 + 2, Math.min(cx - 2, ax0 + 9), cy + 3, ay1);
 
   // Dreamscape: a little stage you can walk onto, among flower boxes, in the lower right, clear of
   // the entrance and the side doors.
