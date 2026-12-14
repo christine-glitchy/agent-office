@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Agent, CosRequest, Room, Snapshot, api, areaColor, isBusy, needsSetup, needsYou } from "../api";
 import { Portrait } from "./Dialog";
 import { DEPTS, type Dept, deptDef, deptsFor } from "../campus/departments";
+import { themeDef } from "../themes";
 import { UsageButton, UsagePanel } from "./Usage";
 import { ConnectionsButton, ConnectionsPanel } from "./Connections";
 
@@ -55,7 +56,9 @@ function Person({ a, onOpen }: { a: Agent; onOpen: (id: string) => void }) {
 }
 
 /** A room's name, which you can click to rename, with controls to move or hide it. */
-function RoomHeader({ room, count, first, last, dept, turn, picked }: { room: Room; count: number; first: boolean; last: boolean; dept: Dept; turn: Dept; picked: boolean }) {
+/** `back` and `on` are how far the rooms it would swap with are in the office's order, or null
+ * where there's none: on the campus, the neighbouring studios in the same building. */
+function RoomHeader({ room, count, back, on, dept, turn, picked }: { room: Room; count: number; back: number | null; on: number | null; dept: Dept; turn: Dept; picked: boolean }) {
   const [editing, setEditing] = useState(false);
   const [value, setValue] = useState(room.name);
   const save = () => {
@@ -116,10 +119,10 @@ function RoomHeader({ room, count, first, last, dept, turn, picked }: { room: Ro
             </option>
           ))}
         </select>
-        <button disabled={first} onClick={() => api.moveRoom(room.id, -1)} aria-label={`Move ${room.name} back`} title="Move back">
+        <button disabled={back === null} onClick={() => back !== null && api.moveRoom(room.id, back)} aria-label={`Move ${room.name} back`} title="Move back">
           ↑
         </button>
-        <button disabled={last} onClick={() => api.moveRoom(room.id, 1)} aria-label={`Move ${room.name} on`} title="Move on">
+        <button disabled={on === null} onClick={() => on !== null && api.moveRoom(room.id, on)} aria-label={`Move ${room.name} on`} title="Move on">
           ↓
         </button>
         <button onClick={() => api.setRoomHidden(room.id, true)} title="Hide from the office (nothing changes in your terminal app)">
@@ -136,9 +139,22 @@ function Team({ snap, onOpenAgent, onAddRoom }: { snap: Snapshot; onOpenAgent: (
   // What each room is, and what it would be if you put it back in the rotation.
   const depts = deptsFor(ids, snap.roomStyles);
   const turns = deptsFor(ids, {});
+  // On the campus, rooms are listed by building, in the office's order within each.
+  const campus = themeDef(snap.theme).campus;
+  const order = new Map(ids.map((id, i) => [id, i]));
+  const rooms = campus
+    ? DEPTS.flatMap((d) => snap.rooms.filter((r) => depts.get(r.id) === d.id))
+    : snap.rooms;
+  const siblings = (room: Room) => (campus ? rooms.filter((r) => depts.get(r.id) === depts.get(room.id)) : rooms);
+  const offset = (room: Room, k: number) => {
+    const list = siblings(room);
+    const other = list[list.indexOf(room) + k];
+    return other ? order.get(other.id)! - order.get(room.id)! : null;
+  };
   return (
     <aside className="team" aria-label="Team">
-      {snap.rooms.map((room, i) => {
+      {rooms.map((room, i) => {
+        const building = campus && (i === 0 || depts.get(rooms[i - 1].id) !== depts.get(room.id)) ? deptDef(depts.get(room.id)!).name : null;
         const people = snap.agents.filter((a) => a.role === "worker" && a.roomId === room.id);
         // Rooms with named areas list each area, then anyone working outside them.
         const groups: [string | null, Agent[]][] = room.areas.length
@@ -149,11 +165,12 @@ function Team({ snap, onOpenAgent, onAddRoom }: { snap: Snapshot; onOpenAgent: (
           : [[null, people]];
         return (
           <section key={room.id}>
+            {building && <h4 className="building-head">{building}</h4>}
             <RoomHeader
               room={room}
               count={people.length}
-              first={i === 0}
-              last={i === snap.rooms.length - 1}
+              back={offset(room, -1)}
+              on={offset(room, 1)}
               dept={depts.get(room.id)!}
               turn={turns.get(room.id)!}
               picked={room.id in snap.roomStyles}

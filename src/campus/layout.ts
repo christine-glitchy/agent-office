@@ -61,6 +61,63 @@ const SIDE_DOOR = 9;
 
 export const vacantId = (d: Dept) => `vacant:${d}`;
 
+type Place = (kind: string, x: number, y: number, w?: number, h?: number, blocks?: boolean) => void;
+
+/** A studio's own touches, around its desks: something on the wall, one piece in each right-hand
+ * corner. Desks fill the rest; the gaps between them stay clear for walking up to them. */
+const STUDIO: Record<Dept, { wall: string; top: string; bottom: string }> = {
+  performance: { wall: "mirror-wall", top: "speaker", bottom: "plant-small" },
+  sound: { wall: "acoustic", top: "rack", bottom: "mic" },
+  styling: { wall: "moodboard", top: "dress-form", bottom: "vanity" },
+  lounge: { wall: "polaroids", top: "gacha", bottom: "plush" },
+};
+
+/** Each building's own space, in tiles from the room's top left corner. The room's door is on its
+ * left wall at rows 3 and 4, so the two columns inside it stay clear there. */
+const FURNISH: Record<Dept, (at: Place, last: number) => void> = {
+  // The rehearsal room: a wall of mirrors, speakers either end, tape marks and the playback screen.
+  performance: (at, last) => {
+    for (const x of [3, 5, 7, 9]) at("mirror-wall", x, 0, 2, 1, false);
+    at("tape-marks", 3, 2, 8, last - 2, false);
+    at("speaker", 1, 1);
+    at("speaker", 12, 1);
+    at("choreo-screen", 11, last, 2);
+  },
+  // Vocal booths along the back, the mixing desk in front of them, a rack and a spare mic.
+  sound: (at, last) => {
+    for (const x of [3, 5]) at("acoustic", x, 0, 2, 1, false);
+    at("rack", 1, 1);
+    at("vocal-booth", 7, 1, 2);
+    at("vocal-booth", 10, 1, 2);
+    at("mixing-desk", 4, last, 3);
+    at("mic", 12, last);
+  },
+  // Costume storage: rails of outfits, a shelf of boxes, a dress form and a makeup station.
+  styling: (at, last) => {
+    for (const x of [3, 9]) at("moodboard", x, 0, 2, 1, false);
+    at("clothes-rack", 3, 1, 2);
+    at("clothes-rack", 6, 1, 2);
+    at("dress-form", 9, 1);
+    at("costume-shelf", 11, 1, 2);
+    at("vanity", 12, last);
+    at("desk-chair", 11, last, 1, 1, false);
+  },
+  // Karaoke on one side, games on the other, beanbags in front of each, a sofa and a table to work at.
+  lounge: (at, last) => {
+    for (const x of [3, 9]) at("polaroids", x, 0, 2, 1, false);
+    at("karaoke", 3, 1, 2);
+    at("mic", 5, 1);
+    at("beanbag", 3, 3);
+    at("beanbag", 4, 3);
+    at("game-setup", 9, 1, 2);
+    at("beanbag", 9, 3);
+    at("beanbag", 10, 3);
+    at("bookcase", 12, 1);
+    at("sofa", 5, last, 3);
+    at("table", 11, last, 2);
+  },
+};
+
 interface Piece {
   kind: "studio" | "vacant" | "amenity";
   room?: Room;
@@ -155,7 +212,9 @@ export function campusLayout(rooms: Room[], counts: Map<string, number>, depts: 
       box(rx0, ry0, rx1, ry1, FLOOR[d], z);
       // Its door opens onto the corridor, at the same height in every room.
       fill(rx0, ry0 + 3, rx0, ry0 + 4, T.DOOR, z);
+      const at: Place = (kind, x, y, w = 1, h = 1, blocks = true) => props.push({ kind, x: rx0 + x, y: ry0 + y, w, h, blocks });
       if (p.kind === "amenity") {
+        FURNISH[d](at, p.h - 2);
         amenities.push({ dept: d, x0: rx0, y0: ry0, x1: rx1, y1: ry1 });
         signs.push({ x: (rx0 + rx1 + 1) / 2, y: ry0 + 0.25, text: AMENITY[d].name });
       } else if (p.kind === "vacant") {
@@ -167,7 +226,10 @@ export function campusLayout(rooms: Room[], counts: Map<string, number>, depts: 
         const slots = [];
         for (let k = 0; k < COLS * rows; k++) slots.push({ x: rx0 + 2 + (k % COLS) * PITCH, y: ry0 + 2 + Math.floor(k / COLS) * PITCH });
         out.push({ room: p.room!, side: "right", x0: rx0, x1: rx1, y0: ry0, y1: ry1, slots, rug: out.length % 8, sign: { x: rx0 + 1.3, y: ry0 + 0.25, align: "left" } });
-        props.push({ kind: "plant-small", x: rx1 - 1, y: ry1 - 1, w: 1, h: 1, blocks: true });
+        const look = STUDIO[d];
+        at(look.wall, 8, 0, 2, 1, false);
+        at(look.top, rx1 - rx0 - 1, 1);
+        at(look.bottom, rx1 - rx0 - 1, ry1 - ry0 - 1);
       }
       y = ry1;
     }

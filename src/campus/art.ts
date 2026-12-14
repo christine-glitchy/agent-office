@@ -3,7 +3,6 @@
 // repaints with the theme. All original designs.
 
 import { type Sprite, P, TILE, canvas, chairSprite, leaves, rect, rng, rug, shade, tinyHeart } from "../office/art";
-import type { Layout, RoomBox } from "../office/layout";
 import { pixelText, textWidth } from "./font";
 
 type Ctx = CanvasRenderingContext2D;
@@ -368,7 +367,188 @@ function logoFloor(g: Ctx, x: number, y: number, w: number, h: number) {
   pixelText(g, word, cx - Math.floor(textWidth(word) / 2), cy + r + 4, shade(P.lobbyRug, -0.2));
 }
 
+// ---- the department buildings -----------------------------------------------------------------
+
+/** Performance Centre: a big screen on a rolling stand, playing back the choreography. */
+function choreoScreen(): Sprite {
+  const [c, g] = canvas(32, 36);
+  rect(g, 0, 0, 32, 20, P.bezel);
+  rect(g, 2, 2, 28, 16, "#23283c");
+  // Three dancers mid-move, in the accent colour.
+  for (const [x, arm] of [[7, -1], [15, 1], [23, -1]] as const) {
+    rect(g, x, 5, 3, 3, accentHi());
+    rect(g, x + 1, 8, 1, 5, accentHi());
+    rect(g, x - 1 + (arm < 0 ? 0 : 2), 7 + (arm < 0 ? 0 : 1), 3, 1, accentHi());
+    rect(g, x, 13, 1, 3, accentHi());
+    rect(g, x + 2, 13, 1, 3, accentHi());
+  }
+  rect(g, 4, 16, 24, 1, "#4b5372");
+  rect(g, 4, 16, 9, 1, "#7cb9e0");
+  rect(g, 15, 20, 2, 12, P.steel);
+  rect(g, 6, 32, 20, 2, P.steel);
+  rect(g, 6, 34, 2, 2, P.leg);
+  rect(g, 24, 34, 2, 2, P.leg);
+  return { img: c, up: 20 };
+}
+
+/** Sound Lab: a vocal booth, felt-lined behind glass, with a mic and pop filter inside. */
+function vocalBooth(): Sprite {
+  const [c, g] = canvas(32, 42);
+  rect(g, 0, 0, 32, 42, P.steel);
+  rect(g, 2, 2, 28, 36, "#3a3446");
+  for (let y = 4; y < 36; y += 6) for (let x = 4; x < 28; x += 6) rect(g, x, y, 4, 4, "#463f54");
+  // The mic on its stand, the pop filter, a red recording light above the door.
+  rect(g, 15, 14, 2, 22, "#9aa1ab");
+  rect(g, 14, 10, 4, 5, "#cfd4db");
+  rect(g, 19, 10, 5, 5, "rgba(20,20,20,0.6)");
+  rect(g, 20, 11, 3, 3, "#2b2735");
+  rect(g, 11, 36, 10, 2, "#9aa1ab");
+  rect(g, 13, 0, 6, 2, "#ff5a6e");
+  g.fillStyle = "rgba(220,240,255,0.28)";
+  g.fillRect(2, 2, 28, 36);
+  g.fillStyle = "rgba(255,255,255,0.45)";
+  for (let k = 0; k < 8; k++) g.fillRect(5 + k, 6 + k * 3, 1, 3);
+  rect(g, 0, 38, 32, 4, shade(P.steel, -0.25));
+  return { img: c, up: 26 };
+}
+
+/** Sound Lab: a mixing console, faders and knobs, with monitors and a pair of headphones. */
+function mixingDesk(): Sprite {
+  const [c, g] = canvas(48, 30);
+  // Studio monitors either end.
+  for (const x of [1, 40]) {
+    rect(g, x, 0, 7, 11, "#26222d");
+    rect(g, x + 2, 2, 3, 3, "#4a4556");
+    rect(g, x + 1, 6, 5, 4, "#4a4556");
+  }
+  rect(g, 0, 11, 48, 9, "#2f2b38");
+  rect(g, 0, 11, 48, 1, "#4a4556");
+  for (let i = 0; i < 12; i++) {
+    const x = 3 + i * 3.5;
+    rect(g, Math.round(x), 13, 1, 5, "#16131b");
+    rect(g, Math.round(x) - 1, 13 + ((i * 7) % 4), 3, 1, i % 4 === 0 ? accentHi() : "#d9d4e0");
+  }
+  for (let i = 0; i < 8; i++) rect(g, 10 + i * 4, 9, 2, 2, i % 3 ? "#8fd6a0" : "#e5b567");
+  // Headphones, resting on the desk.
+  rect(g, 20, 6, 8, 1, P.bezel);
+  rect(g, 19, 7, 2, 3, accent());
+  rect(g, 27, 7, 2, 3, accent());
+  rect(g, 1, 20, 46, 8, P.deskFront);
+  rect(g, 3, 28, 3, 2, P.leg);
+  rect(g, 42, 28, 3, 2, P.leg);
+  return { img: c, up: 14 };
+}
+
+/** Artist Lounge: a beanbag, slumped. */
+function beanbag(): Sprite {
+  const [c, g] = canvas(16, 15);
+  const col = P.rugs[(P.rugs.length / 2) | 0];
+  rect(g, 2, 3, 12, 11, col);
+  rect(g, 1, 6, 14, 8, col);
+  rect(g, 4, 1, 8, 3, col);
+  rect(g, 4, 5, 6, 3, shade(col, 0.3));
+  rect(g, 2, 13, 12, 2, shade(col, -0.25));
+  return { img: c, up: 0 };
+}
+
+/** Artist Lounge: the karaoke screen, lyrics scrolling, the next line lit. */
+function karaoke(): Sprite {
+  const [c, g] = canvas(32, 34);
+  rect(g, 0, 0, 32, 20, P.bezel);
+  rect(g, 2, 2, 28, 16, "#2a2140");
+  rect(g, 5, 6, 18, 2, "#f4f1f6");
+  rect(g, 5, 11, 22, 2, accentHi());
+  rect(g, 5, 11, 11, 2, "#fff1b8");
+  rect(g, 24, 4, 3, 3, "#fff1b8");
+  rect(g, 6, 20, 20, 10, P.deskFront);
+  rect(g, 8, 22, 5, 5, "#26222d");
+  rect(g, 19, 22, 5, 5, "#26222d");
+  rect(g, 9, 23, 3, 3, "#4a4556");
+  rect(g, 20, 23, 3, 3, "#4a4556");
+  rect(g, 7, 30, 2, 4, P.leg);
+  rect(g, 23, 30, 2, 4, P.leg);
+  return { img: c, up: 18 };
+}
+
+/** Artist Lounge: a games set-up, a big screen on a low cabinet, a console and two controllers. */
+function gameSetup(): Sprite {
+  const [c, g] = canvas(32, 32);
+  rect(g, 1, 0, 30, 18, P.bezel);
+  rect(g, 3, 2, 26, 14, "#2b5a7a");
+  rect(g, 3, 11, 26, 5, "#5aa36f");
+  rect(g, 10, 7, 3, 4, accentHi());
+  rect(g, 19, 6, 4, 5, "#f4f1f6");
+  rect(g, 0, 18, 32, 10, P.shelf);
+  rect(g, 0, 18, 32, 1, P.shelfLight);
+  rect(g, 4, 20, 10, 3, "#f4f1f6");
+  rect(g, 5, 21, 2, 1, "#7cb9e0");
+  rect(g, 18, 21, 4, 2, P.bezel);
+  rect(g, 24, 21, 4, 2, accent());
+  rect(g, 1, 28, 30, 4, P.shelfBack);
+  return { img: c, up: 16 };
+}
+
+/** The Styling Room: a rail of stage outfits in the theme's colours. Two tiles wide. */
+function clothesRack(): Sprite {
+  const [c, g] = canvas(32, 32);
+  rect(g, 1, 2, 30, 1, P.steel);
+  rect(g, 1, 2, 1, 28, P.steel);
+  rect(g, 30, 2, 1, 28, P.steel);
+  rect(g, 0, 29, 4, 2, P.leg);
+  rect(g, 28, 29, 4, 2, P.leg);
+  const cols = [P.rugs[0], P.rugs[3], P.steel, P.rugs[5], P.rugs[1], P.rugs[6]];
+  cols.forEach((col, i) => {
+    const x = 3 + i * 4.5;
+    const long = i % 2 === 0;
+    rect(g, Math.round(x) + 1, 3, 1, 2, "#9aa1ab");
+    rect(g, Math.round(x), 5, 4, long ? 20 : 13, col);
+    rect(g, Math.round(x), 5, 4, 1, shade(col, 0.3));
+    if (i === 2) for (let y = 7; y < 18; y += 3) rect(g, Math.round(x) + 1, y, 2, 1, "#ffffff");
+  });
+  return { img: c, up: 16 };
+}
+
+/** The Styling Room: costume storage, shelves of hat boxes and shoes. Two tiles wide. */
+function costumeShelf(): Sprite {
+  const [c, g] = canvas(32, 38);
+  rect(g, 0, 0, 32, 38, P.shelf);
+  rect(g, 2, 2, 28, 32, P.shelfBack);
+  for (const y of [12, 23]) rect(g, 2, y, 28, 2, P.shelfLight);
+  // Hat boxes, round-lidded, then folded costumes, then shoes.
+  [P.rugs[0], P.rugs[3], P.rugs[5]].forEach((col, i) => {
+    rect(g, 3 + i * 9, 5, 8, 7, col);
+    rect(g, 3 + i * 9, 4, 8, 2, shade(col, 0.3));
+  });
+  [P.rugs[2], P.rugs[6], P.rugs[4], P.rugs[1]].forEach((col, i) => {
+    rect(g, 3 + i * 7, 18, 6, 5, col);
+    rect(g, 3 + i * 7, 20, 6, 1, shade(col, -0.2));
+  });
+  for (let i = 0; i < 4; i++) {
+    rect(g, 4 + i * 7, 31, 5, 3, i % 2 ? accent() : P.bezel);
+    rect(g, 4 + i * 7, 29, 2, 2, i % 2 ? accent() : P.bezel);
+  }
+  rect(g, 0, 36, 32, 2, shade(P.shelf, -0.25));
+  return { img: c, up: 22 };
+}
+
+/** Performance Centre: tape marks on the dance floor, where each member stands. */
+function tapeMarks(g: Ctx, x: number, y: number, w: number, h: number) {
+  for (let py = y + 10; py < y + h - 4; py += 16)
+    for (let px = x + 10 + (((py - y) / 16) % 2) * 10; px < x + w - 6; px += 22) {
+      rect(g, px, py, 5, 1, accent());
+      rect(g, px + 2, py - 2, 1, 5, accent());
+    }
+}
+
 export const CAMPUS_ART: Record<string, () => Sprite> = {
+  "choreo-screen": choreoScreen,
+  "vocal-booth": vocalBooth,
+  "mixing-desk": mixingDesk,
+  beanbag,
+  karaoke,
+  "game-setup": gameSetup,
+  "clothes-rack": clothesRack,
+  "costume-shelf": costumeShelf,
   "exec-desk": execDesk,
   "mgmt-desk": mgmtDesk,
   "trophy-case": trophyCase,
@@ -500,32 +680,6 @@ function stage(g: Ctx, x: number, y: number, w: number, h: number) {
   rect(g, x + w - 2, y + 2, 1, h - 2, accent());
 }
 
-/** A room's floor as its department: a dance floor, studio carpet, salon tiles, or a soft rug. */
-function roomFloor(g: Ctx, rb: RoomBox, dept: string | undefined, x: number, y: number, w: number, h: number) {
-  const color = P.rugs[rb.rug];
-  if (dept === "performance") {
-    // The room's own boards are the dance floor; tape marks show where to stand.
-    for (let py = y + 14; py < y + h - 8; py += 20)
-      for (let px = x + 14; px < x + w - 8; px += 26) {
-        rect(g, px, py, 5, 1, accent());
-        rect(g, px + 2, py - 2, 1, 5, accent());
-      }
-    return;
-  }
-  if (dept === "sound") {
-    rect(g, x, y, w, h, shade(color, -0.3));
-    g.fillStyle = shade(color, -0.38);
-    for (let i = 0; i < w; i += 4) g.fillRect(x + i, y, 1, h);
-    return;
-  }
-  if (dept === "styling") {
-    const a = shade(color, 0.3);
-    for (let j = 0; j + 8 <= h; j += 8) for (let i = 0; i + 8 <= w; i += 8) rect(g, x + i, y + j, 8, 8, (i + j) / 8 % 2 ? color : a);
-    return;
-  }
-  rug(g, x, y, w, h, color);
-}
-
 // ---- the campus's ground, one tile at a time ---------------------------------------------------
 
 /** Lawn: soft grass with a few darker blades. */
@@ -650,14 +804,8 @@ export function campusFloor(g: Ctx, kind: string, x: number, y: number, w: numbe
   else if (kind === "garden") garden(g, x, y, w, h);
   else if (kind === "stage") stage(g, x, y, w, h);
   else if (kind === "logo-floor") logoFloor(g, x, y, w, h);
+  else if (kind === "tape-marks") tapeMarks(g, x, y, w, h);
   else return false;
-  return true;
-}
-
-/** Each room's floor, in its department's style; returns false for an office without a campus. */
-export function campusRoomFloor(g: Ctx, l: Layout, rb: RoomBox, x: number, y: number, w: number, h: number): boolean {
-  if (!l.depts) return false;
-  roomFloor(g, rb, l.depts[rb.room.id], x, y, w, h);
   return true;
 }
 

@@ -4,7 +4,7 @@ import { Layout, T, tileAt } from "./layout";
 
 import { type ThemeId, themeDef } from "../themes";
 import { PALETTES } from "../themes/palettes";
-import { CAMPUS_ART, campusFloor, campusRoomFloor, campusTile } from "../campus/art";
+import { CAMPUS_ART, campusFloor, campusTile } from "../campus/art";
 
 export const TILE = 16;
 
@@ -298,8 +298,7 @@ export function floorLayer(l: Layout): HTMLCanvasElement {
     // On the campus, a room's floor is its building's own tiles.
     if (rb.vacant || l.campus) continue;
     const [rx, ry, rw, rh] = [X(rb.x0 + 1) + 6, (rb.y0 + 2) * TILE + 6, (rb.x1 - rb.x0 - 1) * TILE - 12, (rb.y1 - rb.y0 - 2) * TILE - 12];
-    // On the campus, each room's floor is its department's.
-    if (!campusRoomFloor(g, l, rb, rx, ry, rw, rh)) rug(g, rx, ry, rw, rh, P.rugs[rb.rug]);
+    rug(g, rx, ry, rw, rh, P.rugs[rb.rug]);
   }
   for (const p of l.props) {
     campusFloor(g, p.kind, X(p.x), p.y * TILE, p.w * TILE, p.h * TILE, p.cut && { x: (p.cut.x - p.x) * TILE, y: (p.cut.y - p.y) * TILE });
