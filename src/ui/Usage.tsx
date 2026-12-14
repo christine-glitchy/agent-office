@@ -25,7 +25,19 @@ export function UsageButton({ usage, open, onToggle }: { usage: Usage; open: boo
   const now = useNow(30_000);
   const l = usage.limits;
   const active = usage.accounts.find((a) => a.active);
-  if (!l) return null;
+  // Before Claude Code has reported any usage: an empty meter, so you know where it'll be.
+  if (!l)
+    return (
+      <button
+        className={`bar-btn usage-btn${open ? " on" : ""}`}
+        onClick={onToggle}
+        aria-expanded={open}
+        title="Your Claude plan usage shows here once an agent starts working"
+      >
+        <span className="meter" aria-hidden="true" />
+        <span className="dim">Usage</span>
+      </button>
+    );
   return (
     <button
       className={`bar-btn usage-btn${open ? " on" : ""}`}
@@ -190,7 +202,7 @@ export function UsagePanel({
           {a.limits ? (
             <Rows limits={a.limits} now={now} />
           ) : (
-            <p className="dim">Usage shows here after Orca next checks this account.</p>
+            <p className="dim">Usage shows here once Claude Code reports it: when one of your agents is working, or Orca next checks this account.</p>
           )}
         </section>
       ))}

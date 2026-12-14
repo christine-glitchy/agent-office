@@ -248,6 +248,8 @@ export function Hud({
 }) {
   const [panel, setPanel] = useState<"usage" | "mcp" | null>(null);
   const toggle = (p: "usage" | "mcp") => setPanel((cur) => (cur === p ? null : p));
+  // The usage bar is always there; until Claude Code reports usage, it waits empty.
+  const usage = snap.usage ?? { accounts: [], limits: null };
   const workers = snap.agents.filter((a) => a.role === "worker");
   const working = workers.filter((a) => a.state === "working").length;
   const routing = snap.requests.some(isBusy);
@@ -281,7 +283,7 @@ export function Hud({
         )}
         <span className="spacer" data-tauri-drag-region />
         <ConnectionsButton servers={snap.mcp} open={panel === "mcp"} onToggle={() => toggle("mcp")} />
-        {snap.usage && <UsageButton usage={snap.usage} open={panel === "usage"} onToggle={() => toggle("usage")} />}
+        <UsageButton usage={usage} open={panel === "usage"} onToggle={() => toggle("usage")} />
         {needsSetup(snap.setup) && (
           <button className="bar-btn setup" onClick={onSettings}>
             <i className="dot red" />
@@ -321,9 +323,9 @@ export function Hud({
       </div>
 
       {team && <Team snap={snap} onOpenAgent={onOpenAgent} onAddRoom={onAddRoom} />}
-      {panel === "usage" && snap.usage && (
+      {panel === "usage" && (
         <UsagePanel
-          usage={snap.usage}
+          usage={usage}
           agents={workers.length}
           midTask={[
             ...workers

@@ -198,7 +198,7 @@ const snap: Snapshot = {
     { name: "claude.ai Figma", label: "Figma", scope: "claude.ai", status: "idle", detail: null, waiting: [], room: null },
     { name: "claude.ai Vercel", label: "Vercel", scope: "claude.ai", status: "idle", detail: null, waiting: [], room: null },
   ],
-  usage: {
+  usage: params.get("nousage") !== null ? null : {
     limits: nowLimits,
     accounts: [
       { id: "acc-1", name: "Acme", email: "sam@acme.example", active: true, limits: nowLimits },
