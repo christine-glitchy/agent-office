@@ -214,11 +214,39 @@ export function campusLayout(rooms: Room[], counts: Map<string, number>, depts: 
 
   // Reception, with the chief of staff behind it, in the middle of the hall.
   const cy = ly0 + 7;
+  const at = (kind: string, x: number, y: number, w = 1, h = 1, blocks = true): Prop => ({ kind, x: lx0 + x, y: ly0 + y, w, h, blocks });
   props.push(
+    // The agency's logo in the marble, in front of reception: drawn first, under everything.
+    at("logo-floor", cx - lx0 - 3, 9, 7, 4, false),
     { kind: "reception", x: cx - 2, y: cy + 1, w: 4, h: 1, blocks: true },
     { kind: "plant-big", x: cx - 4, y: cy + 1, w: 1, h: 1, blocks: true },
     { kind: "plant-big", x: cx + 3, y: cy + 1, w: 1, h: 1, blocks: true },
-    { kind: "table", x: lx0 + 2, y: ly0 + 2, w: 2, h: 1, blocks: true },
+    // Your office: the executive desk, with you in front of it, a bookcase and plants.
+    at("desk-chair", 3, 1, 1, 1, false),
+    at("exec-desk", 2, 2, 3),
+    at("bookcase", 7, 1),
+    at("plant-big", 1, 1),
+    at("lamp", 1, 5),
+    at("plant-small", 7, 5),
+    // The management workspace, under the activity wall.
+    at("activity-wall", 16, 1, 7),
+    at("mgmt-desk", 15, 3, 2),
+    at("mgmt-desk", 20, 3, 2),
+    at("desk-chair", 15.5, 4, 1, 1, false),
+    at("desk-chair", 20.5, 4, 1, 1, false),
+    at("plant-big", 14, 1),
+    at("cooler", 23, 1),
+    // The visitors' waiting area, by the café door.
+    at("sofa", 2, 11, 3),
+    at("coffee-table", 2, 12, 3),
+    at("armchair", 6, 11),
+    at("armchair", 6, 12),
+    at("plant-big", 1, 13),
+    // The hall of fame, by the lounge door.
+    at("trophy-case", 16, 12, 2),
+    at("trophy-case", 19, 12, 2),
+    at("lightstick", 22, 12),
+    at("plant-big", 23, 13),
   );
 
   building("lounge", lx1 + 1 + GAP, "top", yMid);
@@ -235,6 +263,7 @@ export function campusLayout(rooms: Room[], counts: Map<string, number>, depts: 
     props,
     signs,
     amenities,
+    display: { x: lx0 + 16, y: ly0 + 1, w: 7 },
     entrance: { x: cx + 3.5, y: cy + 3 },
     cos: { x: cx, y: cy + 0.95 },
     reception: { x: cx, y: cy },

@@ -6,6 +6,7 @@ import { Layout, PITCH, RoomBox, layoutOffice } from "./layout";
 import { themeDef } from "../themes";
 import { type Dept, deptDef, deptsFor } from "../campus/departments";
 import { campusLayout } from "../campus/layout";
+import { pixelText } from "../campus/font";
 import { framesFor, lookId } from "../characters/looks";
 import { frameTop } from "../characters/registry";
 import { NavGrid, navFor } from "./nav";
@@ -223,6 +224,50 @@ export class World {
     this.dialogOpen = open;
   }
 
+
+  /** The lobby's activity wall: a live screen of who's working, who needs you and who's done, with
+   * a light for each agent. Its foot is at x, bottom; `w` pixels wide. */
+  private activityWall(g: CanvasRenderingContext2D, x: number, bottom: number, w: number, now: number) {
+    const h = 42;
+    const top = bottom - h;
+    const workers = [...this.residents.values()].filter((r) => !r.leaving && r.agent.role === "worker").map((r) => r.agent);
+    const kinds = [
+      { color: "#7cb9e0", is: (s: string) => s === "working" || s === "starting" },
+      { color: "#f07b6b", is: (s: string) => s === "needs_you" || s === "waiting" },
+      { color: "#8fd6a0", is: (s: string) => s === "done" },
+    ];
+    // Legs, the bezel, and the dark screen inside it.
+    g.fillStyle = "#1c1923";
+    g.fillRect(x + 6, bottom - 6, 2, 6);
+    g.fillRect(x + w - 8, bottom - 6, 2, 6);
+    g.fillStyle = "#c9c5cf";
+    g.fillRect(x + 1, top, w - 2, h - 5);
+    g.fillStyle = "#15131c";
+    g.fillRect(x + 3, top + 2, w - 6, h - 9);
+    // LIVE, with a dot that blinks unless motion is reduced.
+    const on = this.calm || Math.floor(now / 700) % 2 === 0;
+    g.fillStyle = on ? "#ff5a7a" : "#5a2a36";
+    g.fillRect(x + 6, top + 5, 3, 3);
+    pixelText(g, "LIVE", x + 11, top + 4, "#f4f1f6");
+    // The three counts, each beside its colour.
+    const col = (w - 12) / 3;
+    kinds.forEach((k, i) => {
+      // Needs you counts Raggy asking where to route, as the top bar does.
+      const n = Math.min(99, workers.filter((a) => k.is(a.state)).length + (i === 1 && this.cosState === "asking" ? 1 : 0));
+      const cx = x + 6 + i * col;
+      g.fillStyle = k.color;
+      g.fillRect(cx, top + 14, 4, 4);
+      pixelText(g, String(n), cx + 7, top + 11, "#f4f1f6", 2);
+    });
+    // A light per agent, in rows along the bottom; those working pulse.
+    const per = Math.max(1, Math.floor((w - 12) / 4));
+    workers.slice(0, per * 2).forEach((a, i) => {
+      const k = kinds.find((kk) => kk.is(a.state));
+      const pulse = k === kinds[0] && !this.calm && Math.floor(now / 400 + i) % 3 === 0;
+      g.fillStyle = k ? (pulse ? "#d6ecf8" : k.color) : "#4a4656";
+      g.fillRect(x + 6 + (i % per) * 4, top + 25 + Math.floor(i / per) * 4, 3, 3);
+    });
+  }
 
   zoomBy(d: number) {
     this.setZoom(d);
@@ -701,6 +746,8 @@ export class World {
     type D = { y: number; f: () => void };
     const list: D[] = [];
     for (const p of this.props) list.push({ y: p.y, f: () => g.drawImage(p.img, p.x, p.top) });
+    const wall = l.display;
+    if (wall) list.push({ y: wall.y + 1, f: () => this.activityWall(g, wx(wall.x), (wall.y + 1) * TILE, wall.w * TILE, now) });
 
     const occupant = new Map<string, Resident>();
     for (const r of this.residents.values()) if (!r.leaving && r.agent.role === "worker") occupant.set(`${r.roomId}:${r.slot}`, r);

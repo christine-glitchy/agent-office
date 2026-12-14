@@ -2,8 +2,9 @@
 // in code at 16 px per tile like the rest of the office, in the current theme's colours (P), so it
 // repaints with the theme. All original designs.
 
-import { type Sprite, P, TILE, canvas, leaves, rect, rng, rug, shade, tinyHeart } from "../office/art";
+import { type Sprite, P, TILE, canvas, chairSprite, leaves, rect, rng, rug, shade, tinyHeart } from "../office/art";
 import type { Layout, RoomBox } from "../office/layout";
+import { pixelText, textWidth } from "./font";
 
 type Ctx = CanvasRenderingContext2D;
 
@@ -235,7 +236,144 @@ function spotlight(): Sprite {
   return { img: c, up: 18 };
 }
 
+// ---- the Starship Lobby ------------------------------------------------------------------------
+
+/** Your executive desk: three tiles of pearl lacquer with a laptop, a nameplate and flowers. */
+function execDesk(): Sprite {
+  const [c, g] = canvas(48, 30);
+  const top = P.reception.top;
+  // Top, then the front panel with its accent trim, then the plinth.
+  rect(g, 0, 10, 48, 7, top);
+  rect(g, 0, 10, 48, 1, P.reception.topHi);
+  rect(g, 1, 17, 46, 11, P.reception.front);
+  rect(g, 1, 17, 46, 1, P.reception.trim);
+  for (let x = 6; x < 44; x += 6) rect(g, x, 19, 1, 8, shade(P.reception.front, -0.12));
+  rect(g, 2, 28, 44, 2, P.reception.base);
+  // The laptop, open, its screen lit.
+  rect(g, 18, 2, 13, 9, P.bezel);
+  rect(g, 19, 3, 11, 6, "#bfe1ee");
+  rect(g, 20, 4, 5, 1, "#e9f6fb");
+  rect(g, 16, 11, 17, 2, P.steel);
+  // A nameplate, and a vase of flowers in the theme's colours.
+  rect(g, 36, 11, 7, 3, P.reception.trim);
+  rect(g, 37, 12, 5, 1, P.reception.topHi);
+  rect(g, 6, 6, 4, 6, P.potRim);
+  rect(g, 5, 3, 2, 2, P.rugs[0]);
+  rect(g, 8, 2, 2, 2, P.rugs[3]);
+  rect(g, 10, 4, 2, 2, P.rugs[5]);
+  rect(g, 7, 4, 1, 3, P.leaves[0]);
+  return { img: c, up: 14 };
+}
+
+/** A management desk: two monitors, one with a bar chart, one with a line. Two tiles wide. */
+function mgmtDesk(): Sprite {
+  const [c, g] = canvas(32, 30);
+  rect(g, 0, 12, 32, 5, P.deskTop);
+  rect(g, 0, 12, 32, 1, P.deskHi);
+  rect(g, 1, 17, 30, 11, P.deskFront);
+  rect(g, 2, 28, 3, 2, P.leg);
+  rect(g, 27, 28, 3, 2, P.leg);
+  for (const [x, chart] of [[2, "bars"], [17, "line"]] as const) {
+    rect(g, x, 1, 13, 10, P.bezel);
+    rect(g, x + 1, 2, 11, 7, "#20263a");
+    rect(g, x + 5, 11, 3, 2, P.steel);
+    if (chart === "bars")
+      [3, 5, 2, 6, 4].forEach((h, i) => rect(g, x + 2 + i * 2, 9 - h, 1, h, i % 2 ? accentHi() : "#7cb9e0"));
+    else [6, 5, 5, 3, 4, 2, 3, 2, 1].forEach((y, i) => rect(g, x + 2 + i, 2 + y, 1, 1, "#8fd6a0"));
+  }
+  rect(g, 11, 14, 10, 1, P.keys);
+  return { img: c, up: 14 };
+}
+
+/** A glass trophy case: albums on the top shelf, trophies below. Two tiles wide. */
+function trophyCase(): Sprite {
+  const [c, g] = canvas(32, 40);
+  rect(g, 0, 0, 32, 40, P.steel);
+  rect(g, 2, 2, 28, 34, shade(P.wallFace, -0.04));
+  rect(g, 2, 2, 28, 1, "#ffffff");
+  rect(g, 2, 18, 28, 1, P.steel);
+  // Albums standing face out.
+  P.books.slice(0, 5).forEach((col, i) => {
+    rect(g, 4 + i * 5, 7, 4, 10, col);
+    rect(g, 5 + i * 5, 10, 2, 2, shade(col, 0.4));
+  });
+  // A gold cup, a star award and a silver cup.
+  const gold = "#e8c25a";
+  const goldHi = "#fff0a8";
+  rect(g, 5, 23, 6, 5, gold);
+  rect(g, 4, 23, 1, 3, gold);
+  rect(g, 11, 23, 1, 3, gold);
+  rect(g, 7, 28, 2, 4, gold);
+  rect(g, 5, 32, 6, 3, shade(gold, -0.25));
+  rect(g, 6, 24, 1, 2, goldHi);
+  rect(g, 15, 22, 2, 7, goldHi);
+  rect(g, 13, 24, 6, 2, goldHi);
+  rect(g, 14, 29, 4, 6, P.reception.trim);
+  rect(g, 22, 25, 5, 5, "#dfe4ea");
+  rect(g, 24, 30, 1, 3, "#dfe4ea");
+  rect(g, 22, 33, 5, 2, "#b9c0c9");
+  rect(g, 0, 36, 32, 4, shade(P.steel, -0.25));
+  // A pane of glass, catching the light.
+  g.fillStyle = "rgba(255,255,255,0.35)";
+  for (let k = 0; k < 6; k++) g.fillRect(20 + k, 4 + k * 2, 1, 2);
+  return { img: c, up: 24 };
+}
+
+/** A visitor's armchair, in the theme's sofa colours. */
+function armchair(): Sprite {
+  const [c, g] = canvas(16, 22);
+  rect(g, 1, 2, 14, 10, P.sofa);
+  rect(g, 1, 2, 14, 1, P.sofaHi);
+  rect(g, 0, 8, 3, 10, P.sofaDark);
+  rect(g, 13, 8, 3, 10, P.sofaDark);
+  rect(g, 3, 11, 10, 6, P.sofaHi);
+  rect(g, 3, 17, 10, 2, P.sofa);
+  rect(g, 1, 19, 2, 3, P.leg);
+  rect(g, 13, 19, 2, 3, P.leg);
+  return { img: c, up: 6 };
+}
+
+/** The agency's logo inlaid in the lobby marble: a star in a ring, with the name below it. */
+function logoFloor(g: Ctx, x: number, y: number, w: number, h: number) {
+  const cx = x + Math.floor(w / 2);
+  const cy = y + Math.floor((h - 10) / 2);
+  const r = Math.min(Math.floor((h - 14) / 2), 22);
+  const ring = shade(P.lobbyRug, -0.08);
+  const fill = shade(P.lobbyRug, 0.45);
+  for (let dy = -r; dy <= r; dy++)
+    for (let dx = -r; dx <= r; dx++) {
+      const d = Math.sqrt(dx * dx + dy * dy);
+      if (d <= r - 0.5 && d > r - 3.5) rect(g, cx + dx, cy + dy, 1, 1, ring);
+      else if (d <= r - 3.5) rect(g, cx + dx, cy + dy, 1, 1, fill);
+    }
+  // A five-pointed star, filled by scanning which points are inside it.
+  const R = r - 6;
+  const pts: [number, number][] = [];
+  for (let k = 0; k < 10; k++) {
+    const a = -Math.PI / 2 + (k * Math.PI) / 5;
+    const rr = k % 2 ? R * 0.42 : R;
+    pts.push([Math.cos(a) * rr, Math.sin(a) * rr]);
+  }
+  const inside = (px: number, py: number) => {
+    let n = false;
+    for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+      const [xi, yi] = pts[i];
+      const [xj, yj] = pts[j];
+      if (yi > py !== yj > py && px < ((xj - xi) * (py - yi)) / (yj - yi) + xi) n = !n;
+    }
+    return n;
+  };
+  for (let dy = -R; dy <= R; dy++) for (let dx = -R; dx <= R; dx++) if (inside(dx + 0.5, dy + 0.5)) rect(g, cx + dx, cy + dy, 1, 1, accent());
+  const word = "IDOLVERSE";
+  pixelText(g, word, cx - Math.floor(textWidth(word) / 2), cy + r + 4, shade(P.lobbyRug, -0.2));
+}
+
 export const CAMPUS_ART: Record<string, () => Sprite> = {
+  "exec-desk": execDesk,
+  "mgmt-desk": mgmtDesk,
+  "trophy-case": trophyCase,
+  armchair,
+  "desk-chair": chairSprite,
   speaker,
   rack,
   mic,
@@ -511,6 +649,7 @@ export function campusFloor(g: Ctx, kind: string, x: number, y: number, w: numbe
   else if (kind === "cafe-floor") cafeFloor(g, x, y, w, h);
   else if (kind === "garden") garden(g, x, y, w, h);
   else if (kind === "stage") stage(g, x, y, w, h);
+  else if (kind === "logo-floor") logoFloor(g, x, y, w, h);
   else return false;
   return true;
 }
