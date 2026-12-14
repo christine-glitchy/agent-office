@@ -297,15 +297,34 @@ function polaroids(g: Ctx, x: number, y: number) {
 
 // ---- on the floor ------------------------------------------------------------------------------
 
-/** The lobby rug: the theme's lobby colour, with a field of little stars. */
-function starRug(g: Ctx, x: number, y: number, w: number, h: number) {
-  rug(g, x + 4, y + 4, w - 8, h - 8, P.lobbyRug);
+/** The lobby rug: the theme's lobby colour, with a field of little stars. With `cut`, in pixels
+ * from the rug's top left, the corner from there to the right and bottom edges is left bare, and
+ * the rug's border follows the notch. */
+function starRug(g: Ctx, x: number, y: number, w: number, h: number, cut?: { x: number; y: number }) {
+  const [c, rg] = canvas(w, h);
+  rug(rg, 4, 4, w - 8, h - 8, P.lobbyRug);
   const star = shade(P.lobbyRug, 0.35);
-  for (let py = y + 14; py < y + h - 12; py += 14)
-    for (let px = x + 14 + ((py / 14) % 2) * 7; px < x + w - 14; px += 14) {
-      rect(g, px, py - 1, 1, 3, star);
-      rect(g, px - 1, py, 3, 1, star);
+  for (let py = 14; py < h - 12; py += 14)
+    for (let px = 14 + ((py / 14) % 2) * 7; px < w - 14; px += 14) {
+      rect(rg, px, py - 1, 1, 3, star);
+      rect(rg, px - 1, py, 3, 1, star);
     }
+  if (cut && cut.x > 12 && cut.y > 12 && cut.x < w - 4 && cut.y < h - 4) {
+    // The rug's edge runs 4 px in from its box; the notch's edge does the same from the cut.
+    const ex = cut.x - 4;
+    const ey = cut.y - 4;
+    rg.clearRect(ex, ey, w - ex, h - ey);
+    const edge = shade(P.lobbyRug, -0.22);
+    const hi = shade(P.lobbyRug, 0.18);
+    // The rim, then the band of plain rug, then the highlight line, as on the outer edges.
+    rect(rg, ex - 4, ey - 2, w - 4 - (ex - 4), 2, edge);
+    rect(rg, ex - 2, ey - 2, 2, h - 4 - (ey - 2), edge);
+    rect(rg, ex - 4, ey - 4, w - 6 - (ex - 4), 2, P.lobbyRug);
+    rect(rg, ex - 4, ey - 4, 2, h - 6 - (ey - 4), P.lobbyRug);
+    rect(rg, ex - 5, ey - 5, w - 9 - (ex - 5), 1, hi);
+    rect(rg, ex - 5, ey - 5, 1, h - 9 - (ey - 5), hi);
+  }
+  g.drawImage(c, x, y);
 }
 
 /** The café floor: checkerboard tiles. */
@@ -370,12 +389,12 @@ function roomFloor(g: Ctx, rb: RoomBox, dept: string | undefined, x: number, y: 
 }
 
 /** Draws the campus's floors and wall pieces. Says whether it drew `kind`, so the office skips it. */
-export function campusFloor(g: Ctx, kind: string, x: number, y: number, w: number, h: number): boolean {
+export function campusFloor(g: Ctx, kind: string, x: number, y: number, w: number, h: number, cut?: { x: number; y: number }): boolean {
   if (kind === "mirror-wall") mirrorWall(g, x, y);
   else if (kind === "acoustic") acoustic(g, x, y);
   else if (kind === "moodboard") moodboard(g, x, y);
   else if (kind === "polaroids") polaroids(g, x, y);
-  else if (kind === "rug-star") starRug(g, x, y, w, h);
+  else if (kind === "rug-star") starRug(g, x, y, w, h, cut);
   else if (kind === "cafe-floor") cafeFloor(g, x, y, w, h);
   else if (kind === "garden") garden(g, x, y, w, h);
   else if (kind === "stage") stage(g, x, y, w, h);

@@ -42,6 +42,8 @@ export interface Prop {
   w: number;
   h: number;
   blocks?: boolean;
+  /** For a rug: a corner left bare, from this tile to the rug's right and bottom edges. */
+  cut?: { x: number; y: number };
 }
 
 export interface Layout {

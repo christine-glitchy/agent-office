@@ -296,7 +296,7 @@ export function floorLayer(l: Layout): HTMLCanvasElement {
     if (!campusRoomFloor(g, l, rb, rx, ry, rw, rh)) rug(g, rx, ry, rw, rh, P.rugs[rb.rug]);
   }
   for (const p of l.props) {
-    campusFloor(g, p.kind, X(p.x), p.y * TILE, p.w * TILE, p.h * TILE);
+    campusFloor(g, p.kind, X(p.x), p.y * TILE, p.w * TILE, p.h * TILE, p.cut && { x: (p.cut.x - p.x) * TILE, y: (p.cut.y - p.y) * TILE });
     if (p.kind === "whiteboard") (theme === "summer" ? heartMirror : whiteboard)(g, X(p.x), p.y * TILE);
     if (p.kind === "window") (theme === "summer" ? curtainWindow : windowOnWall)(g, X(p.x), p.y * TILE);
     if (p.kind === "rug-heart") heartRug(g, X(p.x), p.y * TILE, p.w * TILE, p.h * TILE, P.lobbyRug);

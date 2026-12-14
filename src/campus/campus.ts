@@ -59,11 +59,12 @@ export function campus(l: Layout, depts: Map<string, Dept>): Layout {
   const props: Prop[] = [];
   const signs: NonNullable<Layout["signs"]> = [];
   let lobby = { x: cx - 4, y: cy - 2.5 };
+  let hall: Prop | null = null;
 
   for (const p of l.props) {
     if (p.kind === "rug-hall") {
-      // The lobby rug stops short of the café and the garden stage below it.
-      props.push({ ...p, kind: "rug-star", h: Math.max(2, Math.min(p.h, cy + 3 - p.y)) });
+      // Shaped once the café and the garden stage below it have found their places.
+      hall = p;
       lobby = { x: p.x, y: p.y };
       continue;
     }
@@ -88,6 +89,7 @@ export function campus(l: Layout, depts: Map<string, Dept>): Layout {
     ? cafe(props, signs, corner.x0 + 1, Math.min(corner.x1 - 1, corner.x0 + 8), corner.y0 + 1, corner.y1)
     : false;
   if (!placed) cafe(props, signs, ax0 + 2, Math.min(cx - 2, ax0 + 9), cy + 3, ay1);
+  const below = cy + 3;
 
   // Dreamscape: a little stage you can walk onto, among flower boxes, in the lower right, clear of
   // the entrance and the side doors.
@@ -101,6 +103,17 @@ export function campus(l: Layout, depts: Map<string, Dept>): Layout {
     // The spotlight stands at the stage's front corner, aimed back at it, below the sign.
     if (free(cx + 8)) props.push({ kind: "spotlight", x: cx + 8, y: sy + 1, w: 1, h: 1, blocks: true });
     signs.push({ x: cx + 6.5, y: sy - 1.85, text: "DREAMSCAPE" });
+  }
+  const stage = props.some((p) => p.kind === "garden");
+
+  // The lobby rug runs its full depth on the left once the café has moved to the corner, and stops
+  // short of anything below it on each side: the café in the lobby, or the garden stage, whose
+  // corner it leaves bare a tile clear of the garden.
+  if (hall) {
+    const short = { ...hall, kind: "rug-star", h: Math.max(2, Math.min(hall.h, below - hall.y)) };
+    if (!placed) props.unshift(short);
+    else if (!stage) props.unshift({ ...hall, kind: "rug-star" });
+    else props.unshift({ ...hall, kind: "rug-star", cut: { x: cx + 4, y: below } });
   }
 
   return { ...l, props, signs, depts: Object.fromEntries(depts) };
