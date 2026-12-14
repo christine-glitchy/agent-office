@@ -1232,6 +1232,37 @@ async fn set_room_style(sh: State<'_, Shared>, room_id: String, style: String) -
     Ok(())
 }
 
+/// Dresses someone as a character: an agent by name, "@you" or "@cos". An empty character goes
+/// back to the one they'd be given.
+#[tauri::command]
+async fn set_look(sh: State<'_, Shared>, who: String, character: String) -> Res<()> {
+    if who.trim().is_empty() {
+        return Err("Say who to dress first".into());
+    }
+    let mut o = sh.office.lock().await;
+    if character.trim().is_empty() {
+        o.p.looks.remove(&who);
+    } else {
+        o.p.looks.insert(who, character);
+    }
+    o.save();
+    drop(o);
+    sh.nudge();
+    Ok(())
+}
+
+/// Gives characters to people who don't have one yet; anyone who has one keeps it.
+#[tauri::command]
+async fn assign_looks(sh: State<'_, Shared>, looks: std::collections::HashMap<String, String>) -> Res<()> {
+    let mut o = sh.office.lock().await;
+    if office::assign_looks(&mut o.p, looks) {
+        o.save();
+        drop(o);
+        sh.nudge();
+    }
+    Ok(())
+}
+
 const MAX_ATTACHMENT: u64 = 50 * 1024 * 1024;
 
 /// Keeps the file's own name, so agents can tell notes.md from a screenshot, in a folder of its own.
@@ -2078,6 +2109,8 @@ pub fn run() {
             set_dream_house,
             set_theme,
             set_room_style,
+            set_look,
+            assign_looks,
             save_attachment,
             import_attachment,
             set_room_hidden,

@@ -5,8 +5,10 @@ import { type Agent, type Room, areaColor } from "../api";
 import { Layout, PITCH, RoomBox, layoutOffice } from "./layout";
 import { themeDef } from "../themes";
 import { type Dept, deptsFor } from "../campus/departments";
+import { framesFor, lookId } from "../characters/looks";
+import { frameTop } from "../characters/registry";
 import { NavGrid, navFor } from "./nav";
-import { Dir, Frames, SCREEN, TILE, YOU, chairSprite, currentTheme, deskSprite, figureFrames, floorLayer, lookForAgent, outlined, propSprite, scene } from "./art";
+import { Dir, Frames, SCREEN, TILE, chairSprite, currentTheme, deskSprite, figureFrames, floorLayer, lookForAgent, outlined, propSprite, scene } from "./art";
 
 export type Focus =
   | { kind: "agent"; id: string; name: string }
@@ -83,6 +85,8 @@ class Walker {
 interface Resident {
   agent: Agent;
   w: Walker;
+  /** What they were drawn as, so a new character or theme redraws them. */
+  look: string;
   roomId: string;
   slot: number;
   leaving: boolean;
@@ -121,7 +125,8 @@ export class World {
   private nav: NavGrid | null = null;
   private residents = new Map<string, Resident>();
   private slotOf = new Map<string, { roomId: string; slot: number }>();
-  private player = new Walker(figureFrames(YOU()), 7);
+  private player = new Walker(framesFor("you"), 7);
+  private playerLook = lookId("you");
   private theme = currentTheme();
   private depts = new Map<string, Dept>();
   private deptKey = "";
@@ -327,6 +332,10 @@ export class World {
     this.upsert(cosAgent, 0);
     for (const [id, r] of this.residents) if (!seen.has(id) && !r.leaving) this.leave(r);
 
+    if (lookId("you") !== this.playerLook) {
+      this.playerLook = lookId("you");
+      this.player.frames = framesFor("you");
+    }
     this.selected = selected && selected === this.cosId ? "cos" : selected;
     this.waitingRooms = new Set(workers.filter((a) => a.state === "needs_you" || a.state === "waiting").map((a) => a.roomId));
     this.first = false;
@@ -349,8 +358,12 @@ export class World {
   private retheme() {
     this.theme = currentTheme();
     helperFrames.clear();
-    this.player.frames = figureFrames(YOU());
-    for (const r of this.residents.values()) r.w.frames = figureFrames(lookForAgent(r.agent));
+    this.player.frames = framesFor("you");
+    this.playerLook = lookId("you");
+    for (const r of this.residents.values()) {
+      r.w.frames = framesFor(r.agent);
+      r.look = lookId(r.agent);
+    }
     if (this.layout) this.rebuild(this.layout);
     this.dirty = true;
   }
@@ -402,8 +415,8 @@ export class World {
   private upsert(a: Agent, slot: number) {
     let r = this.residents.get(a.id);
     if (!r) {
-      const w = new Walker(figureFrames(lookForAgent(a)));
-      r = { agent: a, w, roomId: a.roomId, slot, leaving: false };
+      const w = new Walker(framesFor(a));
+      r = { agent: a, w, look: lookId(a), roomId: a.roomId, slot, leaving: false };
       this.residents.set(a.id, r);
       // Everyone simply appears at their desk: new hires included, no walking in.
       w.home = this.homeFor(a, slot);
@@ -412,6 +425,12 @@ export class World {
     r.agent = a;
     r.slot = slot;
     r.roomId = a.roomId;
+    // Dressed as someone new: same person, same place, new look.
+    const look = lookId(a);
+    if (look !== r.look) {
+      r.look = look;
+      r.w.frames = framesFor(a);
+    }
     const home = this.homeFor(a, slot);
     const moved = Math.hypot(home.x - r.w.home.x, home.y - r.w.home.y) > 0.05;
     r.w.home = home;
@@ -742,8 +761,9 @@ export class World {
             g.fillStyle = p.r ? "rgba(43,109,147,0.55)" : "rgba(255,255,255,0.55)";
             g.fillRect(px - 6, py, 12, 1);
           }
+          // Feet on the spot, whatever size the figure is.
           const img = p.w.image(moving);
-          g.drawImage(img, px - 10, py - 26);
+          g.drawImage(img, px - Math.floor(img.width / 2), py - img.height + 2);
         },
       });
     }
@@ -762,7 +782,9 @@ export class World {
     for (const p of people) {
       const x = sx(p.w.x);
       const feet = sy(p.w.y);
-      const head = feet - 25 * z;
+      // The top of their head, however tall they are and whether they're sitting.
+      const img = p.w.image(p.r ? p.w.walking : playerMoving);
+      const head = feet - (img.height - 2 - frameTop(img)) * z;
       if (!p.r) {
         this.nameTag(g, x, feet + 3, "You", "rgba(28,26,36,0.72)");
         continue;

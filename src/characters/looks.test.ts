@@ -1,0 +1,31 @@
+import { describe, expect, it } from "vitest";
+import { handOut } from "./looks";
+
+const ids = ["a", "b", "c", "d"];
+
+describe("handing out characters", () => {
+  it("gives everyone without a character one nobody else is wearing", () => {
+    const out = handOut(["Wren", "Otto", "@you"], { "@cos": "b" }, ids);
+    expect(Object.keys(out).sort()).toEqual(["@you", "Otto", "Wren"]);
+    const all = [...Object.values(out), "b"];
+    expect(new Set(all).size).toBe(all.length);
+  });
+
+  it("leaves anyone who has one alone", () => {
+    expect(handOut(["Wren"], { Wren: "c" }, ids)).toEqual({});
+  });
+
+  it("gives the same people the same characters every time", () => {
+    expect(handOut(["Wren", "Otto"], {}, ids)).toEqual(handOut(["Otto", "Wren"], {}, ids));
+  });
+
+  it("shares characters once everyone's dressed", () => {
+    const out = handOut(["p1", "p2", "p3", "p4", "p5", "p6"], {}, ids);
+    expect(Object.keys(out)).toHaveLength(6);
+    expect(new Set(Object.values(out)).size).toBe(4);
+  });
+
+  it("hands out nothing without characters", () => {
+    expect(handOut(["Wren"], {}, [])).toEqual({});
+  });
+});

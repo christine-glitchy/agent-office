@@ -5,6 +5,7 @@ import { Office } from "./office/Office";
 import { setTheme } from "./office/art";
 import { themeDef } from "./themes";
 import "./themes/themes.css";
+import "./characters/characters.css";
 import type { World } from "./office/world";
 import { Hud, finishedList, needsList } from "./ui/Hud";
 import { AddRoomDialog } from "./ui/AddRoomDialog";
@@ -17,6 +18,9 @@ import { TerminalPanel } from "./ui/TerminalPanel";
 import { SettingsDialog } from "./ui/SettingsDialog";
 import { EarlierScreenDialog, ScreensView } from "./ui/ScreensView";
 import { Toasts } from "./ui/Toasts";
+import { CharacterGallery } from "./ui/CharacterGallery";
+import { charactersReady, hasPack } from "./characters/registry";
+import { handOut, setLooks } from "./characters/looks";
 
 type Open =
   // An agent's card; opened from the Screens view, it shows that screen and closes back to it.
@@ -27,6 +31,7 @@ type Open =
   | { kind: "hire"; roomId: string; roomName: string; slot: number | null }
   | { kind: "addroom" }
   | { kind: "settings" }
+  | { kind: "characters"; who?: string }
   | { kind: "name" }
   | null;
 
@@ -43,6 +48,22 @@ const typing = (t: EventTarget | null) => t instanceof HTMLElement && (t.tagName
 
 export default function App() {
   const [snap, setSnap] = useState<Snapshot | null>(null);
+  // The character pack loads before the office first draws, so nobody changes looks as it arrives.
+  const [charsReady, setCharsReady] = useState(false);
+  useEffect(() => {
+    charactersReady.then(() => setCharsReady(true));
+  }, []);
+  // Anyone without a character is handed one from the pack that nobody else is wearing, and keeps it.
+  const handedOut = useRef("");
+  useEffect(() => {
+    if (!snap || !charsReady || !hasPack()) return;
+    const keys = ["@you", "@cos", ...snap.agents.filter((a) => a.role === "worker").map((a) => a.name)];
+    const out = handOut(keys, snap.looks);
+    const key = JSON.stringify(out);
+    if (!Object.keys(out).length || key === handedOut.current) return;
+    handedOut.current = key;
+    api.assignLooks(out).catch(() => (handedOut.current = ""));
+  }, [snap, charsReady]);
   const [open, setOpen] = useState<Open>(null);
   const [travel, setTravel] = useState<{ id: string; n: number } | null>(null);
   const [team, setTeam] = useState(false);
@@ -96,6 +117,7 @@ export default function App() {
       }
       if (typing(e.target) || e.metaKey || e.ctrlKey || e.altKey) return;
       if (e.key.toLowerCase() === "t") setTeam((t) => !t);
+      if (e.key.toLowerCase() === "c") setOpen((o) => (o?.kind === "characters" ? null : { kind: "characters" }));
       if (e.key.toLowerCase() === "v") setOpen((o) => (o?.kind === "screens" ? null : { kind: "screens" }));
       // N walks you to the next person waiting on you.
       if (e.key.toLowerCase() === "n") {
@@ -112,11 +134,12 @@ export default function App() {
     return () => window.removeEventListener("keydown", onKey);
   }, [goTo]);
 
-  if (!snap) return <div className="boot" data-tauri-drag-region />;
+  if (!snap || !charsReady) return <div className="boot" data-tauri-drag-region />;
 
   // Before anything draws: the campus and every portrait wear the theme you picked.
   const theme = themeDef(snap.theme).id;
   setTheme(theme);
+  setLooks(snap.looks);
   const agent = open?.kind === "agent" ? snap.agents.find((a) => a.id === open.id) : undefined;
   const host = hostName(snap.setup);
   const openSettings = () => setOpen({ kind: "settings" });
@@ -153,6 +176,7 @@ export default function App() {
         onOpenCos={openCos}
         onAddRoom={() => setOpen({ kind: "addroom" })}
         onSettings={openSettings}
+        onCharacters={() => setOpen({ kind: "characters" })}
         onScreens={() => setOpen({ kind: "screens" })}
         onZoom={(d) => world.current?.zoomBy(d)}
       />
@@ -217,6 +241,7 @@ export default function App() {
           now={now}
           host={host}
           screenPath={open.screen}
+          onLook={() => setOpen({ kind: "characters", who: agent.name })}
           onClose={open.from === "screens" ? () => setOpen({ kind: "screens" }) : close}
         />
       )}
@@ -242,6 +267,7 @@ export default function App() {
       )}
       {open?.kind === "addroom" && <AddRoomDialog host={host} onClose={close} />}
       {open?.kind === "settings" && <SettingsDialog setup={snap.setup} theme={theme} onClose={close} />}
+      {open?.kind === "characters" && <CharacterGallery snap={snap} who={open.who} onClose={close} />}
       {open?.kind === "name" && <NameCosDialog name={snap.cosName} onClose={close} />}
       {quitting && <QuitDialog names={quitting} onClose={() => setQuitting(null)} />}
       {terminal && (

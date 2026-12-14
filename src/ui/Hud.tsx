@@ -230,6 +230,7 @@ export function Hud({
   onOpenCos,
   onAddRoom,
   onSettings,
+  onCharacters,
   onZoom,
 }: {
   snap: Snapshot;
@@ -242,6 +243,7 @@ export function Hud({
   onOpenCos: () => void;
   onAddRoom: () => void;
   onSettings: () => void;
+  onCharacters: () => void;
   onZoom: (d: number) => void;
 }) {
   const [panel, setPanel] = useState<"usage" | "mcp" | null>(null);
@@ -304,6 +306,9 @@ export function Hud({
         </button>
         <button className={`bar-btn${team ? " on" : ""}`} onClick={onToggleTeam} aria-pressed={team}>
           Team <kbd>T</kbd>
+        </button>
+        <button className="bar-btn" onClick={onCharacters} title="Who everyone looks like">
+          Characters <kbd>C</kbd>
         </button>
         <button className="bar-btn icon square" onClick={onSettings} title="Settings" aria-label="Settings">
           <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">

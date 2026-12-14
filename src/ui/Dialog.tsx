@@ -1,10 +1,10 @@
 import { ReactNode, useEffect, useRef } from "react";
-import { portraitURL } from "../office/art";
+import { portraitFor } from "../characters/looks";
 
 export function Portrait({ who, size = 28, tone }: { who: { name: string; role: string }; size?: number; tone?: string }) {
   return (
     <span className={`portrait${tone ? ` t-${tone}` : ""}`} style={{ width: size, height: size }}>
-      <img src={portraitURL(who)} alt="" width={size} height={size} />
+      <img src={portraitFor(who)} alt="" width={size} height={size} />
     </span>
   );
 }

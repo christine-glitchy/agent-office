@@ -22,6 +22,20 @@ const NAMES: &[&str] = &[
     "Theo", "Una", "Vida", "Wynn", "Alma", "Bo", "Clem", "Dot", "Esme", "Fern", "Gil", "Hollis",
 ];
 
+/// Gives people characters they don't have yet, leaving everyone who has one as they are, so two
+/// windows handing out characters at once can't undo each other. Says whether anything changed.
+pub fn assign_looks(p: &mut Persisted, looks: HashMap<String, String>) -> bool {
+    let mut changed = false;
+    for (who, character) in looks {
+        if who.trim().is_empty() || character.trim().is_empty() || p.looks.contains_key(&who) {
+            continue;
+        }
+        p.looks.insert(who, character);
+        changed = true;
+    }
+    changed
+}
+
 /// The themes the office can wear.
 pub const THEMES: [&str; 5] = ["pink-venom", "dream", "euphoria", "midnight", "summer"];
 
@@ -74,6 +88,8 @@ pub struct Persisted {
     pub theme: String,
     /// Each room's department on the campus, keyed by room id. Rooms not listed take one in turn.
     pub room_styles: HashMap<String, String>,
+    /// Who looks like which character, by agent name; "@you" is you and "@cos" the chief of staff.
+    pub looks: HashMap<String, String>,
     /// Which terminal app to show: "auto" (Orca when it's running, else cmux), "orca" or "cmux".
     pub host: String,
     pub cmux_password: String,
@@ -296,6 +312,8 @@ pub struct Snapshot {
     pub theme: String,
     /// The departments you picked for rooms, by room id.
     pub room_styles: HashMap<String, String>,
+    /// Who looks like which character, by agent name, "@you" or "@cos".
+    pub looks: HashMap<String, String>,
     pub setup: Setup,
     pub usage: Option<crate::usage::Usage>,
     pub mcp: Vec<crate::mcp::Server>,
@@ -1312,6 +1330,7 @@ impl Office {
             dream_house: !self.p.dream_house_off,
             theme: theme_or_default(&self.p),
             room_styles: self.p.room_styles.clone(),
+            looks: self.p.looks.clone(),
             usage: self.live.usage.clone(),
             mcp: self.live.mcp_servers.clone(),
             briefing: self.p.briefing.clone(),
@@ -1907,5 +1926,20 @@ mod tests {
         assert_eq!(theme_or_default(&p), "midnight");
         p.theme = "not-a-theme".into();
         assert_eq!(theme_or_default(&p), "dream");
+    }
+
+    #[test]
+    fn handing_out_characters_never_changes_one_you_picked() {
+        let mut p = Persisted::default();
+        p.looks.insert("Wren".into(), "s03".into());
+        let changed = assign_looks(
+            &mut p,
+            HashMap::from([("Wren".into(), "s09".into()), ("Otto".into(), "s04".into()), ("".into(), "s05".into()), ("Ada".into(), "".into())]),
+        );
+        assert!(changed);
+        assert_eq!(p.looks.get("Wren").map(String::as_str), Some("s03"));
+        assert_eq!(p.looks.get("Otto").map(String::as_str), Some("s04"));
+        assert_eq!(p.looks.len(), 2);
+        assert!(!assign_looks(&mut p, HashMap::from([("Otto".into(), "s07".into())])));
     }
 }

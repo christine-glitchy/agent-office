@@ -473,7 +473,10 @@ export function AgentDialog({
   host,
   screenPath,
   onClose,
+  onLook,
 }: {
+  /** Opens the character gallery for them. */
+  onLook?: () => void;
   agent: Agent;
   rooms: Room[];
   now: number;
@@ -580,7 +583,15 @@ export function AgentDialog({
       label={agent.name}
       wide={onScreen}
       onClose={onClose}
-      head={<Portrait who={agent} size={52} tone={tone(agent)} />}
+      head={
+        onLook ? (
+          <button className="look-btn" onClick={onLook} title={`Change what ${agent.name} looks like`} aria-label={`Change what ${agent.name} looks like`}>
+            <Portrait who={agent} size={52} tone={tone(agent)} />
+          </button>
+        ) : (
+          <Portrait who={agent} size={52} tone={tone(agent)} />
+        )
+      }
       title={agent.name}
       sub={
         <>

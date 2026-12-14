@@ -1,0 +1,78 @@
+// Who looks like which character. Looks are saved by agent name (so they last through /clear,
+// resume and restarts), "@you" for you and "@cos" for the chief of staff. Anyone without one is
+// handed a character from the pack that nobody else is wearing, and keeps it.
+
+import { type Frames, YOU, currentTheme, figureFrames, lookForAgent, portraitURL } from "../office/art";
+import { themeDef } from "../themes";
+import { CHARACTERS, DRAWN, character, hasPack, spriteFrames, spritePortrait } from "./registry";
+
+export type Who = { name: string; role: string } | "you";
+
+/** The key a person's look is saved under. */
+export const lookKey = (who: Who) => (who === "you" ? "@you" : who.role === "cos" ? "@cos" : who.name);
+
+let looks: Record<string, string> = {};
+
+/** The saved looks, from the snapshot. Set before anything draws, like the theme. */
+export function setLooks(l: Record<string, string>) {
+  looks = l;
+}
+
+const dogs = () => {
+  const t = currentTheme();
+  return t !== null && themeDef(t).figures === "dogs";
+};
+
+/** The character someone wears, or undefined for the look drawn from their name. Summer's dream
+ * house is all golden retrievers, whoever you've dressed as what. */
+export function characterOf(who: Who) {
+  if (dogs() || !hasPack()) return undefined;
+  const id = looks[lookKey(who)];
+  return id === DRAWN ? undefined : character(id);
+}
+
+/** A key that changes whenever what someone should look like does. */
+export const lookId = (who: Who) => `${currentTheme()}:${characterOf(who)?.id ?? DRAWN}`;
+
+/** Everything the office needs to draw someone. */
+export function framesFor(who: Who): Frames {
+  const c = characterOf(who);
+  const sprite = c && spriteFrames(c);
+  if (sprite) return sprite;
+  return figureFrames(who === "you" ? YOU() : lookForAgent(who));
+}
+
+/** Their head and shoulders, for the UI. */
+export function portraitFor(who: Who): string {
+  const c = characterOf(who);
+  return (c && spritePortrait(c)) || portraitURL(who === "you" ? { name: "you", role: "you" } : who);
+}
+
+function hash(s: string) {
+  let h = 2166136261;
+  for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619);
+  return h >>> 0;
+}
+
+/** Characters for everyone in `keys` who hasn't got one: each gets the one their name points to,
+ * or the next nobody's wearing. Once everyone's dressed, characters are shared. */
+export function handOut(keys: string[], saved: Record<string, string>, ids: string[] = CHARACTERS.map((c) => c.id)): Record<string, string> {
+  const out: Record<string, string> = {};
+  if (!ids.length) return out;
+  const worn = new Set(Object.values(saved));
+  for (const key of [...keys].sort()) {
+    if (saved[key] || out[key]) continue;
+    const start = hash(key) % ids.length;
+    let pick = ids[start];
+    for (let k = 0; k < ids.length; k++) {
+      const id = ids[(start + k) % ids.length];
+      if (!worn.has(id)) {
+        pick = id;
+        break;
+      }
+    }
+    worn.add(pick);
+    out[key] = pick;
+  }
+  return out;
+}

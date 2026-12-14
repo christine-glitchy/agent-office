@@ -169,6 +169,7 @@ const snap: Snapshot = {
   dreamHouse: true,
   theme: params.get("theme") ?? "dream",
   roomStyles: {},
+  looks: {},
   briefing: {
     summary: "Three things need you; everyone else is moving.",
     at: Date.now() - 120_000,
@@ -255,6 +256,21 @@ mockIPC(
     return null;
   }
   if (cmd === "terminal_attach") return [1, toB64(screen)];
+  if (cmd === "set_look") {
+    const { who, character } = args as { who: string; character: string };
+    const next = { ...snap.looks };
+    if (character) next[who] = character;
+    else delete next[who];
+    snap.looks = next;
+    emit("snapshot", { ...snap });
+    return null;
+  }
+  if (cmd === "assign_looks") {
+    const { looks } = args as { looks: Record<string, string> };
+    snap.looks = { ...looks, ...snap.looks };
+    emit("snapshot", { ...snap });
+    return null;
+  }
   if (cmd === "set_room_style") {
     const { roomId, style } = args as { roomId: string; style: string };
     const next = { ...snap.roomStyles };

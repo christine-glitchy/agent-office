@@ -203,6 +203,8 @@ export interface Snapshot {
   theme: string;
   /** The campus department you picked for each room, by room id. */
   roomStyles: Record<string, string>;
+  /** Who looks like which character: agent names, "@you" and "@cos". */
+  looks: Record<string, string>;
   setup: Setup;
   /** Claude plan usage and saved accounts, from Orca. */
   usage: Usage | null;
@@ -287,6 +289,10 @@ export const api = {
   setRoomHidden: (roomId: string, hidden: boolean) => invoke<void>("set_room_hidden", { roomId, hidden }),
   /** An empty style puts the room back in the rotation. */
   setRoomStyle: (roomId: string, style: string) => invoke<void>("set_room_style", { roomId, style }),
+  /** Dresses an agent (by name), "@you" or "@cos" as a character; an empty one undoes it. */
+  setLook: (who: string, character: string) => invoke<void>("set_look", { who, character }),
+  /** Gives characters to people who haven't got one; anyone who has keeps theirs. */
+  assignLooks: (looks: Record<string, string>) => invoke<void>("assign_looks", { looks }),
   moveRoom: (roomId: string, delta: number) => invoke<void>("move_room", { roomId, delta }),
   work: (agentId: string) => invoke<WorkEvent[]>("work", { agentId }),
   helpers: (agentId: string) => invoke<Helper[]>("helpers", { agentId }),
