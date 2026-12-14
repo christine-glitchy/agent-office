@@ -1580,6 +1580,20 @@ async fn install_hooks(sh: State<'_, Shared>) -> Res<()> {
     Ok(())
 }
 
+/// Usage from every Claude Code session, or only the office's own: puts the office's status line
+/// in ~/.claude/settings.json, or takes it out again.
+#[tauri::command]
+async fn set_usage_everywhere(sh: State<'_, Shared>, on: bool) -> Res<()> {
+    if on {
+        hooks::install_usage().map_err(err)?;
+    } else {
+        hooks::uninstall_usage().map_err(err)?;
+    }
+    sh.office.lock().await.live.usage_everywhere = hooks::usage_everywhere();
+    sh.nudge();
+    Ok(())
+}
+
 #[tauri::command]
 async fn uninstall_hooks(sh: State<'_, Shared>) -> Res<()> {
     hooks::uninstall().map_err(err)?;
@@ -1837,6 +1851,7 @@ async fn poll(app: AppHandle, sh: Shared) {
             o.live.cmux_up = cmux_up;
             o.live.cmux_access = access;
             o.live.hooks_installed = hooks_on;
+            o.live.usage_everywhere = hooks::usage_everywhere();
             o.live.mcp_known = mcp::configured();
             o.live.claude = pty::find_claude(&o.p.claude_path);
             o.pick_host();
@@ -2099,6 +2114,7 @@ pub fn run() {
             switch_account,
             install_hooks,
             uninstall_hooks,
+            set_usage_everywhere,
             set_host,
             set_cmux_password,
             rename_cos,

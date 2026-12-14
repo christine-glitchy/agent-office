@@ -149,6 +149,33 @@ export function SettingsDialog({ setup, theme, onClose }: { setup: Setup; theme:
       )}
 
       <section className="setting">
+        <h3>Usage from all sessions</h3>
+        <p>
+          The usage bar shows how much of your current Claude session you've used and when it resets. Claude Code reports
+          that only through its status line, so the bar fills in once one of your agents is working here. Turn this on to
+          see it from every Claude Code session you run: it adds a marked status line to <code>~/.claude/settings.json</code>{" "}
+          that saves the numbers to <code>~/.agent-office</code> on this Mac, then shows your own status line, if you have
+          one, as before. The file is backed up first, and turning this off puts it back as it was.
+        </p>
+        <div className="handoff-row">
+          <span className="quiet">
+            {setup.usageEverywhere
+              ? "On. Sessions report after their next reply; ones already running pick it up when they next refresh."
+              : "Off. Usage comes from the office's own agents only."}
+          </span>
+          {setup.usageEverywhere ? (
+            <button className="btn ghost" onClick={() => run(() => api.setUsageEverywhere(false))} disabled={busy}>
+              Turn off
+            </button>
+          ) : (
+            <button className="btn primary" onClick={() => run(() => api.setUsageEverywhere(true))} disabled={busy}>
+              Turn on
+            </button>
+          )}
+        </div>
+      </section>
+
+      <section className="setting">
         <h3>Status hook</h3>
         <p>
           Lets the office follow Claude Code directly instead of relying on {setup.host === "orca" ? "Orca's" : "the terminal app's"} status. It

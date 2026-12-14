@@ -108,6 +108,8 @@ export interface Setup {
   cmux: boolean;
   /** Whether Agent Office's own status hook is installed. */
   hooks: boolean;
+  /** Whether every Claude Code session saves its plan usage for the usage bar. */
+  usageEverywhere: boolean;
   /** Why the office can't send commands to cmux, when it can't. */
   cmuxAccess: string | null;
   cmuxPassword: boolean;
@@ -279,6 +281,7 @@ export const api = {
   switchAccount: (accountId: string) => invoke<void>("switch_account", { accountId }),
   installHooks: () => invoke<void>("install_hooks"),
   uninstallHooks: () => invoke<void>("uninstall_hooks"),
+  setUsageEverywhere: (on: boolean) => invoke<void>("set_usage_everywhere", { on }),
   setHost: (host: Setup["preference"]) => invoke<void>("set_host", { host }),
   setCmuxPassword: (password: string) => invoke<void>("set_cmux_password", { password }),
   markSeen: (agentId: string) => invoke<void>("mark_seen", { agentId }),
@@ -322,6 +325,13 @@ export function until(ms: number, now: number): string {
   const h = Math.round(m / 60);
   if (h < 24) return `${h}h`;
   return `${Math.round(h / 24)}d`;
+}
+
+/** A time later today as the clock reads it, like "3:40 pm"; with the weekday if it isn't today. */
+export function clockTime(ms: number, now: number): string {
+  const d = new Date(ms);
+  const time = d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }).toLowerCase();
+  return d.toDateString() === new Date(now).toDateString() ? time : `${d.toLocaleDateString([], { weekday: "short" })} ${time}`;
 }
 
 export function ago(ms: number, now: number): string {

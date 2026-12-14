@@ -223,6 +223,7 @@ const snap: Snapshot = {
     orca: true,
     cmux: true,
     hooks: false,
+    usageEverywhere: false,
     cmuxAccess: "cmux closed the connection. Its socket only lets in cmux's own terminals until you allow other apps.",
     cmuxPassword: false,
     claude: true,
@@ -256,6 +257,11 @@ mockIPC(
     return null;
   }
   if (cmd === "terminal_attach") return [1, toB64(screen)];
+  if (cmd === "set_usage_everywhere") {
+    snap.setup = { ...snap.setup, usageEverywhere: (args as { on: boolean }).on };
+    emit("snapshot", { ...snap });
+    return null;
+  }
   if (cmd === "set_look") {
     const { who, character } = args as { who: string; character: string };
     const next = { ...snap.looks };

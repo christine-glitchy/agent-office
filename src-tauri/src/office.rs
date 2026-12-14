@@ -334,6 +334,8 @@ pub struct Setup {
     pub cmux: bool,
     /// Whether our status hook is in ~/.claude/settings.json.
     pub hooks: bool,
+    /// Whether the office's status line is in ~/.claude/settings.json, saving usage from every session.
+    pub usage_everywhere: bool,
     /// Why the office can't drive cmux, when it can't.
     pub cmux_access: Option<String>,
     pub cmux_password: bool,
@@ -417,6 +419,8 @@ pub struct Live {
     /// signing in), with why and since when.
     pub blocked: HashMap<String, (String, i64)>,
     pub hooks_installed: bool,
+    /// Whether every Claude Code session saves its plan usage for the office (see hooks.rs).
+    pub usage_everywhere: bool,
     pub hooks: HookCache,
     /// Our hook's view of each agent, keyed like agents are (Orca handle or "cmux:<surface>").
     pub hook_status: HashMap<String, PaneStatus>,
@@ -1357,6 +1361,7 @@ impl Office {
                 orca: self.live.orca_up,
                 cmux: self.live.cmux_up,
                 hooks: self.live.hooks_installed,
+                usage_everywhere: self.live.usage_everywhere,
                 cmux_access: self.live.cmux_access.clone(),
                 cmux_password: !self.p.cmux_password.is_empty(),
                 claude: self.live.claude.is_some(),

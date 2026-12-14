@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { ClaudeAccount, Limits, Usage, UsageWindow, ago, api, until } from "../api";
+import { ClaudeAccount, Limits, Usage, UsageWindow, ago, api, clockTime, until } from "../api";
 
 function useNow(ms: number) {
   const [now, setNow] = useState(Date.now());
@@ -32,7 +32,7 @@ export function UsageButton({ usage, open, onToggle }: { usage: Usage; open: boo
         className={`bar-btn usage-btn${open ? " on" : ""}`}
         onClick={onToggle}
         aria-expanded={open}
-        title="Your Claude plan usage shows here once an agent starts working"
+        title="Your Claude session usage shows here once Claude Code reports it. To see it from all your sessions, turn it on in Settings"
       >
         <span className="meter" aria-hidden="true" />
         <span className="dim">Usage</span>
@@ -43,14 +43,21 @@ export function UsageButton({ usage, open, onToggle }: { usage: Usage; open: boo
       className={`bar-btn usage-btn${open ? " on" : ""}`}
       onClick={onToggle}
       aria-expanded={open}
-      title="Claude usage and accounts"
+      title={
+        l.session
+          ? `This Claude session: ${Math.round(l.session.used)}% used, resets at ${clockTime(l.session.resetsAt, now)} (in ${until(l.session.resetsAt, now)})`
+          : "Claude usage and accounts"
+      }
     >
       {usage.accounts.length > 1 && active && <span className="usage-acct">{active.name}</span>}
       {l.session ? (
         <>
           <Meter w={l.session} />
           <span>
-            {Math.round(l.session.used)}% <span className="dim">· {until(l.session.resetsAt, now)}</span>
+            <span className="dim">Session</span> {Math.round(l.session.used)}%{" "}
+            <span className="dim">
+              · resets {clockTime(l.session.resetsAt, now)} (in {until(l.session.resetsAt, now)})
+            </span>
           </span>
         </>
       ) : (
@@ -202,7 +209,10 @@ export function UsagePanel({
           {a.limits ? (
             <Rows limits={a.limits} now={now} />
           ) : (
-            <p className="dim">Usage shows here once Claude Code reports it: when one of your agents is working, or Orca next checks this account.</p>
+            <p className="dim">
+              Usage shows here once Claude Code reports it: when one of your agents is working, or Orca next checks this account.
+              To see it from every Claude Code session you run, turn on <b>Usage from all sessions</b> in Settings.
+            </p>
           )}
         </section>
       ))}

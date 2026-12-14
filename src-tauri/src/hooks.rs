@@ -51,13 +51,109 @@ pub fn usage_path() -> PathBuf {
     dirs::home_dir().unwrap_or_default().join(".agent-office/usage.json")
 }
 
+/// Saves the status-line data (plan usage among it) where the office reads it. Marked, so it can be
+/// found again in ~/.claude/settings.json.
+macro_rules! save_usage {
+    () => {
+        concat!(
+            ": agent-office-status; p=$(cat); ",
+            r#"umask 077; d="$HOME/.agent-office"; [ -d "$d" ] || mkdir -p "$d"; printf '%s' "$p" > "$d/usage.$$" && mv -f "$d/usage.$$" "$d/usage.json"; "#,
+        )
+    };
+}
+
 /// Saves the status-line data for the office, then shows your own status line as usual.
 const STATUS_LINE: &str = concat!(
-    ": agent-office-status; p=$(cat); ",
-    r#"umask 077; d="$HOME/.agent-office"; [ -d "$d" ] || mkdir -p "$d"; printf '%s' "$p" > "$d/usage.$$" && mv -f "$d/usage.$$" "$d/usage.json"; "#,
+    save_usage!(),
     r#"[ -n "${AGENT_OFFICE_STATUSLINE:-}" ] && printf '%s' "$p" | sh -c "$AGENT_OFFICE_STATUSLINE"; "#,
     "exit 0"
 );
+
+/// Your status line as it was before the office's went in, so it can be put back exactly.
+fn status_line_before_path() -> PathBuf {
+    dirs::home_dir().unwrap_or_default().join(".agent-office/statusline-before.json")
+}
+
+/// The status line for every Claude Code session, when you turn on usage from all of them: it saves
+/// the usage, then runs your own status line, if you had one, so your terminal looks the same.
+fn usage_line(theirs: Option<&str>) -> String {
+    let mut c = save_usage!().to_string();
+    if let Some(t) = theirs.filter(|t| !t.trim().is_empty()) {
+        // Quoted for sh: inside single quotes, a quote is written as '\''.
+        c.push_str(&format!("printf '%s' \"$p\" | sh -c '{}'; ", t.replace('\'', r"'\''")));
+    }
+    c + "exit 0"
+}
+
+fn is_ours(v: &Value) -> bool {
+    v["statusLine"]["command"].as_str().is_some_and(|c| c.contains("agent-office-status"))
+}
+
+/// Whether every Claude Code session saves its usage for the office.
+pub fn usage_everywhere() -> bool {
+    read_settings().is_ok_and(|v| is_ours(&v))
+}
+
+/// Puts the office's status line in, and returns the one it replaced (null if there wasn't one).
+fn add_usage(v: &mut Value) -> Result<Value> {
+    if !v.is_object() {
+        return Err(anyhow!("~/.claude/settings.json isn't a JSON object, so it was left alone"));
+    }
+    let before = v["statusLine"].clone();
+    let theirs = before["command"].as_str();
+    let mut line = json!({ "type": "command", "command": usage_line(theirs) });
+    if let Some(p) = before["padding"].as_i64() {
+        line["padding"] = json!(p);
+    }
+    v["statusLine"] = line;
+    Ok(before)
+}
+
+/// Takes the office's status line out again, putting back `before` exactly as it was.
+fn remove_usage(v: &mut Value, before: &Value) {
+    if !is_ours(v) {
+        return;
+    }
+    match v.as_object_mut() {
+        Some(o) if before.is_null() => {
+            o.remove("statusLine");
+        }
+        Some(o) => {
+            o.insert("statusLine".into(), before.clone());
+        }
+        None => {}
+    }
+}
+
+/// Turns on usage from every Claude Code session. Backs up settings.json once, and keeps your own
+/// status line to put back.
+pub fn install_usage() -> Result<()> {
+    let mut v = read_settings()?;
+    if is_ours(&v) {
+        return Ok(());
+    }
+    let path = settings_path();
+    let backup = path.with_extension("json.before-agent-office");
+    if path.exists() && !backup.exists() {
+        std::fs::copy(&path, &backup)?;
+    }
+    let before = add_usage(&mut v)?;
+    let keep = status_line_before_path();
+    std::fs::create_dir_all(keep.parent().unwrap())?;
+    std::fs::write(&keep, serde_json::to_string(&before)?)?;
+    write_settings(&v)
+}
+
+/// Turns it off: your own status line goes back exactly as it was, or none if you had none.
+pub fn uninstall_usage() -> Result<()> {
+    let mut v = read_settings()?;
+    let keep = status_line_before_path();
+    let before: Value = std::fs::read_to_string(&keep).ok().and_then(|s| serde_json::from_str(&s).ok()).unwrap_or(Value::Null);
+    remove_usage(&mut v, &before);
+    write_settings(&v)?;
+    std::fs::remove_file(keep).ok();
+    Ok(())
+}
 
 /// Settings for a session in the office's own terminals, passed with `--settings`: our hook on
 /// every event (Claude adds it to your own hooks) and the status line that reports usage.
@@ -72,7 +168,14 @@ pub fn session_settings() -> String {
 
 /// Your own status-line command, so it still shows in the office's terminals.
 pub fn your_status_line() -> Option<String> {
-    read_settings().ok()?["statusLine"]["command"].as_str().filter(|c| !c.trim().is_empty() && !c.contains("agent-office-status")).map(str::to_string)
+    let v = read_settings().ok()?;
+    // With usage on everywhere, yours is the one kept aside to put back.
+    let line = if is_ours(&v) {
+        serde_json::from_str::<Value>(&std::fs::read_to_string(status_line_before_path()).ok()?).ok()?
+    } else {
+        v["statusLine"].clone()
+    };
+    line["command"].as_str().filter(|c| !c.trim().is_empty() && !c.contains("agent-office-status")).map(str::to_string)
 }
 
 fn read_settings() -> Result<Value> {
@@ -320,6 +423,52 @@ mod tests {
         assert_eq!(files[0].file_name().to_str().unwrap(), format!("{}.json", std::process::id()));
         let st = s.status();
         assert_eq!((st.state.as_str(), st.last_message.as_deref()), ("done", Some("All done")));
+        std::fs::remove_dir_all(&home).ok();
+    }
+
+    #[test]
+    fn usage_everywhere_goes_in_and_out_leaving_settings_exactly_as_they_were() {
+        for original in [
+            json!({ "model": "opus" }),
+            json!({ "model": "opus", "statusLine": { "type": "command", "command": "echo 'mine'", "padding": 2 } }),
+        ] {
+            let mut v = original.clone();
+            let before = add_usage(&mut v).unwrap();
+            assert!(is_ours(&v));
+            assert_eq!(v["model"], "opus", "everything else is left alone");
+            if let Some(p) = original["statusLine"]["padding"].as_i64() {
+                assert_eq!(v["statusLine"]["padding"], p, "your padding is kept");
+            }
+            remove_usage(&mut v, &before);
+            assert_eq!(v, original);
+        }
+    }
+
+    #[test]
+    fn the_usage_line_saves_usage_and_still_shows_your_status_line() {
+        let home = std::env::temp_dir().join(format!("ao-usage-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&home).unwrap();
+        let payload = r#"{"rate_limits":{"five_hour":{"used_percentage":47,"resets_at":1700000000}}}"#;
+        let run = |line: String| {
+            let mut child = std::process::Command::new("sh")
+                .arg("-c")
+                .arg(line)
+                .env("HOME", &home)
+                .stdin(std::process::Stdio::piped())
+                .stdout(std::process::Stdio::piped())
+                .spawn()
+                .unwrap();
+            child.stdin.take().unwrap().write_all(payload.as_bytes()).unwrap();
+            let out = child.wait_with_output().unwrap();
+            assert!(out.status.success());
+            String::from_utf8(out.stdout).unwrap()
+        };
+        // Yours runs after, with a quote in it to show the quoting holds.
+        assert_eq!(run(usage_line(Some("printf \"it's mine\""))), "it's mine");
+        let saved: Value = serde_json::from_str(&std::fs::read_to_string(home.join(".agent-office/usage.json")).unwrap()).unwrap();
+        let l = crate::usage::from_status_line(&saved, 0).unwrap().limits.unwrap();
+        assert_eq!(l.session.unwrap().used, 47.0);
+        assert_eq!(run(usage_line(None)), "", "with no status line of yours, nothing shows");
         std::fs::remove_dir_all(&home).ok();
     }
 
