@@ -191,7 +191,7 @@ export class World {
         }
         return;
       }
-      const per = (LEVELS[this.zoom] / this.dpr) * TILE;
+      const per = (this.scale() / this.dpr) * TILE;
       const p = this.hold ?? this.pan;
       p.x += e.deltaX / per;
       p.y += e.deltaY / per;
@@ -274,8 +274,25 @@ export class World {
   }
 
   private setZoom(d: number) {
-    this.zoom = Math.max(0, Math.min(LEVELS.length - 1, this.zoom + d));
+    // Below the smallest whole-pixel level, one more step shows the whole office in the window.
+    const min = this.fitScale() < LEVELS[0] ? -1 : 0;
+    this.zoom = Math.max(min, Math.min(LEVELS.length - 1, this.zoom + d));
     this.dirty = true;
+  }
+
+  /** Device pixels per art pixel at the current zoom. */
+  private scale(): number {
+    return this.zoom < 0 ? Math.min(this.fitScale(), LEVELS[0]) : LEVELS[this.zoom];
+  }
+
+  /** The scale that fits the whole office in the window, clear of the top and bottom bars. */
+  private fitScale(): number {
+    const l = this.layout;
+    if (!l || !this.cv.width) return LEVELS[0];
+    const bars = (40 + 64) * this.dpr;
+    const s = Math.min(this.cv.width / ((l.w + 2) * TILE), (this.cv.height - bars) / ((l.h + 2) * TILE));
+    // In quarter steps, so pixels stay as even as they can.
+    return Math.max(0.5, Math.floor(s * 4) / 4);
   }
 
   private resize() {
@@ -538,7 +555,7 @@ export class World {
   }
 
   private toWorld(cx: number, cy: number) {
-    const s = (LEVELS[this.zoom] / this.dpr) * TILE;
+    const s = (this.scale() / this.dpr) * TILE;
     return { x: (cx - this.cssW / 2) / s + this.cam.x, y: (cy - this.cssH / 2) / s + this.cam.y };
   }
 
@@ -701,7 +718,7 @@ export class World {
   private camTarget() {
     const l = this.layout;
     if (!l) return { x: this.player.x, y: this.player.y };
-    const per = (LEVELS[this.zoom] / this.dpr) * TILE;
+    const per = (this.scale() / this.dpr) * TILE;
     const hw = this.cssW / 2 / per;
     const hh = this.cssH / 2 / per;
     // A little margin around the building, plus room for the top bar.
@@ -731,7 +748,7 @@ export class World {
     g.fillRect(0, 0, this.cv.width, this.cv.height);
     if (!l || !this.floor) return;
 
-    const s = LEVELS[this.zoom];
+    const s = this.scale();
     const z = s / this.dpr;
     // Snap the camera to whole art pixels so nothing shimmers.
     const camX = Math.round((this.cam.x - l.ox) * TILE * s) / s;
@@ -949,8 +966,9 @@ export class World {
   /** A small sign beside a door. */
   private plaque(g: CanvasRenderingContext2D, x: number, y: number, text: string, flag: boolean, quiet = false, align: "left" | "right" | "center" = "right", color = "#2a2433") {
     // Room names are signage: big enough to read across the office, growing as you zoom in.
-    const z = LEVELS[this.zoom] / this.dpr;
-    const size = Math.round(Math.min(19, Math.max(13, 6.5 * z)));
+    const z = this.scale() / this.dpr;
+    // Zoomed out to the whole office, signs shrink with it so they don't crowd each other.
+    const size = Math.round(Math.min(19, Math.max(this.zoom < 0 ? 9 : 13, 6.5 * z)));
     const h = size + 11;
     g.font = `700 ${size}px ${FONT}`;
     const w = g.measureText(text).width + size * 1.3;
@@ -991,6 +1009,20 @@ export class World {
 
   /** Name, plus the area in its own colour when the agent works in a named area. */
   private nameTag(g: CanvasRenderingContext2D, x: number, y: number, text: string, bg: string, area?: string | null) {
+    // Zoomed out to the whole office: just the name, small, so neighbours' tags don't collide.
+    if (this.zoom < 0) {
+      g.font = `600 9px ${FONT}`;
+      const w = g.measureText(text).width + 8;
+      g.fillStyle = bg;
+      this.round(g, x - w / 2, y, w, 12, 6);
+      g.fill();
+      g.fillStyle = "#fff";
+      g.textAlign = "center";
+      g.textBaseline = "middle";
+      g.fillText(text, x, y + 6.5);
+      g.textAlign = "left";
+      return;
+    }
     g.font = `600 11px ${FONT}`;
     const nw = g.measureText(text).width + 12;
     g.font = `600 10.5px ${FONT}`;
