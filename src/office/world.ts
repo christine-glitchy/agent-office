@@ -235,8 +235,12 @@ export class World {
   private snapCam = false;
   /** Panels over the office (the inbox, the Team list), in CSS px of the window: Fit makes room for them. */
   private panels: Rect[] = [];
-  /** The fit for the current window, map and panels, worked out once per change. */
-  private fitMemo: { key: string; view: { scale: number; rect: Rect } } | null = null;
+  /** The panels in the fit area's own CSS px, with a small gap round each so the map doesn't touch them. */
+  private fitPanels: Rect[] = [];
+  /** The fit for the current window, map and panels: cleared by resize(), setPanels() and rebuild(). */
+  private fitMemo: { scale: number; rect: Rect } | null = null;
+  /** The map size and scale last drawn, so a refit only eases from something that was on screen. */
+  private drawn: { w: number; h: number; scale: number } | null = null;
   /** The fitted scale on screen, which steps toward the fit when a panel opens or closes (null: the fit itself). */
   private fitShown: number | null = null;
   /** Compact name tags' widths, by name. */
@@ -528,13 +532,7 @@ export class World {
   private fitView() {
     const l = this.layout;
     if (!l || !this.cv.width) return null;
-    const areaH = this.cssH - BARS.top - BARS.bottom;
-    // Panels in the area's own coordinates, with a small gap so the map doesn't touch them.
-    const gap = 8;
-    const panels = this.panels.map((p) => ({ x: p.x - gap, y: p.y - BARS.top - gap, w: p.w + gap * 2, h: p.h + gap * 2 }));
-    const key = `${l.w},${l.h},${this.cssW},${areaH},${this.dpr}|${panels.map((p) => `${p.x},${p.y},${p.w},${p.h}`).join(";")}`;
-    if (this.fitMemo?.key !== key) this.fitMemo = { key, view: fitView(l.w, l.h, this.cssW, areaH, this.dpr, panels) };
-    return this.fitMemo.view;
+    return (this.fitMemo ??= fitView(l.w, l.h, this.cssW, this.cssH - BARS.top - BARS.bottom, this.dpr, this.fitPanels));
   }
 
   /**
@@ -545,12 +543,18 @@ export class World {
     const round = (p: Rect) => ({ x: Math.round(p.x), y: Math.round(p.y), w: Math.round(p.w), h: Math.round(p.h) });
     const next = panels.map(round);
     if (JSON.stringify(next) === JSON.stringify(this.panels)) return;
-    const was = this.scale();
     this.panels = next;
+    const gap = 8;
+    this.fitPanels = next.map((p) => ({ x: p.x - gap, y: p.y - BARS.top - gap, w: p.w + gap * 2, h: p.h + gap * 2 }));
+    this.fitMemo = null;
     if (this.zoom < 0) {
-      // Ease from what's on screen now; under Reduce Motion jump straight there.
-      this.fitShown = this.calm ? null : was;
-      if (this.calm) this.snapCam = true;
+      // Ease from what's on screen now; under Reduce Motion jump straight there. Nothing to ease
+      // from before the first frame of this map (at launch the panels report before it's drawn).
+      const l = this.layout;
+      const d = this.drawn;
+      const fresh = !l || !this.cv.width || !d || d.w !== l.w || d.h !== l.h;
+      this.fitShown = this.calm || fresh ? null : d.scale;
+      if (this.calm || fresh) this.snapCam = true;
       this.plateFit.clear();
       this.dirty = true;
     }
@@ -558,6 +562,7 @@ export class World {
 
   private resize() {
     this.plateFit.clear();
+    this.fitMemo = null;
     const dpr = Math.min(devicePixelRatio || 1, 2);
     // A new screen density (or the first look) shows the whole map again.
     if (dpr !== this.dpr) this.zoom = FIT;
@@ -715,6 +720,7 @@ export class World {
 
   private rebuild(l: Layout) {
     this.layout = l;
+    this.fitMemo = null;
     // A theme's dressing keeps every room, desk and door, and changes what stands around them.
     const look = this.theme ? themeDef(this.theme).dress(l, this.depts) : l;
     this.signs = look.signs ?? [];
@@ -1122,6 +1128,12 @@ export class World {
     this.placeStaff();
     this.updateFocus();
     this.draw(now, moving || this.player.walking);
+    if (this.layout) {
+      const d = (this.drawn ??= { w: 0, h: 0, scale: 0 });
+      d.w = this.layout.w;
+      d.h = this.layout.h;
+      d.scale = this.scale();
+    }
   };
 
   /** Follow the player, but keep the office filling the view instead of showing empty space. */

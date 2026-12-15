@@ -351,7 +351,8 @@ export function fitScale(w: number, h: number, areaW: number, areaH: number, dpr
  * The fit, clear of every panel: the scale, and the free rectangle (in the area's CSS px) to centre
  * the map in. The free space is cut round each panel into what's left beside it (left or right) and
  * above or below it; the rectangle that gives the biggest scale wins (then the biggest one). With
- * no panels, or none that leave room, it's the whole area, as before panels counted.
+ * no panels, or when no free rectangle can hold the map at its scale, it's the whole area, as before
+ * panels counted.
  */
 export function fitView(w: number, h: number, areaW: number, areaH: number, dpr: number, panels: Rect[] = []): { scale: number; rect: Rect } {
   const raw = (r: Rect) => Math.min((r.w * dpr) / ((w + 2) * ART_TILE), (r.h * dpr) / ((h + 2) * ART_TILE));
@@ -378,7 +379,10 @@ export function fitView(w: number, h: number, areaW: number, areaH: number, dpr:
     if (r.w <= 0 || r.h <= 0) continue;
     if (!best || step(raw(r)) > step(raw(best)) || (step(raw(r)) === step(raw(best)) && r.w * r.h > best.w * best.h)) best = r;
   }
-  const rect = best ?? whole;
+  // The map must fit its rectangle at the scale given (the smallest scale can be too big for a sliver
+  // of free space): if not, Fit centres it in the whole area, as with no panels.
+  const holds = (r: Rect, s: number) => (w + 2) * ART_TILE * s <= r.w * dpr + 1e-6 && (h + 2) * ART_TILE * s <= r.h * dpr + 1e-6;
+  const rect = best && holds(best, step(raw(best))) ? best : whole;
   return { scale: step(raw(rect)), rect };
 }
 

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { type MouseEvent, useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { ACHIEVEMENTS, earnedCount } from "../game/achievements";
 import { Agent, CosRequest, Room, Snapshot, api, areaColor, isBusy, needsSetup, needsYou } from "../api";
 import { Portrait } from "./Dialog";
@@ -7,6 +7,10 @@ import { DEPTS, type Dept, deptDef, deptsFor } from "../campus/departments";
 import { themeDef } from "../themes";
 import { UsageButton, UsagePanel } from "./Usage";
 import { ConnectionsButton, ConnectionsPanel } from "./Connections";
+
+type FitRect = { x: number; y: number; w: number; h: number };
+/** Measures a panel now, for Fit (CSS px of the window), or null when it takes no room. */
+type Measure = () => FitRect | null;
 
 export type Waiting = { kind: "agent"; agent: Agent; room: string } | { kind: "cos"; req: CosRequest };
 
@@ -279,29 +283,43 @@ export function Hud({
 }) {
   const [panel, setPanel] = useState<"usage" | "mcp" | null>(null);
   // Fit makes room for the inbox and the Team list (D36): their rectangles go to the world.
-  const rects = useRef<{ team: DOMRect | null; inbox: DOMRect | null }>({ team: null, inbox: null });
+  // Each panel gives a way to measure it, not a rectangle: every report measures both again, so a
+  // panel that only moved (the inbox is anchored right; a window resize moves it) is never stale.
+  const sources = useRef<{ team: Measure | null; inbox: Measure | null }>({ team: null, inbox: null });
   const onPanelsRef = useRef(onPanels);
   onPanelsRef.current = onPanels;
-  const report = useCallback((k: "team" | "inbox", r: DOMRect | null) => {
-    rects.current[k] = r;
-    const list = [rects.current.team, rects.current.inbox].filter((x): x is DOMRect => !!x && x.width > 0 && x.height > 0);
-    onPanelsRef.current?.(list.map((x) => ({ x: x.left, y: x.top, w: x.width, h: x.height })));
+  const refresh = useCallback(() => {
+    const list = [sources.current.team?.(), sources.current.inbox?.()].filter((x): x is FitRect => !!x && x.w > 0 && x.h > 0);
+    onPanelsRef.current?.(list);
   }, []);
+  const setSource = useCallback(
+    (k: "team" | "inbox", m: Measure | null) => {
+      sources.current[k] = m;
+      refresh();
+    },
+    [refresh],
+  );
+  useEffect(() => {
+    window.addEventListener("resize", refresh);
+    return () => window.removeEventListener("resize", refresh);
+  }, [refresh]);
   useLayoutEffect(() => {
     const el = team ? document.querySelector<HTMLElement>("aside.team") : null;
     if (!el) {
-      report("team", null);
+      setSource("team", null);
       return;
     }
-    const send = () => report("team", el.getBoundingClientRect());
-    send();
-    const ro = new ResizeObserver(send);
+    setSource("team", () => {
+      const r = el.getBoundingClientRect();
+      return { x: r.left, y: r.top, w: r.width, h: r.height };
+    });
+    const ro = new ResizeObserver(refresh);
     ro.observe(el);
     return () => {
       ro.disconnect();
-      report("team", null);
+      setSource("team", null);
     };
-  }, [team, report]);
+  }, [team, setSource, refresh]);
   const toggle = (p: "usage" | "mcp") => setPanel((cur) => (cur === p ? null : p));
   // The usage bar is always there; until Claude Code reports usage, it waits empty.
   const usage = snap.usage ?? { accounts: [], limits: null };
@@ -438,7 +456,7 @@ export function Hud({
       {panel === "mcp" && <ConnectionsPanel servers={snap.mcp} onClose={() => setPanel(null)} />}
 
       {(needs.length > 0 || finished.length > 0) && (
-        <Inbox snap={snap} needs={needs} finished={finished} onOpenAgent={onOpenAgent} onOpenCos={onOpenCos} onFitRect={(r) => report("inbox", r)} />
+        <Inbox snap={snap} needs={needs} finished={finished} onOpenAgent={onOpenAgent} onOpenCos={onOpenCos} onFitSource={(m) => setSource("inbox", m)} onFitChange={refresh} />
       )}
 
       <button className="handoff-btn" onClick={onOpenCos}>
@@ -480,8 +498,9 @@ const HOVER_MS = 150;
  * the pointer rests on it; it closes on leaving (if the pointer opened it), on Escape, or on its
  * heading again. Open or not, it's UI state only.
  *
- * `onFitRect` gets its size for Fit: the slim size while the pointer has it open, so Fit doesn't
- * move the campus under the mouse.
+ * `onFitSource` gets a way to measure it for Fit, and `onFitChange` is called when that changes.
+ * While the pointer has it open it measures at its last slim or pinned height, so Fit doesn't move
+ * the campus under the mouse.
  */
 function Inbox({
   snap,
@@ -489,33 +508,61 @@ function Inbox({
   finished,
   onOpenAgent,
   onOpenCos,
-  onFitRect,
+  onFitSource,
+  onFitChange,
 }: {
   snap: Snapshot;
   needs: Waiting[];
   finished: Agent[];
   onOpenAgent: (id: string) => void;
   onOpenCos: () => void;
-  onFitRect: (r: DOMRect | null) => void;
+  onFitSource: (m: Measure | null) => void;
+  onFitChange: () => void;
 }) {
   const [open, setOpen] = useState<null | "hover" | "pinned">(null);
   const ref = useRef<HTMLElement>(null);
   const timer = useRef<number | undefined>(undefined);
-  const fitRect = useRef(onFitRect);
-  fitRect.current = onFitRect;
+  const bodyId = useId();
+  const hovered = useRef(false);
+  // The height Fit counts: the card's own, except while the pointer has it open.
+  const fitH = useRef(0);
+  const openRef = useRef(open);
+  openRef.current = open;
+  const fit = useRef({ onFitSource, onFitChange });
+  fit.current = { onFitSource, onFitChange };
   useLayoutEffect(() => {
     const el = ref.current;
-    if (!el || open === "hover") return;
-    const send = () => fitRect.current(el.getBoundingClientRect());
-    send();
-    const ro = new ResizeObserver(send);
+    if (!el) return;
+    fit.current.onFitSource(() => {
+      const r = el.getBoundingClientRect();
+      if (openRef.current !== "hover") fitH.current = r.height;
+      return { x: r.left, y: r.top, w: r.width, h: fitH.current };
+    });
+    const ro = new ResizeObserver(() => openRef.current !== "hover" && fit.current.onFitChange());
     ro.observe(el);
-    return () => ro.disconnect();
+    return () => {
+      ro.disconnect();
+      fit.current.onFitSource(null);
+    };
+  }, []);
+  // Opening or closing by click or keys changes the room Fit makes; the pointer's doesn't.
+  useLayoutEffect(() => {
+    if (open !== "hover") fit.current.onFitChange();
   }, [open]);
-  useEffect(() => () => fitRect.current(null), []);
   useEffect(() => () => window.clearTimeout(timer.current), []);
 
-  const toggle = () => setOpen((o) => (o === "pinned" ? null : "pinned"));
+  // A mouse click on the heading closes it if it's open at all (so a hover-opened card closes, and
+  // the campus doesn't move under the mouse); Enter or Space pins it open, or closes a pinned one.
+  const toggle = (e: MouseEvent) => {
+    const byKeys = e.detail === 0;
+    setOpen((o) => (byKeys ? (o === "pinned" ? null : "pinned") : o ? null : "pinned"));
+  };
+  const collapse = () => {
+    // Focus inside stays inside: it goes back to the heading rather than into the page.
+    const el = ref.current;
+    if (el?.contains(document.activeElement)) el.querySelector<HTMLButtonElement>(".inbox-toggle")?.focus();
+    setOpen(null);
+  };
   const first = needs[0] ?? null;
   const done = first ? null : (finished[0] ?? null);
 
@@ -568,12 +615,19 @@ function Inbox({
       className={`waiting${open ? " open" : " slim"}`}
       aria-label="Needs you"
       onMouseEnter={() => {
+        hovered.current = true;
         window.clearTimeout(timer.current);
         timer.current = window.setTimeout(() => setOpen((o) => o ?? "hover"), HOVER_MS);
       }}
       onMouseLeave={() => {
+        hovered.current = false;
         window.clearTimeout(timer.current);
-        setOpen((o) => (o === "hover" ? null : o));
+        // Opened by the pointer, it closes when the pointer leaves, unless you're working in it.
+        if (open === "hover" && !ref.current?.contains(document.activeElement)) setOpen(null);
+      }}
+      onBlur={(e) => {
+        // Focus leaving a pointer-opened card that the pointer has left too closes it.
+        if (open === "hover" && !hovered.current && !ref.current?.contains(e.relatedTarget as Node | null)) setOpen(null);
       }}
       onClick={(e) => {
         // A click on the card (not on one of its buttons) opens it.
@@ -582,13 +636,12 @@ function Inbox({
       onKeyDown={(e) => {
         if (e.key === "Escape" && open) {
           e.stopPropagation();
-          setOpen(null);
-          ref.current?.querySelector<HTMLButtonElement>(".inbox-toggle")?.focus();
+          collapse();
         }
       }}
     >
       <h2>
-        <button className="inbox-toggle" aria-expanded={!!open} onClick={toggle}>
+        <button className="inbox-toggle" aria-expanded={!!open} aria-controls={bodyId} onClick={toggle}>
           {needs.length > 0 && <span>Needs you · {needs.length}</span>}
           {finished.length > 0 && (!open || !needs.length) && <span className={needs.length ? "inbox-also" : ""}>Finished · {finished.length}</span>}
           <svg className="inbox-chev" viewBox="0 0 10 10" width="10" height="10" aria-hidden="true">
@@ -598,30 +651,32 @@ function Inbox({
         {needs.length > 0 && <kbd>N</kbd>}
         {open && !needs.length && markAll}
       </h2>
-      {!open ? (
-        <ul>{first ? needsItem(first) : done && finishedItem(done)}</ul>
-      ) : (
-        <>
-          {needs.length > 0 && (
-            <>
-              <ul>{needs.slice(0, 5).map(needsItem)}</ul>
-              {needs.length > 5 && <p className="more">{needs.length - 5} more</p>}
-            </>
-          )}
-          {finished.length > 0 && (
-            <>
-              {needs.length > 0 && (
-                <h2 className="sub">
-                  Finished
-                  {markAll}
-                </h2>
-              )}
-              <ul>{finished.slice(0, 3).map(finishedItem)}</ul>
-              {finished.length > 3 && <p className="more">{finished.length - 3} more</p>}
-            </>
-          )}
-        </>
-      )}
+      <div id={bodyId}>
+        {!open ? (
+          <ul>{first ? needsItem(first) : done && finishedItem(done)}</ul>
+        ) : (
+          <>
+            {needs.length > 0 && (
+              <>
+                <ul>{needs.slice(0, 5).map(needsItem)}</ul>
+                {needs.length > 5 && <p className="more">{needs.length - 5} more</p>}
+              </>
+            )}
+            {finished.length > 0 && (
+              <>
+                {needs.length > 0 && (
+                  <h2 className="sub">
+                    Finished
+                    {markAll}
+                  </h2>
+                )}
+                <ul>{finished.slice(0, 3).map(finishedItem)}</ul>
+                {finished.length > 3 && <p className="more">{finished.length - 3} more</p>}
+              </>
+            )}
+          </>
+        )}
+      </div>
     </aside>
   );
 }
