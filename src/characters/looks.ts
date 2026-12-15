@@ -76,3 +76,37 @@ export function handOut(keys: string[], saved: Record<string, string>, ids: stri
   }
   return out;
 }
+
+/**
+ * The character a helper wears: not saved, but the same every time for the same agent and helper
+ * slot. Starting from where the pair's name points, the first character nobody is wearing; once
+ * every character is worn, the one it points to.
+ */
+export function helperCharacter(agent: string, index: number, saved: Record<string, string>, ids: string[] = CHARACTERS.map((c) => c.id)): string | undefined {
+  if (!ids.length) return undefined;
+  const worn = new Set(Object.values(saved));
+  const start = hash(`${agent}#helper${index}`) % ids.length;
+  for (let k = 0; k < ids.length; k++) {
+    const id = ids[(start + k) % ids.length];
+    if (!worn.has(id)) return id;
+  }
+  return ids[start];
+}
+
+/** The pack character a helper who isn't one of the staff wears now, if any. */
+function helperWears(agent: string, index: number) {
+  if (dogs() || !hasPack()) return undefined;
+  return character(helperCharacter(agent, index, looks));
+}
+
+/** A key that changes whenever what a helper should look like does. */
+export const helperLookId = (agent: string, index: number) => `${currentTheme()}:${helperWears(agent, index)?.id ?? DRAWN}`;
+
+/** Frames for a helper who isn't one of the staff: an unworn pack character (`sprite`), or the drawn
+ * figure (with no pack, and in Summer's dream house). */
+export function helperFrames(agent: string, index: number): { frames: Frames; sprite: boolean } {
+  const c = helperWears(agent, index);
+  const sprite = c && spriteFrames(c);
+  if (sprite) return { frames: sprite, sprite: true };
+  return { frames: figureFrames(lookForAgent({ name: `${agent} helper ${index}`, role: "worker" })), sprite: false };
+}

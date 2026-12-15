@@ -4,11 +4,14 @@ import { portraitURL } from "../office/art";
 import { CHARACTERS, COLLECTION, DRAWN, hasPack, spriteFull } from "../characters/registry";
 import { characterOf, portraitFor } from "../characters/looks";
 import { themeDef } from "../themes";
+import { STAFF, staffKey, staffWho } from "../game/staff";
 import { Dialog } from "./Dialog";
 
-/** Everyone in the office, by the key their look is saved under. */
+type Person = { key: string; label: string; who: { name: string; role: string } | "you"; staff?: boolean };
+
+/** Everyone in the office, by the key their look is saved under, then the agency staff. */
 function people(snap: Snapshot) {
-  const out: { key: string; label: string; who: { name: string; role: string } | "you" }[] = [
+  const out: Person[] = [
     { key: "@you", label: "You", who: "you" },
     { key: "@cos", label: snap.cosName.trim() || "Chief of staff", who: { name: snap.cosName, role: "cos" } },
   ];
@@ -18,6 +21,7 @@ function people(snap: Snapshot) {
       seen.add(a.name);
       out.push({ key: a.name, label: a.name, who: { name: a.name, role: "worker" } });
     }
+  for (const s of STAFF) out.push({ key: staffKey(s.id), label: s.role, who: staffWho(s.id), staff: true });
   return out;
 }
 
@@ -66,12 +70,27 @@ export function CharacterGallery({ snap, who, onClose }: { snap: Snapshot; who?:
       {error && <p className="warn">{error}</p>}
 
       <div className="chars-people" role="radiogroup" aria-label="Who to dress">
-        {list.map((p) => (
-          <button key={p.key} role="radio" aria-checked={p.key === sel} className="chars-person" onClick={() => setSel(p.key)}>
-            <img src={portraitFor(p.who)} alt="" width={28} height={28} />
-            <span>{p.label}</span>
-          </button>
-        ))}
+        {list
+          .filter((p) => !p.staff)
+          .map((p) => (
+            <button key={p.key} role="radio" aria-checked={p.key === sel} className="chars-person" onClick={() => setSel(p.key)}>
+              <img src={portraitFor(p.who)} alt="" width={28} height={28} />
+              <span>{p.label}</span>
+            </button>
+          ))}
+      </div>
+      <h3 className="chars-group" id="chars-staff">
+        Agency staff
+      </h3>
+      <div className="chars-people" role="radiogroup" aria-labelledby="chars-staff">
+        {list
+          .filter((p) => p.staff)
+          .map((p) => (
+            <button key={p.key} role="radio" aria-checked={p.key === sel} className="chars-person" onClick={() => setSel(p.key)}>
+              <img src={portraitFor(p.who)} alt="" width={28} height={28} />
+              <span>{p.label}</span>
+            </button>
+          ))}
       </div>
 
       <div className="chars-grid" role="radiogroup" aria-label={`What ${person.label} looks like`}>

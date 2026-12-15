@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { GameView } from "../api";
 import { nextToasts, someoneNeedsYou } from "./toasts";
 
-const game = (milestones: Record<string, number>, mode: GameView["mode"] = "on"): GameView => ({ mode, milestones, tour: {}, visited: [] });
+const game = (milestones: Record<string, number>, mode: GameView["mode"] = "on", welcomed = true): GameView => ({ mode, milestones, tour: {}, visited: [], welcomed });
 
 describe("achievement toasts", () => {
   it("never announces what was already earned when the app opened", () => {
@@ -29,6 +29,17 @@ describe("achievement toasts", () => {
     expect(nextToasts(welcomed.seen, game({ "new-studio": 5, makeover: 6 }), false, true).show).toEqual([]);
     // Something earned after that is announced.
     expect(nextToasts(welcomed.seen, game({ "new-studio": 5, makeover: 6, debut: 9 }), false, true).show).toEqual(["debut"]);
+  });
+
+  it("waits for the welcome before taking the baseline, even once connected", () => {
+    // Connected, but the welcome hasn't run yet: no baseline.
+    const before = nextToasts(null, game({}, "on", false), false, true);
+    expect(before).toEqual({ show: [], seen: null });
+    // The welcome's silent awards arrive with welcomed: they become the baseline, not toasts.
+    const after = nextToasts(before.seen, game({ "new-studio": 5, makeover: 6 }, "on", true), false, true);
+    expect(after.show).toEqual([]);
+    expect(after.seen!.sort()).toEqual(["makeover", "new-studio"]);
+    expect(nextToasts(after.seen, game({ "new-studio": 5, makeover: 6, debut: 9 }), false, true).show).toEqual(["debut"]);
   });
 
   it("announces each new one once, oldest first", () => {

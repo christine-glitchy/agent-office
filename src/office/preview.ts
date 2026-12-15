@@ -41,7 +41,8 @@ const agent = (id: string, name: string, roomId: string, state: Agent["state"], 
   updatedAt: Date.now() - 4 * 60_000,
   unread,
   area: roomId === "room-0" ? (name === "Wren" ? "GTM/Ops" : "Building") : null,
-  helpers: name === "Otto" ? [helper("h1", "Search the billing code", "Explore"), helper("h2", "Check the failing tests", "general-purpose")] : [],
+  // Otto runs one of the agency staff (they leave their spot for his desk) and a general helper.
+  helpers: name === "Otto" ? [helper("h1", "Build the retry settings screen", "frontend-developer"), helper("h2", "Check the failing tests", "general-purpose")] : [],
   ask: null,
   desk: null,
   blocked: false,
@@ -162,14 +163,22 @@ const nowLimits = {
 const day = 86_400_000;
 const game: GameView =
   params.get("fresh") !== null
-    ? { mode: "on", milestones: {}, tour: {}, visited: [] }
+    ? { mode: "on", milestones: {}, tour: {}, visited: [], welcomed: false }
     : {
         mode: "on",
         milestones: { debut: Date.now() - 3 * day, "fan-letter": Date.now() - 3 * day, "new-studio": Date.now() - 9 * day, makeover: Date.now() - day, "tour-rehearsal": Date.now() - 2 * day, "tour-finale": Date.now() - day },
         tour: { dream: ["rehearsal", "finale"], "pink-venom": ["finale"] },
         visited: ["lobby", "cafe", "dreamscape"],
+        welcomed: true,
       };
 if (["on", "quiet", "off"].includes(params.get("game") ?? "")) game.mode = params.get("game") as GameMode;
+// With &fresh, the backend's first-launch welcome runs a moment after the app opens: it silently
+// awards what's already true (rooms exist, so New studio), then marks the game welcomed.
+if (!game.welcomed)
+  setTimeout(() => {
+    snap.game = { ...snap.game, milestones: { ...snap.game.milestones, "new-studio": Date.now() }, welcomed: true };
+    emit("snapshot", { ...snap });
+  }, 1500);
 
 /** Mirrors the backend's game_event, so the preview earns things as the app would. */
 function gameEvent(kind: string, detail: string): GameView {

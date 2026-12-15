@@ -1841,6 +1841,7 @@ mod tests {
         assert!(o.p.game.welcomed);
         let snap = serde_json::to_value(o.snapshot()).unwrap();
         assert_eq!(snap["game"]["mode"], "on");
+        assert_eq!(snap["game"]["welcomed"], true);
         assert!(snap["game"]["milestones"].is_object() && snap["game"]["tour"].is_object() && snap["game"]["visited"].is_array());
         std::fs::remove_dir_all(dir).ok();
     }

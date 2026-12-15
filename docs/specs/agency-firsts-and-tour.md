@@ -6,7 +6,8 @@ frontend and art work; change it only through the Lead Developer.
 ## Behaviour
 
 - **Mode** (Settings → "Agency game"): `on` (default) / `quiet` (earned, but no toasts) / `off`
-  (nothing earned, Book and trophies hidden, perform hints hidden; saved progress kept).
+  (nothing earned, Book and perform hints hidden, lobby trophy cases look as they did before the
+  game; saved progress kept).
 - **Agency Firsts** (one-time, never lost):
 
 | id | Name | Earned by |
@@ -36,8 +37,11 @@ frontend and art work; change it only through the Lead Developer.
   MIDNIGHT). Summer has no campus, so no tour there.
 
 - **First launch** (`game.welcomed` false): award silently what's already true (`new-studio` if any
-  room exists, `makeover` if any look is set, `concept-change` if a theme is saved and isn't the
-  default `dream`), then set `welcomed`.
+  room exists, `concept-change` if a theme is saved and isn't the
+  default `dream`), then set `welcomed`. Not while the mode is `off` (it waits). `makeover` only
+  comes from choosing a look, since looks are also handed out automatically.
+- Review changes (2026-12-15, Lead Developer): the toast baseline waits for `connected` and
+  `game.welcomed`; E doesn't start a show while a dialog is open.
 - **Toasts**: one quiet toast per newly earned achievement, only in `on` mode, **held back while
   anyone needs the user** (any agent `needs_you` or `waiting`, or a chief-of-staff request `asking`)
   and shown once that clears. Achievements already earned when the app opens never toast.

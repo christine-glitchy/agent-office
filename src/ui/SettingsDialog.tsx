@@ -99,14 +99,16 @@ export function SettingsDialog({ setup, theme, gameMode, onClose }: { setup: Set
       {gameMode && (
         <section className="setting">
           <h3>Agency game</h3>
-          <div className="seg" role="group" aria-label="Agency game">
+          <div className="seg" role="group" aria-label="Agency game" aria-describedby="game-mode-line">
             {GAME_MODES.map((m) => (
               <button key={m.id} aria-pressed={gameMode === m.id} onClick={() => run(() => api.setGameMode(m.id))} disabled={busy}>
                 {m.label}
               </button>
             ))}
           </div>
-          <p className="quiet">{GAME_MODES.find((m) => m.id === gameMode)?.line}</p>
+          <p className="quiet" id="game-mode-line">
+            {GAME_MODES.find((m) => m.id === gameMode)?.line}
+          </p>
         </section>
       )}
 

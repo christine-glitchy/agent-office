@@ -93,6 +93,8 @@ pub struct GameView {
     pub milestones: BTreeMap<String, i64>,
     pub tour: BTreeMap<String, Vec<String>>,
     pub visited: Vec<String>,
+    /// Whether the first-launch welcome has run; until it has, what's earned isn't a baseline yet.
+    pub welcomed: bool,
 }
 
 impl Game {
@@ -102,6 +104,7 @@ impl Game {
             milestones: self.milestones.clone(),
             tour: self.tour.clone(),
             visited: self.visited.clone(),
+            welcomed: self.welcomed,
         }
     }
 
@@ -177,16 +180,15 @@ impl Game {
     }
 
     /// First launch: earns, silently, what's already true, then remembers it's been done. `theme`
-    /// is the saved theme (empty if never picked). Says whether anything changed.
-    pub fn welcome(&mut self, any_room: bool, any_look: bool, theme: &str, now: i64) -> bool {
-        if self.welcomed {
+    /// is the saved theme (empty if never picked). Looks aren't counted: they can be handed out
+    /// automatically, so `makeover` only comes from choosing one. Waits while the game is off, so
+    /// it runs when the game is first on. Says whether anything changed.
+    pub fn welcome(&mut self, any_room: bool, theme: &str, now: i64) -> bool {
+        if self.welcomed || self.mode == GameMode::Off {
             return false;
         }
         if any_room {
             self.award("new-studio", now);
-        }
-        if any_look {
-            self.award("makeover", now);
         }
         if !theme.is_empty() && theme != "dream" && crate::office::THEMES.contains(&theme) {
             self.award("concept-change", now);
@@ -224,7 +226,7 @@ mod tests {
         for a in AREAS {
             g.event("visit", a, "dream", 1).unwrap();
         }
-        g.welcome(true, true, "midnight", 1);
+        g.welcome(true, "midnight", 1);
         for (cmd, _) in COMMAND_FIRSTS {
             g.command(cmd, 1);
         }
@@ -244,7 +246,8 @@ mod tests {
         assert_eq!(g.event("perform", "finale", "dream", 3), Ok(false));
         assert_eq!(g.event("visit", "lobby", "dream", 3), Ok(false));
         assert_eq!(g.event("lineup", "", "dream", 3), Ok(false));
-        g.welcome(true, true, "midnight", 4);
+        assert!(!g.welcome(true, "midnight", 4), "the welcome waits while the game is off");
+        assert!(!g.welcomed);
         assert_eq!(g.milestones.keys().collect::<Vec<_>>(), vec!["debut"]);
         assert!(g.tour.is_empty() && g.visited.is_empty());
         g.mode = GameMode::Quiet;
@@ -313,17 +316,26 @@ mod tests {
     #[test]
     fn first_launch_welcome() {
         let mut g = Game::default();
-        assert!(g.welcome(true, true, "pink-venom", 7));
-        assert!(g.welcomed);
-        assert_eq!(g.milestones.keys().collect::<Vec<_>>(), vec!["concept-change", "makeover", "new-studio"]);
-        assert!(!g.welcome(true, true, "midnight", 8), "only once");
+        assert!(g.welcome(true, "pink-venom", 7));
+        assert!(g.welcomed && g.view().welcomed);
+        assert_eq!(g.milestones.keys().collect::<Vec<_>>(), vec!["concept-change", "new-studio"], "never makeover");
+        assert!(!g.welcome(true, "midnight", 8), "only once");
 
         let mut g = Game::default();
-        assert!(g.welcome(false, false, "dream", 1));
+        assert!(g.welcome(false, "dream", 1));
         assert!(g.milestones.is_empty(), "the default theme isn't a change");
         let mut g = Game::default();
-        g.welcome(false, false, "", 1);
+        g.welcome(false, "", 1);
         assert!(g.milestones.is_empty() && g.welcomed);
+
+        // Off at first launch: nothing earned and not welcomed, until the game is turned on.
+        let mut g = Game { mode: GameMode::Off, ..Default::default() };
+        assert!(!g.welcome(true, "midnight", 1));
+        assert!(!g.welcomed && g.milestones.is_empty());
+        g.mode = GameMode::Quiet;
+        assert!(g.welcome(true, "midnight", 2));
+        assert!(g.welcomed);
+        assert_eq!(g.milestones.keys().collect::<Vec<_>>(), vec!["concept-change", "new-studio"]);
     }
 
     #[test]
@@ -343,6 +355,7 @@ mod tests {
         let view = serde_json::to_value(g.view()).unwrap();
         let mut keys: Vec<&String> = view.as_object().unwrap().keys().collect();
         keys.sort();
-        assert_eq!(keys, vec!["milestones", "mode", "tour", "visited"]);
+        assert_eq!(keys, vec!["milestones", "mode", "tour", "visited", "welcomed"]);
+        assert_eq!(view["welcomed"], false);
     }
 }

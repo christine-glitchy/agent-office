@@ -115,6 +115,8 @@ below is that app's; the IDOLVERSE additions are marked **(IDOLVERSE)**.
 | V | Screens |
 | T | Team |
 | C **(IDOLVERSE)** | Characters |
+| J **(IDOLVERSE)** | Agency Book (also E at a lobby trophy case) |
+| E at a tour stop **(IDOLVERSE)** | Perform (Concert Tour); walk or Esc to stop |
 | Scroll, pinch, + and − | Look around and zoom (− reaches the whole-campus view) |
 | Esc | Close a dialog |
 

@@ -27,6 +27,7 @@ export function Office({
   onHire,
   onAddRoom,
   onBook,
+  onStaff,
 }: {
   snap: Snapshot;
   selected: string | null;
@@ -39,6 +40,7 @@ export function Office({
   onHire: (roomId: string, roomName: string, slot: number) => void;
   onAddRoom: (dept?: string) => void;
   onBook: () => void;
+  onStaff: (id: string) => void;
 }) {
   const host = useRef<HTMLDivElement>(null);
   const world = useRef<World | null>(null);
@@ -71,8 +73,8 @@ export function Office({
     return () => clearTimeout(t);
   }, [gameError]);
 
-  const cb = useRef({ onOpenAgent, onOpenCos, onHire, onAddRoom, onBook, visit, perform });
-  cb.current = { onOpenAgent, onOpenCos, onHire, onAddRoom, onBook, visit, perform };
+  const cb = useRef({ onOpenAgent, onOpenCos, onHire, onAddRoom, onBook, onStaff, visit, perform });
+  cb.current = { onOpenAgent, onOpenCos, onHire, onAddRoom, onBook, onStaff, visit, perform };
 
   useEffect(() => {
     const w = new World(host.current!, {
@@ -84,6 +86,7 @@ export function Office({
       onBook: () => cb.current.onBook(),
       onPerform: (stop) => cb.current.perform(stop),
       onArea: (a) => cb.current.visit(a),
+      onStaff: (id) => cb.current.onStaff(id),
     });
     world.current = w;
     onWorld(w);
@@ -144,7 +147,9 @@ export function Office({
               ? `Perform: ${focus.name}`
               : focus?.kind === "book"
                 ? "Open the Agency Book"
-                : null;
+                : focus?.kind === "staff"
+                  ? `Talk to the ${focus.name}`
+                  : null;
 
   return (
     <div className="office">
@@ -164,11 +169,10 @@ export function Office({
           {`On stage: ${focus.name}. Walk or press Esc to stop.`}
         </div>
       )}
-      {gameError && (
-        <p className="prompt game-error" role="status">
-          {gameError}
-        </p>
-      )}
+      {/* Always present, so the message is announced when it appears. */}
+      <p className={gameError ? "prompt game-error" : "sr-only"} role="status">
+        {gameError ?? ""}
+      </p>
     </div>
   );
 }

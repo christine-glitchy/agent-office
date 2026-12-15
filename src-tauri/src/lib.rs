@@ -2077,10 +2077,11 @@ async fn poll(app: AppHandle, sh: Shared) {
             let actions = o.take_cos_reply();
             let mut snap = o.snapshot();
             // First launch: once the rooms are known, earn silently what's already true.
+            // Waits while the game is off (see `Game::welcome`).
             if !o.p.game.welcomed && snap.connected {
                 let any_room = !snap.rooms.is_empty() || !snap.hidden_rooms.is_empty();
-                let (any_look, theme) = (!o.p.looks.is_empty(), o.p.theme.clone());
-                if o.p.game.welcome(any_room, any_look, &theme, now_ms()) {
+                let theme = o.p.theme.clone();
+                if o.p.game.welcome(any_room, &theme, now_ms()) {
                     o.save();
                     snap.game = o.p.game.view();
                 }

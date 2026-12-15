@@ -15,7 +15,7 @@ function Item({ a, at }: { a: Achievement; at: number | undefined }) {
         <b>{a.name}</b>
         <span className="quiet">{done ? `Earned ${day(at)}` : a.how}</span>
       </span>
-      <span className="sr-only">{done ? "Earned" : "Not earned yet"}</span>
+      {!done && <span className="sr-only">Not earned yet</span>}
     </li>
   );
 }

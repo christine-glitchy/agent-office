@@ -200,6 +200,8 @@ export interface GameView {
   tour: Record<string, string[]>;
   /** Campus areas stepped into, like "lobby" or "cafe". */
   visited: string[];
+  /** The first-launch welcome has run (awarding silently what was already true). */
+  welcomed: boolean;
 }
 
 export interface Snapshot {

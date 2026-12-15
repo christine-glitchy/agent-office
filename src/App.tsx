@@ -20,6 +20,8 @@ import { EarlierScreenDialog, ScreensView } from "./ui/ScreensView";
 import { Toasts } from "./ui/Toasts";
 import { CharacterGallery } from "./ui/CharacterGallery";
 import { AgencyBook } from "./ui/AgencyBook";
+import { StaffCard } from "./ui/StaffCard";
+import { STAFF, staffKey } from "./game/staff";
 import { someoneNeedsYou } from "./game/toasts";
 import { charactersReady, hasPack } from "./characters/registry";
 import { handOut, setLooks } from "./characters/looks";
@@ -37,6 +39,7 @@ type Open =
   | { kind: "characters"; who?: string }
   | { kind: "name" }
   | { kind: "book" }
+  | { kind: "staff"; id: string }
   | null;
 
 function useNow(ms: number) {
@@ -72,7 +75,7 @@ export default function App() {
   const handedOut = useRef("");
   useEffect(() => {
     if (!snap || !charsReady || !hasPack()) return;
-    const keys = ["@you", "@cos", ...snap.agents.filter((a) => a.role === "worker").map((a) => a.name)];
+    const keys = ["@you", "@cos", ...snap.agents.filter((a) => a.role === "worker").map((a) => a.name), ...STAFF.map((s) => staffKey(s.id))];
     const out = handOut(keys, snap.looks);
     const key = JSON.stringify(out);
     if (!Object.keys(out).length || key === handedOut.current) return;
@@ -189,6 +192,7 @@ export default function App() {
         onHire={(roomId, roomName, slot) => setOpen({ kind: "hire", roomId, roomName, slot })}
         onAddRoom={(dept?: string) => setOpen({ kind: "addroom", dept: dept as Dept | undefined })}
         onBook={openBook}
+        onStaff={(id) => setOpen({ kind: "staff", id })}
       />
       <Hud
         snap={snap}
@@ -300,6 +304,15 @@ export default function App() {
         <AddRoomDialog host={host} dept={open.dept} onAdded={(path) => open.dept && setFiling({ path, dept: open.dept, at: Date.now() })} onClose={close} />
       )}
       {open?.kind === "settings" && <SettingsDialog setup={snap.setup} theme={theme} gameMode={snap.game?.mode ?? null} onClose={close} />}
+      {open?.kind === "staff" && (
+        <StaffCard
+          id={open.id}
+          agents={snap.agents}
+          onGo={goTo}
+          onLook={() => setOpen({ kind: "characters", who: staffKey(open.id) })}
+          onClose={close}
+        />
+      )}
       {open?.kind === "book" && gameOn && <AgencyBook game={snap.game} city={theme} onClose={close} />}
       {open?.kind === "characters" && <CharacterGallery snap={snap} who={open.who} onClose={close} />}
       {open?.kind === "name" && <NameCosDialog name={snap.cosName} onClose={close} />}
