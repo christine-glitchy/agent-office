@@ -1,0 +1,417 @@
+/* Bordered white boxes with a raised edge, a tinted icon tile, and a chunky button. */
+.ri {
+  --tone: #b0611d;
+  --fill: #fdf0e0;
+  --edge: #ecc797;
+  position: relative;
+  display: grid;
+  grid-template-columns: 30px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  padding: 11px 36px 11px 12px;
+  border: 1px solid var(--edge);
+  border-radius: 7px;
+  background: var(--fill);
+  box-shadow: 0 2px 0 var(--edge);
+}
+
+.ri.t-red {
+  --tone: var(--red);
+  --fill: #fce6e2;
+  --edge: #eeb2a8;
+}
+
+.ri.t-green {
+  --tone: var(--green);
+  --fill: #e6f3ea;
+  --edge: #a9d2b6;
+}
+
+.ri-icon {
+  align-self: center;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 7px;
+  background: #fff;
+  box-shadow: inset 0 0 0 1px var(--edge);
+  color: var(--tone);
+}
+
+.ri-icon path {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.ri-kind {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--tone);
+}
+
+.ri p {
+  margin: 1px 0 0;
+  font-size: 13.5px;
+  font-weight: 550;
+  line-height: 1.4;
+}
+
+.ri-msg {
+  margin: 7px 0 0;
+  padding: 6px 10px;
+  border: 0;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.7);
+  font-size: 12.5px;
+  font-weight: 450;
+  color: var(--ink-2);
+}
+
+.ri-actions {
+  display: flex;
+  align-items: center;
+}
+
+.ri-dismiss {
+  position: absolute;
+  top: 50%;
+  right: 8px;
+  translate: 0 -50%;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border: 0;
+  border-radius: 5px;
+  background: none;
+}
+
+.ri-dismiss path {
+  stroke: var(--ink-3);
+  stroke-width: 1.6;
+  stroke-linecap: round;
+}
+
+.ri-dismiss:hover {
+  background: rgba(255, 255, 255, 0.7);
+}
+
+/* A raised button that presses down when clicked. */
+.btn3d {
+  border: 1px solid var(--btn-edge);
+  border-radius: 7px;
+  padding: 6px 12px;
+  background: var(--ink);
+  color: #fff;
+  font-size: 12.5px;
+  font-weight: 650;
+  white-space: nowrap;
+  box-shadow: 0 2px 0 var(--btn-edge);
+  transition:
+    transform 0.08s,
+    box-shadow 0.08s;
+}
+
+.btn3d:hover:not(:disabled) {
+  transform: translateY(-1px);
+  box-shadow: 0 3px 0 var(--btn-edge);
+}
+
+.btn3d:active:not(:disabled) {
+  transform: translateY(2px);
+  box-shadow: none;
+}
+
+.btn3d:disabled {
+  opacity: 0.5;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .btn3d {
+    transition: none;
+  }
+}
+
+/* ---- raised boxes and buttons ------------------------------------------------------------
+   One finish for everything: a crisp edge with a little depth underneath, and buttons that
+   press down. Light versions on the cream cards, dark ones over the office. */
+
+:root {
+  --edge: #d9d3c7;
+  --depth: #e3ddd1;
+  --edge-hi: #c6bfb1;
+  --g-edge: rgba(255, 255, 255, 0.13);
+  --g-depth: rgba(0, 0, 0, 0.42);
+}
+
+/* Cards on the cream dialogs. */
+.latest-you,
+.latest-said,
+.helpers-box,
+.inflight li,
+.saved-list li,
+.work .you,
+.ask,
+.ask-form,
+.composer {
+  border: 1px solid var(--edge);
+  border-radius: 7px;
+  box-shadow: 0 2px 0 var(--depth);
+}
+
+.latest-you,
+.inflight li,
+.saved-list li,
+.work .you {
+  background: #fff;
+}
+
+.latest-said,
+.helpers-box {
+  background: #edf4f9;
+  border-color: #c4d8e6;
+  box-shadow: 0 2px 0 #c4d8e6;
+}
+
+.ask,
+.ask-form {
+  background: #fce6e2;
+  border-color: #eeb2a8;
+  box-shadow: 0 2px 0 #eeb2a8;
+}
+
+.composer.over {
+  border-color: var(--ink);
+  box-shadow: 0 2px 0 var(--ink);
+}
+
+.ask-opt {
+  border: 1px solid var(--edge);
+  border-radius: 7px;
+  background: #fff;
+  box-shadow: 0 2px 0 var(--depth);
+}
+
+.ask-opt:hover {
+  border-color: var(--edge-hi);
+}
+
+.ask-opt.on {
+  border-color: var(--ink);
+  box-shadow: 0 2px 0 var(--ink);
+  background: #fff6e4;
+}
+
+.ask-own,
+.password-row input,
+.name-row input,
+.session-rename input,
+.attachment,
+.seg {
+  border: 1px solid var(--edge);
+  border-radius: 7px;
+}
+
+.attachment {
+  background: #fff;
+}
+
+.opt {
+  border-radius: 7px;
+}
+
+/* Buttons on the cream dialogs. */
+.btn {
+  border: 1px solid transparent;
+  border-radius: 7px;
+  transition:
+    transform 0.08s,
+    box-shadow 0.08s;
+}
+
+.btn.primary {
+  border-color: var(--btn-edge);
+  box-shadow: 0 2px 0 var(--btn-edge);
+}
+
+.btn.ghost {
+  background: #fff;
+  color: var(--ink-2);
+  border-color: var(--btn-line);
+  box-shadow: 0 2px 0 var(--depth);
+}
+
+.btn.ghost:hover:not(:disabled) {
+  background: #fff;
+  color: var(--ink);
+  border-color: var(--ink-3);
+}
+
+.btn.ghost.danger {
+  color: var(--red);
+  border-color: #eeb2a8;
+  box-shadow: 0 2px 0 #eeb2a8;
+}
+
+.btn:hover:not(:disabled) {
+  transform: translateY(-1px);
+}
+
+.btn.primary:hover:not(:disabled) {
+  box-shadow: 0 3px 0 var(--btn-edge);
+}
+
+.btn.ghost:hover:not(:disabled) {
+  box-shadow: 0 3px 0 var(--depth);
+}
+
+.btn:active:not(:disabled) {
+  transform: translateY(2px);
+  box-shadow: none;
+}
+
+.btn:disabled {
+  box-shadow: none;
+}
+
+/* Over the office: the top bar, its panels and the floating buttons. */
+.chip,
+.bar-btn,
+.conn-reconnect,
+.conn-add-btn {
+  border: 1px solid var(--g-edge);
+  border-radius: 7px;
+  box-shadow: 0 2px 0 var(--g-depth);
+}
+
+.chip {
+  padding: 3px 9px;
+}
+
+.bar-btn,
+.conn-reconnect,
+.conn-add-btn,
+.usage-panel .switch,
+.conn-presets button,
+.conn-custom button,
+.toast .go,
+.handoff-btn,
+.zoom button {
+  transition:
+    transform 0.08s,
+    box-shadow 0.08s,
+    background 0.12s;
+}
+
+.bar-btn:hover,
+.conn-reconnect:hover:not(:disabled),
+.conn-add-btn:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 3px 0 var(--g-depth);
+}
+
+.bar-btn:active,
+.conn-reconnect:active:not(:disabled),
+.conn-add-btn:active {
+  transform: translateY(2px);
+  box-shadow: none;
+}
+
+.team,
+.waiting,
+.usage-panel,
+.handoff-btn,
+.zoom,
+.toast,
+.error-chip,
+.prompt,
+.hint {
+  border: 1px solid var(--g-edge);
+  box-shadow: 0 3px 0 var(--g-depth);
+}
+
+.handoff-btn:hover {
+  transform: translateY(-1px);
+}
+
+.handoff-btn:active {
+  transform: translateY(2px);
+  box-shadow: none;
+}
+
+.usage-panel section {
+  border: 1px solid var(--g-edge);
+  border-radius: 7px;
+  box-shadow: 0 2px 0 var(--g-depth);
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.usage-panel section.active {
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.conn-list {
+  gap: 6px;
+}
+
+.conn-list li {
+  border: 1px solid var(--g-edge);
+  border-radius: 7px;
+  box-shadow: 0 2px 0 var(--g-depth);
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.conn-list li.bad {
+  background: color-mix(in srgb, var(--needs) 12%, transparent);
+  border-color: color-mix(in srgb, var(--needs) 35%, transparent);
+}
+
+/* Light buttons over the dark panels. */
+.usage-panel .switch,
+.conn-presets button,
+.conn-custom button,
+.toast .go {
+  border: 1px solid #fff;
+  border-radius: 7px;
+  box-shadow: 0 2px 0 rgba(0, 0, 0, 0.55);
+}
+
+.usage-panel .switch:hover:not(:disabled),
+.conn-presets button:hover:not(:disabled),
+.conn-custom button:hover:not(:disabled),
+.toast .go:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 3px 0 rgba(0, 0, 0, 0.55);
+}
+
+.usage-panel .switch:active:not(:disabled),
+.conn-presets button:active:not(:disabled),
+.conn-custom button:active:not(:disabled),
+.toast .go:active {
+  transform: translateY(2px);
+  box-shadow: none;
+}
+
+.conn-presets button:disabled {
+  border-color: var(--g-edge);
+  box-shadow: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .btn,
+  .bar-btn,
+  .handoff-btn,
+  .conn-reconnect,
+  .conn-add-btn,
+  .usage-panel .switch,
+  .conn-presets button,
+  .conn-custom button,
+  .toast .go {
+    transition: none;
+  }
+}
+

@@ -1,0 +1,313 @@
+/* ---- switching accounts ------------------------------------------------------------------ */
+
+.switch-confirm {
+  margin-top: 10px;
+  padding: 9px 10px;
+  border-radius: 7px;
+  border: 1px solid var(--g-edge);
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.usage-panel .switch-confirm p {
+  margin: 0 0 8px;
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+
+.switch-confirm div {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.usage-panel .usage-wait {
+  margin-top: 10px;
+  color: #f2c48d;
+  line-height: 1.45;
+}
+
+/* ---- saved sessions and hidden rooms, in the team panel --------------------------------- */
+
+.team .side-list li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  padding: 5px 8px;
+  border-radius: 7px;
+}
+
+.team .side-list li:hover {
+  background: rgba(255, 255, 255, 0.05);
+}
+
+.side-text {
+  min-width: 0;
+}
+
+.team .side-text b,
+.team .side-text span {
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.team .side-text b {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--on-glass);
+}
+
+.team .side-text span {
+  font-size: 11.5px;
+  color: var(--on-glass-2);
+}
+
+/* `.team li button` lays out a person's row; this is a plain small button. */
+.team li .glass-btn {
+  width: auto;
+  display: inline-block;
+  padding: 4px 9px;
+  border: 1px solid var(--g-edge);
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--on-glass);
+  font-size: 11.5px;
+  font-weight: 620;
+  white-space: nowrap;
+  box-shadow: 0 2px 0 var(--g-depth);
+  transition:
+    transform 0.08s,
+    box-shadow 0.08s;
+}
+
+.team li .glass-btn:hover {
+  background: rgba(255, 255, 255, 0.14);
+  transform: translateY(-1px);
+}
+
+.team li .glass-btn:active {
+  transform: translateY(2px);
+  box-shadow: none;
+}
+
+/* ---- the agent card's footer -------------------------------------------------------------- */
+
+.btn.stop {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--red);
+  border-color: #eeb2a8;
+  box-shadow: 0 2px 0 #eeb2a8;
+}
+
+.btn.stop i {
+  width: 8px;
+  height: 8px;
+  border-radius: 1.5px;
+  background: currentColor;
+}
+
+.btn.ghost.stop:hover:not(:disabled) {
+  color: var(--red);
+  border-color: #e39a8e;
+  box-shadow: 0 3px 0 #eeb2a8;
+}
+
+.more {
+  position: relative;
+}
+
+.btn.more-btn {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 31px;
+  padding: 0;
+}
+
+.more-btn svg {
+  fill: currentColor;
+}
+
+.more-menu {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 8px);
+  z-index: 5;
+  min-width: 190px;
+  margin: 0;
+  padding: 4px;
+  list-style: none;
+  background: #fff;
+  border: 1px solid var(--edge);
+  border-radius: 8px;
+  box-shadow:
+    0 2px 0 var(--depth),
+    0 12px 28px rgba(42, 36, 51, 0.16);
+  animation: rise 0.1s ease-out;
+}
+
+.more-menu button {
+  width: 100%;
+  padding: 7px 10px;
+  border: 0;
+  border-radius: 5px;
+  background: none;
+  color: var(--ink);
+  font-size: 12.5px;
+  font-weight: 560;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.more-menu button:hover {
+  background: var(--paper-2);
+}
+
+.more-menu button.danger {
+  color: var(--red);
+}
+
+.more-menu button.danger:hover {
+  background: #fce6e2;
+}
+
+.notice {
+  margin: 12px 0 0;
+  padding: 8px 11px;
+  font-size: 12.5px;
+  color: var(--ink-2);
+  background: #fff;
+  border: 1px solid var(--edge);
+  border-radius: 7px;
+}
+
+/* ---- helpers: clickable in the card, threads in Show work ---------------------------------- */
+
+.helpers-box li .helper-link {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+}
+
+.helpers-box li .helper-link:not(:disabled):hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.work-panel {
+  margin-top: 14px;
+}
+
+.threads {
+  margin-bottom: 12px;
+  padding: 10px 12px;
+  background: #fff;
+  border: 1px solid var(--edge);
+  border-radius: 7px;
+  box-shadow: 0 2px 0 var(--depth);
+}
+
+.threads h3 {
+  margin: 0 0 6px;
+  font-size: 12px;
+  font-weight: 650;
+  color: var(--ink-3);
+}
+
+.threads ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.threads li + li {
+  border-top: 1px solid var(--line);
+}
+
+.thread-row {
+  width: 100%;
+  display: grid;
+  grid-template-columns: 10px minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 9px;
+  padding: 7px 2px;
+  border: 0;
+  background: none;
+  text-align: left;
+  font-size: 13px;
+  color: var(--ink);
+}
+
+.thread-row:not(:disabled):hover .thread-task {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.thread-row[aria-expanded="true"] .thread-task {
+  font-weight: 620;
+}
+
+.thread-task {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.thread-row em {
+  font-style: normal;
+  font-size: 11.5px;
+  color: var(--ink-3);
+}
+
+.thread-time {
+  font-size: 11.5px;
+  color: var(--ink-3);
+  white-space: nowrap;
+}
+
+.thread-row .pulse {
+  justify-self: center;
+}
+
+.thread-row .tick {
+  justify-self: center;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--green);
+  opacity: 0.55;
+}
+
+.work.thread {
+  margin: 2px 0 10px 19px;
+  max-height: 320px;
+}
+
+.thread-note {
+  margin: 0 0 10px 19px;
+}
+
+.work-panel {
+  margin-top: 0;
+}
+
+.work-panel > .threads {
+  margin-top: 16px;
+}
+
+.work.thread {
+  border-top: 0;
+  padding-top: 0;
+}
+

@@ -1,0 +1,158 @@
+/* ---- the top bar: one line, status first, navigation quiet ---------------------------------- */
+
+/* Nothing in the bar wraps or shrinks; the spacer takes up the slack. */
+.hud-top > * {
+  flex: none;
+  white-space: nowrap;
+}
+.hud-top > .spacer {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+/* A small pixel star and the name in Archivo's wide width. */
+.wordmark {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  margin-right: 6px;
+  font-size: 13px;
+  font-weight: 760;
+  font-stretch: 125%;
+  letter-spacing: 0.06em;
+}
+.wordmark-star {
+  fill: var(--accent-on-glass);
+}
+
+/* Status counts: the strongest text in the bar. */
+.chip.status {
+  color: var(--on-glass);
+  font-size: 12.5px;
+  font-weight: 650;
+}
+.chip.status.needs {
+  background: color-mix(in srgb, var(--needs) 16%, transparent);
+  border-color: color-mix(in srgb, var(--needs) 45%, transparent);
+}
+
+/* Navigation: quieter pills, no bevel until you point at them. */
+.bar-btn {
+  min-height: 26px;
+}
+.bar-btn.nav {
+  position: relative;
+  padding: 4px 10px;
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
+  color: var(--on-glass-2);
+  font-weight: 560;
+}
+.bar-btn.nav.icon:not(.square) {
+  padding-right: 10px;
+}
+.bar-btn.nav:hover,
+.bar-btn.nav:focus-visible,
+.bar-btn.nav.on {
+  color: var(--on-glass);
+  background: rgba(255, 255, 255, 0.1);
+  border-color: var(--g-edge);
+}
+.bar-btn.nav .count {
+  background: rgba(255, 255, 255, 0.1);
+}
+
+/* Keyboard badges appear under the button on hover and focus, so the bar doesn't shift. The
+   shortcut is also in each button's title. */
+.bar-btn.nav kbd {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 3px 5px;
+  background: var(--glass);
+  color: var(--on-glass);
+  box-shadow: inset 0 0 0 1px var(--g-edge);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.12s;
+}
+.bar-btn.nav:hover kbd,
+.bar-btn.nav:focus-visible kbd {
+  opacity: 1;
+}
+
+/* The usage chip: shortened below 1600 px; the full wording is in its tooltip and panel. */
+.usage-short {
+  display: none;
+}
+.usage-acct {
+  max-width: 110px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+@media (max-width: 1599px) {
+  .usage-btn .usage-full {
+    display: none;
+  }
+  .usage-btn .usage-short {
+    display: inline;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bar-btn.nav kbd {
+    transition: none;
+  }
+}
+.bar-btn.nav.square {
+  padding: 0;
+}
+
+/* A crowded bar tightens in steps (Hud sets data-tight; see Hud.tsx). The usage chip shrinks only
+   at the last step, to no less than its short form; its full wording stays in its label, tooltip
+   and panel. Below 1440 px the account name goes anyway. */
+.usage-btn > span:not(.meter) {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+@media (max-width: 1439px) {
+  .usage-btn .usage-acct {
+    display: none;
+  }
+}
+.hud-top[data-tight="4"] > .usage-btn {
+  flex: 0 1 auto;
+  min-width: 96px;
+  overflow: hidden;
+}
+.nav-star {
+  display: none;
+  fill: currentColor;
+}
+.hud-top:not([data-tight="0"]) {
+  gap: 5px;
+}
+.hud-top:not([data-tight="0"]) .bar-btn.nav:not(.square) {
+  padding-left: 7px;
+  padding-right: 7px;
+}
+.hud-top:not([data-tight="0"]) .usage-acct {
+  display: none;
+}
+.hud-top[data-tight="2"] .nav-word,
+.hud-top[data-tight="3"] .nav-word,
+.hud-top[data-tight="4"] .nav-word {
+  display: none;
+}
+.hud-top[data-tight="2"] .nav-star,
+.hud-top[data-tight="3"] .nav-star,
+.hud-top[data-tight="4"] .nav-star {
+  display: block;
+}
+.hud-top[data-tight="3"] .wordmark-name,
+.hud-top[data-tight="4"] .wordmark-name {
+  display: none;
+}

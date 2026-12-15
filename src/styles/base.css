@@ -1,0 +1,133 @@
+:root {
+  --ink: #2a2433;
+  --ink-2: #5d5667;
+  --ink-3: #6f6878;
+  --paper: #fffbf3;
+  --paper-2: #f5eee2;
+  --line: rgba(42, 36, 51, 0.13);
+  /* Status: one set everywhere (HUD dots, meters, dialogs and the world, which reads the same
+     values from src/themes/status.ts). The -ink shades are for text on paper. */
+  --needs: #f07b6b;
+  --working: #7cb9e0;
+  --done: #8fd6a0;
+  --needs-tag: #bf3a2c;
+  --usage-mid: #e5b567;
+  --needs-ink: #b23a2e;
+  --working-ink: #2b6d93;
+  --done-ink: #2f7350;
+  --error-on-glass: #ffb4a8;
+  --red: var(--needs-ink);
+  --green: var(--done-ink);
+  --blue: #2b6d93;
+  --glass: rgba(24, 22, 31, 0.8);
+  --glass-hi: rgba(255, 255, 255, 0.07);
+  --on-glass: #f7f3ec;
+  --on-glass-2: rgba(247, 243, 236, 0.8);
+  --void: #2b2d38;
+  --pop: 0 4px 0 var(--ink), 0 18px 40px rgba(10, 8, 16, 0.35);
+  /* The primary button, the focus ring and the 3D buttons' edge: each theme sets its own. */
+  --accent: var(--ink);
+  --accent-hi: #3b3446;
+  --accent-ink: var(--paper);
+  --accent-strong: var(--ink);
+  --accent-strong-hi: #3b3446;
+  --accent-on-glass: var(--on-glass);
+  --link: var(--blue);
+  --btn-line: #8b8494;
+  --focus: #2f78b0;
+  --btn-edge: #1c1823;
+  color-scheme: light;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+  overflow: hidden;
+}
+
+body {
+  background: var(--void);
+  color: var(--ink);
+  font-family: "Archivo Variable", -apple-system, BlinkMacSystemFont, sans-serif;
+  font-size: 13.5px;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+  font-variant-numeric: tabular-nums;
+  user-select: none;
+  cursor: default;
+}
+
+button,
+textarea,
+input {
+  font: inherit;
+  color: inherit;
+}
+
+button {
+  cursor: pointer;
+}
+
+button:disabled {
+  cursor: default;
+}
+
+:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+textarea,
+input {
+  user-select: text;
+}
+
+kbd {
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1;
+  padding: 3px 5px;
+  border-radius: 4px;
+}
+
+.boot,
+.app {
+  height: 100%;
+}
+
+.app {
+  position: relative;
+}
+
+/* ---- the office canvas ---------------------------------------------------------------- */
+
+.office {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  background: var(--void);
+}
+
+.canvas-host,
+.canvas-host canvas {
+  position: absolute;
+  inset: 0;
+  display: block;
+}
+
+/* A soft vignette pulls the eye to the middle of the room you're in. */
+.office::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(120% 90% at 50% 55%, transparent 60%, rgba(16, 14, 22, 0.35));
+}
+

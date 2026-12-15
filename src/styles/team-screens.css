@@ -1,0 +1,345 @@
+/* ---- team list, finished, status dots ------------------------------------------------- */
+
+.dot.red {
+  background: var(--needs);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--needs) 20%, transparent);
+}
+.dot.green {
+  background: var(--done);
+}
+.dot.grey {
+  background: rgba(247, 243, 236, 0.3);
+}
+
+.hud-top .spacer {
+  flex: 1;
+}
+
+.bar-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  border: 0;
+  border-radius: 8px;
+  padding: 4px 6px 4px 11px;
+  background: rgba(255, 255, 255, 0.07);
+  color: var(--on-glass);
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.bar-btn kbd {
+  background: rgba(255, 255, 255, 0.12);
+}
+
+.bar-btn:hover,
+.bar-btn.on {
+  background: rgba(255, 255, 255, 0.16);
+}
+
+.bar-btn .count {
+  min-width: 17px;
+  padding: 0 5px;
+  border-radius: 9px;
+  background: rgba(255, 255, 255, 0.16);
+  font-size: 11px;
+  line-height: 17px;
+  text-align: center;
+}
+
+/* ---- the Screens view: every agent's screen as a live tile ---------------------------------- */
+
+.screens-view {
+  position: absolute;
+  inset: 52px 14px 14px;
+  z-index: 8;
+  display: flex;
+  flex-direction: column;
+  background: var(--paper);
+  color: var(--ink);
+  border: 2px solid var(--ink);
+  border-radius: 14px;
+  box-shadow: var(--pop);
+  animation: rise 0.16s cubic-bezier(0.2, 0.8, 0.3, 1);
+}
+
+.screens-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  padding: 14px 14px 12px 20px;
+  border-bottom: 1px solid var(--line);
+}
+
+.screens-head > div {
+  flex: 1;
+}
+
+.screens-head h2 {
+  margin: 0;
+  font-size: 19px;
+  font-weight: 680;
+}
+
+.screens-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  padding: 6px 20px 24px;
+}
+
+.screens-body h3 {
+  margin: 16px 0 10px;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--ink-2);
+}
+
+.tile-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, 388px);
+  gap: 16px;
+  margin-bottom: 8px;
+}
+
+.tile {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  border: 1.5px solid var(--line);
+  border-radius: 12px;
+  background: #fff;
+  overflow: hidden;
+  transition: transform 0.12s, box-shadow 0.12s;
+}
+
+.tile.t-red {
+  border: 2px solid var(--red);
+  box-shadow: 0 0 0 3px rgba(196, 70, 58, 0.14);
+}
+
+.tile:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 3px 0 var(--ink);
+}
+
+.tile-head,
+.tile-foot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  font-size: 12.5px;
+}
+
+.tile-head {
+  border-bottom: 1px solid var(--line);
+}
+
+.tile-head .portrait {
+  border-radius: 6px;
+}
+
+.tile-foot {
+  border-top: 1px solid var(--line);
+  background: var(--paper-2);
+}
+
+.tile-foot b {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The page at full size, scaled down to fit: 1200 × 760 at 0.32. */
+.tile-frame {
+  position: relative;
+  height: 243px;
+  overflow: hidden;
+  background: var(--paper);
+}
+
+.tile-frame iframe {
+  width: 1200px;
+  height: 760px;
+  border: 0;
+  transform: scale(0.32);
+  transform-origin: 0 0;
+  pointer-events: none;
+}
+
+.tile-open {
+  position: absolute;
+  inset: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+
+.tile-open:focus-visible {
+  outline-offset: -4px;
+}
+
+.screen-note.bad {
+  color: var(--red);
+}
+
+.team {
+  position: absolute;
+  top: 52px;
+  left: 14px;
+  width: 290px;
+  max-height: calc(100% - 140px);
+  overflow-y: auto;
+  scrollbar-width: thin;
+  border-radius: 12px;
+  padding: 8px 6px;
+  z-index: 4;
+  background: var(--glass);
+  color: var(--on-glass);
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+  box-shadow: inset 0 0 0 1px var(--glass-hi);
+  animation: rise 0.14s ease-out;
+}
+
+.team section + section {
+  margin-top: 6px;
+  padding-top: 6px;
+  box-shadow: inset 0 1px 0 var(--glass-hi);
+}
+
+.team h3 {
+  display: flex;
+  justify-content: space-between;
+  margin: 2px 8px 2px;
+  font-size: 12px;
+  font-weight: 650;
+  color: var(--on-glass-2);
+}
+
+.team ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.team li button {
+  width: 100%;
+  display: grid;
+  grid-template-columns: 8px auto minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+  padding: 5px 8px;
+  border: 0;
+  border-radius: 7px;
+  background: none;
+  text-align: left;
+  font-size: 12.5px;
+}
+
+.team li button:hover {
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.team li b {
+  font-weight: 650;
+}
+
+.team li span {
+  color: var(--on-glass-2);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.team .nobody {
+  margin: 0 8px 2px;
+  font-size: 12px;
+  color: rgba(247, 243, 236, 0.4);
+}
+
+.add-room {
+  width: calc(100% - 4px);
+  margin: 10px 2px 2px;
+  padding: 8px;
+  border: 1.5px dashed rgba(255, 255, 255, 0.25);
+  border-radius: 8px;
+  background: none;
+  color: var(--on-glass);
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.add-room:hover {
+  border-color: rgba(255, 255, 255, 0.5);
+}
+
+.waiting h2.sub {
+  margin-top: 10px;
+  padding-top: 10px;
+  box-shadow: inset 0 1px 0 var(--glass-hi);
+}
+
+.link-btn {
+  border: 0;
+  background: none;
+  padding: 0;
+  color: var(--on-glass-2);
+  font-size: 11.5px;
+  font-weight: 550;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.link-btn:hover {
+  color: var(--on-glass);
+}
+
+.dialog-title p .task {
+  flex-basis: 100%;
+  color: var(--ink-2);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* ---- areas ---------------------------------------------------------------------------- */
+
+.area-chip {
+  display: inline-block;
+  font-size: 11px;
+  font-weight: 650;
+  line-height: 1;
+  color: #fff;
+  padding: 3px 7px 4px;
+  border-radius: 999px;
+}
+
+.area-group + .area-group {
+  margin-top: 4px;
+}
+
+.team .area-chip {
+  margin: 4px 8px 2px;
+}
+
+.area-pick {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 4px;
+}
+
+.area-pick .quiet {
+  margin-right: 4px;
+}
+
+.area-pick .opt.on {
+  color: #fff;
+}
+
