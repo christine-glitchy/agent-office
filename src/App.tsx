@@ -75,8 +75,10 @@ export default function App() {
   const handedOut = useRef("");
   useEffect(() => {
     if (!snap || !charsReady || !hasPack()) return;
-    const keys = ["@you", "@cos", ...snap.agents.filter((a) => a.role === "worker").map((a) => a.name), ...STAFF.map((s) => staffKey(s.id))];
-    const out = handOut(keys, snap.looks);
+    const keys = ["@you", "@cos", ...snap.agents.filter((a) => a.role === "worker").map((a) => a.name)];
+    // You and your agents get first pick; the agency staff are dressed from what's left.
+    const people = handOut(keys, snap.looks);
+    const out = { ...people, ...handOut(STAFF.map((s) => staffKey(s.id)), { ...snap.looks, ...people }) };
     const key = JSON.stringify(out);
     if (!Object.keys(out).length || key === handedOut.current) return;
     handedOut.current = key;
@@ -308,6 +310,7 @@ export default function App() {
         <StaffCard
           id={open.id}
           agents={snap.agents}
+          rooms={snap.rooms}
           onGo={goTo}
           onLook={() => setOpen({ kind: "characters", who: staffKey(open.id) })}
           onClose={close}

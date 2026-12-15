@@ -1,13 +1,14 @@
-import { Agent } from "../api";
+import { Agent, Room } from "../api";
 import { portraitFor } from "../characters/looks";
 import { staffAtDesks, staffDef, staffWho } from "../game/staff";
 import { Dialog } from "./Dialog";
 
 /** One of the agency staff: who they are, what they own, and who they're helping right now. */
-export function StaffCard({ id, agents, onGo, onLook, onClose }: { id: string; agents: Agent[]; onGo: (agentId: string) => void; onLook: () => void; onClose: () => void }) {
+export function StaffCard({ id, agents, rooms, onGo, onLook, onClose }: { id: string; agents: Agent[]; rooms: Room[]; onGo: (agentId: string) => void; onLook: () => void; onClose: () => void }) {
   const s = staffDef(id);
   if (!s) return null;
-  const helping = staffAtDesks(agents).get(s.id);
+  // As the campus places them: only agents at a desk in a room that's shown.
+  const helping = staffAtDesks(agents.filter((a) => rooms.some((r) => r.id === a.roomId))).get(s.id);
   return (
     <Dialog
       label={s.role}

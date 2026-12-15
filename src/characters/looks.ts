@@ -15,8 +15,12 @@ let looks: Record<string, string> = {};
 
 /** The saved looks, from the snapshot. Set before anything draws, like the theme. */
 export function setLooks(l: Record<string, string>) {
+  if (l !== looks) wears.clear();
   looks = l;
 }
+
+/** What each helper wears, worked out once per snapshot (and theme) rather than every frame. */
+const wears = new Map<string, ReturnType<typeof character>>();
 
 const dogs = () => {
   const t = currentTheme();
@@ -85,18 +89,29 @@ export function handOut(keys: string[], saved: Record<string, string>, ids: stri
 export function helperCharacter(agent: string, index: number, saved: Record<string, string>, ids: string[] = CHARACTERS.map((c) => c.id)): string | undefined {
   if (!ids.length) return undefined;
   const worn = new Set(Object.values(saved));
+  // The agent's earlier helpers' picks are taken too, so two helpers at one desk don't look alike.
+  const taken = new Set<string>();
+  for (let j = 0; j < index; j++) {
+    const t = helperCharacter(agent, j, saved, ids);
+    if (t) taken.add(t);
+  }
   const start = hash(`${agent}#helper${index}`) % ids.length;
+  let unworn: string | undefined;
   for (let k = 0; k < ids.length; k++) {
     const id = ids[(start + k) % ids.length];
-    if (!worn.has(id)) return id;
+    if (worn.has(id)) continue;
+    if (!taken.has(id)) return id;
+    unworn ??= id;
   }
-  return ids[start];
+  return unworn ?? ids[start];
 }
 
 /** The pack character a helper who isn't one of the staff wears now, if any. */
 function helperWears(agent: string, index: number) {
   if (dogs() || !hasPack()) return undefined;
-  return character(helperCharacter(agent, index, looks));
+  const k = `${currentTheme()}:${agent}#${index}`;
+  if (!wears.has(k)) wears.set(k, character(helperCharacter(agent, index, looks)));
+  return wears.get(k);
 }
 
 /** A key that changes whenever what a helper should look like does. */

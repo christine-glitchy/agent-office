@@ -129,12 +129,19 @@ export interface StaffPlacement {
   helper: number;
 }
 
-/** Which staff are out helping, and where: each at the first agent running a helper of their kind. */
-export function staffAtDesks(agents: Pick<Agent, "id" | "name" | "role" | "helpers">[]): Map<StaffId, StaffPlacement> {
+/** How many helpers stand beside a desk; any more aren't drawn. */
+export const HELPERS_SHOWN = 3;
+
+/**
+ * Which staff are out helping, and where: each at the first agent running a helper of their kind.
+ * Pass only the agents drawn at their desks, so a specialist is never missing from both places;
+ * helpers past the ones drawn beside a desk don't count.
+ */
+export function staffAtDesks(agents: Pick<Agent, "id" | "name" | "role" | "helpers">[], shown = HELPERS_SHOWN): Map<StaffId, StaffPlacement> {
   const out = new Map<StaffId, StaffPlacement>();
   for (const a of agents) {
     if (a.role !== "worker") continue;
-    (a.helpers ?? []).forEach((h, i) => {
+    (a.helpers ?? []).slice(0, shown).forEach((h, i) => {
       if (h.running && isStaff(h.kind) && !out.has(h.kind)) out.set(h.kind, { agentId: a.id, agentName: a.name, helper: i });
     });
   }

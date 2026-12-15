@@ -108,7 +108,9 @@ function campuses(): { name: string; l: Layout }[] {
   return out;
 }
 
-describe("the campus", () => {
+// Each campus check walks the whole map (1.5–2 s idle); a busy machine pushes some past vitest's
+// 5 s default, which was the occasional flaky run.
+describe("the campus", { timeout: 30_000 }, () => {
   it.each(campuses())("$name: everywhere you need to go is reachable", ({ l }) => {
     const nav = navFor(l);
     expect(nav.walkable(l.spawn.x, l.spawn.y)).toBe(true);

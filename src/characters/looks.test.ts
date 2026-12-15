@@ -46,3 +46,12 @@ describe("helper looks", () => {
     expect(helperCharacter("Otto", 0, {}, [])).toBeUndefined();
   });
 });
+
+describe("helpers at one desk", () => {
+  it("each wear a different character while there are enough unworn ones", () => {
+    const ids = ["a", "b", "c", "d", "e", "f"];
+    const picks = [0, 1, 2].map((i) => helperCharacter("Otto", i, { "@you": "a" }, ids));
+    expect(new Set(picks).size).toBe(3);
+    expect(picks).not.toContain("a");
+  });
+});

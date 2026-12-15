@@ -8,7 +8,7 @@ import { type Dept, deptDef, deptsFor } from "../campus/departments";
 import { campusLayout } from "../campus/layout";
 import { pixelText } from "../campus/font";
 import { characterOf, framesFor, helperFrames as dressHelper, helperLookId, lookId } from "../characters/looks";
-import { type StaffId, type StaffPlacement, isStaff, kindLabel, staffAtDesks, staffDef, staffSpots, staffWho } from "../game/staff";
+import { STAFF, HELPERS_SHOWN, type StaffId, type StaffPlacement, isStaff, kindLabel, staffAtDesks, staffDef, staffSpots, staffWho } from "../game/staff";
 import { frameTop } from "../characters/registry";
 import { NavGrid, navFor } from "./nav";
 import { musicNote, spotlightBeam, tourMark, trophyCaseArt } from "../campus/art";
@@ -128,20 +128,41 @@ let CHAIR = outlined(chairSprite());
 let furnished = currentTheme();
 const FONT = "'Archivo Variable', -apple-system, sans-serif";
 
-const helperFrames = new Map<string, { frames: Frames; sprite: boolean }>();
+type Dressed = { frames: Frames; sprite: boolean };
+/** Helpers' and staff's frames, by who they are and what they look like now; pruned in setData. */
+const helperFrames = new Map<string, Dressed>();
+const helperKey = (agent: string, i: number) => `${agent}:${i}:${helperLookId(agent, i)}`;
 /** A helper who isn't one of the staff: an unworn pack character, or a small drawn figure. */
-function helperLook(agent: string, i: number): { frames: Frames; sprite: boolean } {
-  const k = `${agent}:${i}:${helperLookId(agent, i)}`;
+function helperLook(agent: string, i: number): Dressed {
+  const k = helperKey(agent, i);
   if (!helperFrames.has(k)) helperFrames.set(k, dressHelper(agent, i));
   return helperFrames.get(k)!;
 }
+const staffKeyFor = (id: string) => `staff:${id}:${lookId(staffWho(id))}`;
+/** One of the staff, in their own character wherever they are. */
+function staffLook(id: string): Dressed {
+  const k = staffKeyFor(id);
+  if (!helperFrames.has(k)) helperFrames.set(k, { frames: framesFor(staffWho(id)), sprite: !!characterOf(staffWho(id)) });
+  return helperFrames.get(k)!;
+}
 
-// Where a desk's helpers stand: beside the desk, then behind the chair.
-const HELPER_SPOTS = [
-  { dx: 2.45, dy: 1.15 },
-  { dx: -0.45, dy: 1.15 },
-  { dx: 2.45, dy: 2.35 },
+/** Where a desk's helpers stand, in the gaps between desks (two tiles wide, room for one person):
+ * the desk's own gap on the right, then the left one, then further back on the right, where their
+ * tag goes over their head to stay clear of the agent's caption. While the agent stands up to wave
+ * (in the right-hand gap) the helpers keep to the left and the back. */
+type HelperSpot = { dx: number; dy: number; tagAbove?: boolean };
+const HELPER_SPOTS: HelperSpot[] = [
+  { dx: 2.95, dy: 1.2 },
+  { dx: -0.95, dy: 1.2 },
+  { dx: 2.95, dy: 2.55, tagAbove: true },
 ];
+const HELPER_SPOTS_WAVING: HelperSpot[] = [
+  { dx: -0.95, dy: 1.2 },
+  { dx: -0.95, dy: 2.55, tagAbove: true },
+  { dx: 3.05, dy: 2.6, tagAbove: true },
+];
+
+const STAFF_IDS = STAFF.map((s) => s.id);
 
 const isTyping = (t: EventTarget | null) =>
   t instanceof HTMLElement && (t.tagName === "TEXTAREA" || t.tagName === "INPUT" || t.isContentEditable);
@@ -189,6 +210,8 @@ export class World {
   /** The agency staff at their spots, on the campus; and those out helping at someone's desk. */
   private staff: { id: StaffId; w: Walker; look: string }[] = [];
   private atDesk = new Map<StaffId, StaffPlacement>();
+  /** Where those out helping stand beside a desk, this frame. */
+  private deskStaff: { id: StaffId; x: number; y: number }[] = [];
   private waitingRooms = new Set<string>();
   private dialogOpen = false;
   private hold: { x: number; y: number } | null = null;
@@ -268,6 +291,25 @@ export class World {
     this.game = game;
     if (!this.playable()) this.endShow();
     this.dirty = true;
+  }
+
+  /** A desk's helper spots, given whether its agent is up waving. */
+  private helperSpots(r: Resident): HelperSpot[] {
+    return r.w.home.pose === "wave" ? HELPER_SPOTS_WAVING : HELPER_SPOTS;
+  }
+
+  /** Who of the staff is out helping and where they stand: only beside agents drawn at their desks
+   * right now, so nobody vanishes from both places. */
+  private placeStaff() {
+    const shown = [...this.residents.values()].filter((r) => !r.leaving && !r.w.walking && r.agent.role === "worker" && this.box(r.roomId)?.slots[r.slot]);
+    this.atDesk = this.layout?.campus ? staffAtDesks(shown.map((r) => r.agent)) : new Map();
+    this.deskStaff = [];
+    for (const [id, at] of this.atDesk) {
+      const r = shown.find((x) => x.agent.id === at.agentId)!;
+      const slot = this.box(r.roomId)!.slots[r.slot];
+      const sp = this.helperSpots(r)[at.helper];
+      this.deskStaff.push({ id, x: slot.x + sp.dx, y: slot.y + sp.dy });
+    }
   }
 
   /** The staff standing at their spots now: on the campus, and not out helping at a desk. */
@@ -539,7 +581,10 @@ export class World {
       this.playerLook = lookId("you");
       this.player.frames = framesFor("you");
     }
-    this.atDesk = staffAtDesks(agents);
+    // Frames for helpers and staff who aren't around, or whose look has changed, go.
+    const live = new Set<string>(STAFF_IDS.map(staffKeyFor));
+    for (const a of workers) (a.helpers ?? []).slice(0, HELPERS_SHOWN).forEach((_, i) => live.add(helperKey(a.name, i)));
+    for (const k of helperFrames.keys()) if (!live.has(k)) helperFrames.delete(k);
     for (const st of this.staff) {
       const look = lookId(staffWho(st.id));
       if (look !== st.look) {
@@ -728,6 +773,12 @@ export class World {
     if (!this.nav) return;
     const rect = this.cv.getBoundingClientRect();
     const p = this.toWorld(e.clientX - rect.left, e.clientY - rect.top);
+    // A specialist helping at a desk: their card.
+    const helping = this.deskStaff.find((x) => Math.abs(p.x - x.x) < 0.6 && p.y > x.y - 1.7 && p.y < x.y + 0.2);
+    if (helping) {
+      this.ev.onStaff(helping.id);
+      return;
+    }
     const hit = [...this.residents.values()]
       .filter((r) => !r.leaving && Math.abs(p.x - r.w.x) < 0.6 && p.y > r.w.y - 1.7 && p.y < r.w.y + 0.2)
       .sort((a, b) => b.w.y - a.w.y)[0];
@@ -803,6 +854,14 @@ export class World {
       if (d < bestD) {
         bestD = d;
         best = r.agent.role === "cos" ? { kind: "cos", name: r.agent.name } : { kind: "agent", id: r.agent.id, name: r.agent.name };
+      }
+    }
+    // A specialist helping at a desk, when you're nearer them than the agent they're helping.
+    for (const ds of this.deskStaff) {
+      const d = Math.hypot(ds.x - this.player.x, ds.y - this.player.y);
+      if (d < Math.min(bestD, 1.1)) {
+        bestD = d;
+        best = { kind: "staff", id: ds.id, name: staffDef(ds.id)!.role };
       }
     }
     for (const st of this.staffHere()) {
@@ -919,6 +978,7 @@ export class World {
     const k = 1 - Math.exp(-step * 7);
     this.cam.x += (target.x - this.cam.x) * k;
     this.cam.y += (target.y - this.cam.y) * k;
+    this.placeStaff();
     this.updateFocus();
     this.draw(now, moving || this.player.walking);
   };
@@ -1034,22 +1094,15 @@ export class World {
       const helpers = r.agent.helpers ?? [];
       const slot = this.box(r.roomId)?.slots[r.slot];
       if (!helpers.length || !slot || r.w.walking || r.leaving) continue;
-      helpers.slice(0, HELPER_SPOTS.length).forEach((h, i) => {
-        const spot = HELPER_SPOTS[i];
+      const spots = this.helperSpots(r);
+      helpers.slice(0, HELPERS_SHOWN).forEach((h, i) => {
+        const spot = spots[i];
         const hx = slot.x + spot.dx;
         const hy = slot.y + spot.dy;
-        // One of the staff, running for this agent: they come over in their own character.
-        const placed = isStaff(h.kind) && this.atDesk.get(h.kind);
-        const mine = placed && placed.agentId === r.agent.id && placed.helper === i;
-        const staffer = mine ? this.staff.find((x) => x.id === h.kind) : undefined;
-        const { frames, sprite } = staffer
-          ? { frames: staffer.w.frames, sprite: !!characterOf(staffWho(staffer.id)) }
-          : mine
-            ? { frames: framesFor(staffWho(h.kind)), sprite: !!characterOf(staffWho(h.kind)) }
-            : helperLook(r.agent.name, i);
+        // A specialist always wears their staff character; where they stand is placeStaff's business.
+        const { frames, sprite } = isStaff(h.kind) ? staffLook(h.kind) : helperLook(r.agent.name, i);
         const face = hx > r.w.x ? "left" : "right";
-        // The helper behind the chair stands where the agent's caption runs: their tag goes over their head.
-        const above = i === 2 ? (sprite ? frames["down-0"].height - 2 : 21) : 0;
+        const above = spot.tagAbove ? (sprite ? frames["down-0"].height - 2 : 21) : 0;
         helperTags.push({ x: hx, y: hy, text: kindLabel(h.kind), sprite, above });
         list.push({
           y: hy,
@@ -1104,7 +1157,8 @@ export class World {
     // The campus's open spaces wear their names in the theme's colour.
     for (const sg of this.signs) this.plaque(g, sx(sg.x), sy(sg.y), sg.text, false, false, sg.align ?? "center", scene().cosTag);
     // Helpers' and staff's tags first, so an agent's own tag is drawn over a neighbour's.
-    if (this.zoom >= 0) for (const t of helperTags) this.nameTag(g, sx(t.x), t.above ? sy(t.y) - t.above * z - 15 : sy(t.y) + 3, t.text, "rgba(28,26,36,0.55)", null, true);
+    // (Not in Summer's dream house, whose helpers stay the untagged dogs they always were.)
+    if (this.zoom >= 0 && l.campus) for (const t of helperTags) this.nameTag(g, sx(t.x), t.above ? sy(t.y) - t.above * z - 15 : sy(t.y) + 3, t.text, "rgba(28,26,36,0.55)", null, true);
     // At the whole-campus zoom staff tags crowd each other (two stand close in the lounge): hidden, like helpers'.
     if (this.zoom >= 0) for (const st of staffHere) this.nameTag(g, sx(st.w.x), sy(st.w.y) + 3, staffDef(st.id)!.role, scene().cosTag);
     for (const p of people) {
