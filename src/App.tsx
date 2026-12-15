@@ -23,7 +23,7 @@ import { AgencyBook } from "./ui/AgencyBook";
 import { StaffCard } from "./ui/StaffCard";
 import { STAFF, staffKey } from "./game/staff";
 import { someoneNeedsYou } from "./game/toasts";
-import { charactersReady, hasPack } from "./characters/registry";
+import { charactersReady, hasPack, setCharacterNames } from "./characters/registry";
 import { handOut, setLooks } from "./characters/looks";
 import type { Dept } from "./campus/departments";
 
@@ -55,10 +55,10 @@ const typing = (t: EventTarget | null) => t instanceof HTMLElement && (t.tagName
 
 export default function App() {
   const [snap, setSnap] = useState<Snapshot | null>(null);
-  // The character pack loads before the office first draws, so nobody changes looks as it arrives.
+  // The character collections load before the office first draws, so nobody changes looks as they arrive.
   const [charsReady, setCharsReady] = useState(false);
   useEffect(() => {
-    charactersReady.then(() => setCharsReady(true));
+    charactersReady().then(() => setCharsReady(true));
   }, []);
   // A folder added from a building's plot joins that department once its room appears.
   const [filing, setFiling] = useState<{ path: string; dept: Dept; at: number } | null>(null);
@@ -71,7 +71,9 @@ export default function App() {
     } else if (Date.now() - filing.at > 60_000) setFiling(null);
   }, [snap, filing]);
 
-  // Anyone without a character is handed one from the pack that nobody else is wearing, and keeps it.
+  // Anyone without a character is handed one nobody else is wearing, from a collection that hands its
+  // characters out (autoAssign), and keeps it. Saved looks are never changed, even ones whose
+  // collection isn't there now.
   const handedOut = useRef("");
   useEffect(() => {
     if (!snap || !charsReady || !hasPack()) return;
@@ -170,6 +172,8 @@ export default function App() {
   const theme = themeDef(snap.theme).id;
   setTheme(theme);
   setLooks(snap.looks);
+  // The names you gave characters.
+  setCharacterNames(snap.wardrobe?.names);
   const agent = open?.kind === "agent" ? snap.agents.find((a) => a.id === open.id) : undefined;
   const host = hostName(snap.setup);
   const openSettings = () => setOpen({ kind: "settings" });

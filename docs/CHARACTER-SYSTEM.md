@@ -1,16 +1,17 @@
 # Character system
 
-Owner: Agent 02 (Character & Asset Designer). As built on 2026-12-15.
+Owner: Agent 02 (Character & Asset Designer). As built on 2026-12-15; Phase 3 batch 1 (D38) in progress.
 
 ## What exists
 
 - **Drawn figures** (original): procedural people in `src/office/art.ts` (`figureFrames`), and the
   dogs Summer uses. Everyone without a character from a pack wears one.
-- **The user's sprite pack** (imported, local only): `scripts/import-characters.py` cuts the user's
-  sprite sheet into figures and portraits and writes `src/characters/pack/sheet.png` and
+- **The user's sprite pack** (imported, local only): the v1 importer cut the user's
+  sprite sheet into figures and portraits and wrote `src/characters/pack/sheet.png` and
   `characters.json` (`{collection, height, characters: [{id, name, body, portrait}]}`). The current
   pack has 33 characters named "Idol 01" to "Idol 33" in the collection "IDOLVERSE Crew".
-  `src/characters/pack/` is **git-ignored**: it never reaches the public repo.
+  `src/characters/pack/` is **git-ignored**: it never reaches the public repo. Importer v2 (below)
+  writes collections to the app's data folder instead; `--migrate` turns this pack into `crew`.
 - **Frames** (`src/characters/registry.ts`): from one standing pose, walk (lifted steps, mirrored
   for left), sit-and-type (top of the figure above the chair, with a typing bob) and wave, each
   outlined in the theme's outline colour; portraits for dialogs.
@@ -42,13 +43,69 @@ Every character can serve as:
 - **Campus decoration**: a standee, plush or poster placed in the world (standees exist for two
   people today).
 
-## Specifications for imported packs (current importer)
+## Importing a collection (importer v2, Phase 3 batch 1, D38)
 
-- Transparent PNG sheet; figures separated by transparent space, roughly in rows.
-- Each figure cropped to its own pixels, scaled to 40 px tall (`--height`), alpha thresholded so
-  edges stay crisp; portrait a square from the top.
-- One pose is enough; walk, sit and wave are derived. Richer packs (separate walk, sit, wave,
-  expressions) would need an importer change (Phase 3 proposal).
+In progress: the importer is built and tested; the app side (reading collections from the data
+folder, grouped gallery, rename) is being built in the same batch. Until that ships, a new collection
+won't appear in the app.
+
+**Where collections live.** Each collection is a folder in the app's data folder, on this Mac only:
+`~/Library/Application Support/com.raghav.agentoffice/characters/<collection>/`, holding
+`collection.json` and one `sheet-<hash>.png`. Nothing there is in the repo or the built app, so
+imported art never reaches GitHub. The importer refuses to write anywhere inside a git work tree
+unless that folder is git-ignored.
+
+**Add a collection** (Python 3 that comes with macOS; nothing to install):
+
+```
+python3 scripts/import-characters.py "path/to/sheet.png" --collection skzoo \
+    --name "SKZOO" --licence "Official assets from …, for my personal use on this Mac" --source "…"
+```
+
+- The input is either a **sprite sheet** (transparent background, each character in its own spot;
+  touching characters are split where they overlap least) or a **folder with one transparent PNG per
+  character** (the file name becomes the character's name, e.g. `star_girl.png` → "star girl").
+  In a folder, files with a second dot (`name.wave.png`) are skipped for now: poses come in a later
+  batch.
+- `--collection` is required: the folder name, 1 to 32 of `a-z`, `0-9`, `-`. One collection per id,
+  so a second import can't overwrite another collection.
+- **Licence note:** `--licence` is required for imported collections. Write one line in your own words
+  on where the art comes from and the terms you have it under; it is stored with the collection and
+  shown in the gallery. The team doesn't judge it. `--provenance original` (art you or the team made)
+  doesn't need one.
+- Optional: `--name` (display name; default the file or folder name), `--source` (free text),
+  `--height` (art pixels tall in the office, default 40), `--dry-run` (report only, write nothing),
+  `--out <folder>` (a different characters folder, e.g. to try it somewhere temporary).
+- Each character gets a 32 px portrait. New collections are **not** handed out automatically to
+  people without a look; you choose them in the gallery (decision 1).
+- Then press **Reload** in the gallery (C), or restart the app.
+
+**Re-importing** (updated art, more characters): run the same command with the same `--collection`.
+Every character carries a pixel signature, so the importer recognises figures even if the sheet is
+reordered, and they keep their ids and names (and so everyone's looks). New figures get new numbers;
+figures that are gone are marked **retired**: whoever wears one keeps it, but it isn't offered or
+handed out any more; if it comes back in a later import it returns with its old id. Ids are never
+reused. Flags you leave out keep their previous values (name, licence, source, height). The previous
+`collection.json` and sheet are kept as `collection.json.bak` and `sheet-….png.bak`; to undo, delete
+the new files and remove the `.bak` endings. Running the same import twice changes nothing.
+
+**Migrating today's pack** (once, done by the Lead Developer with your OK): `python3
+scripts/import-characters.py --migrate` copies `src/characters/pack/` (sheet and `characters.json`)
+into the data folder as the collection `crew` ("IDOLVERSE Crew"), with ids `s01`–`s33` and names
+unchanged, `autoAssign` on (it stays the collection handed out to people without a look) and a
+placeholder licence note (pass `--licence "…"` to write your own). Running it again changes nothing;
+it refuses to overwrite a `crew` folder that has since been changed. A dry run against the dev pack
+(to a temporary folder) reports 33 characters, `s01`–`s33`, names and rectangles unchanged.
+
+**Format 2** (`collection.json`, see `docs/specs/phase3-batch1.md`): `format`, `id`, `name`,
+`provenance`, `licence`, `source`, `imported`, `autoAssign`, `legacyIds`, `height`, `sheet`, and
+`characters: [{id, name, body, portrait, file?, sig, retired}]`. `file` (folder imports only) is the
+source file name, used to recognise a redrawn character on re-import. Full ids are
+`<collection>:<id>`; the migrated `crew` keeps bare ids (`legacyIds`).
+
+**Specifications:** each figure is cropped to its own pixels (alpha above 128), scaled by area
+averaging to `--height` px tall with edges kept crisp (each pixel solid or clear); portrait is a
+square from the top of the figure, 32 px. One pose is enough; walk, sit and wave are derived.
 
 ## Open questions for the Product Owner
 
@@ -64,9 +121,11 @@ Every character can serve as:
 - Campus sprites: kebab-case kinds in `CAMPUS_ART` (`dessert-case`, `photo-arch`); floor drawings in
   `campusFloor`.
 
-## Phase 3 proposal (awaiting approval)
+## Phase 3 proposal (first batch approved, D38)
 
-Agent 02, 2026-12-16, under D37 (proposals first). **Nothing here is built or approved.** It covers
+Agent 02, 2026-12-16, under D37 (proposals first). **C-P1 to C-P4 were approved as the first batch
+(D38, `docs/specs/phase3-batch1.md`) and are in progress; where that spec differs from this proposal,
+the spec wins.** C-P5 to C-P10 are not built or approved. It covers
 the roadmap's Phase 3 scope: collections (original vs imported, labelled), the three roles, wardrobe,
 richer animation and expressions, character names, and local support for the Product Owner's
 official SKZOO and BT21 assets (D21, D23). It builds on what exists (above) and lines up with Agent
@@ -96,7 +155,7 @@ which extra original items are earned.
 
 ### Workstreams
 
-#### C-P1. Collections and provenance labels
+#### C-P1. Collections and provenance labels (in progress, D38)
 
 - **User sees:** the Character Gallery (C) grouped by collection, each with a badge **Original** or
   **Imported · on this Mac**, its character count, and (imported) its licence note in a small info
@@ -119,7 +178,7 @@ which extra original items are earned.
   scale).
 - **Depends on:** nothing. C-P2 produces the new format.
 
-#### C-P2. Importer v2: several local packs
+#### C-P2. Importer v2: several local packs (in progress, D38: importer built and tested)
 
 - **User sees:** one command per collection; each lands in its own folder and appears in the gallery
   after a rebuild. Re-importing a collection keeps its ids, so nobody's look changes.
@@ -133,7 +192,7 @@ which extra original items are earned.
   with a clear message.
 - **Depends on:** C-P1 to show the result.
 
-#### C-P3. Local-only safeguards for official SKZOO and BT21 assets
+#### C-P3. Local-only safeguards for official SKZOO and BT21 assets (in progress, D38)
 
 - **User sees:** nothing new beyond the Imported badge and licence line; the assurance that these
   collections can't leave the Mac through the repo.
@@ -150,7 +209,7 @@ which extra original items are earned.
   files, not untracked ones elsewhere.
 - **Depends on:** C-P2.
 
-#### C-P4. Character names
+#### C-P4. Character names (in progress, D38)
 
 - **User sees:** each character's name in the gallery; a small "Rename" on the selected card. Names
   show on name tags only where a person's own name isn't shown (gallery, standees, companions).
@@ -282,7 +341,12 @@ which extra original items are earned.
   side by side in the preview).
 - **Depends on:** C-P1, C-P5 (frame set).
 
-### Importer spec (C-P2, C-P3)
+### Importer spec (C-P2, C-P3), as proposed
+
+Superseded where they differ by the approved spec (D38) and "Importing a collection" above:
+collections live in the app's data folder (not `src/characters/pack/`), the manifest is
+`collection.json` with flat fields, ids are numbered with a pixel signature (not file-name slugs),
+and poses, expressions, `mini` and anchors are not part of batch 1.
 
 ```
 python3 scripts/import-characters.py <sheet.png | folder> --collection <id>

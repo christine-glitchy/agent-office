@@ -1,10 +1,12 @@
 // Who looks like which character. Looks are saved by agent name (so they last through /clear,
 // resume and restarts), "@you" for you and "@cos" for the chief of staff. Anyone without one is
-// handed a character from the pack that nobody else is wearing, and keeps it.
+// handed a character nobody else is wearing, from a collection that hands its characters out
+// (`autoAssign`), and keeps it. A saved look whose character can't be found (its collection isn't
+// there) shows them drawn and is never replaced, so it comes back with the collection.
 
 import { type Frames, YOU, currentTheme, figureFrames, lookForAgent, portraitURL } from "../office/art";
 import { themeDef } from "../themes";
-import { CHARACTERS, DRAWN, character, hasPack, spriteFrames, spritePortrait } from "./registry";
+import { DRAWN, autoAssignIds, canonical, character, charactersGeneration, hasPack, spriteFrames, spritePortrait } from "./registry";
 
 export type Who = { name: string; role: string } | "you";
 
@@ -12,11 +14,13 @@ export type Who = { name: string; role: string } | "you";
 export const lookKey = (who: Who) => (who === "you" ? "@you" : who.role === "cos" ? "@cos" : who.name);
 
 let looks: Record<string, string> = {};
+let looksGeneration = -1;
 
 /** The saved looks, from the snapshot. Set before anything draws, like the theme. */
 export function setLooks(l: Record<string, string>) {
-  if (l !== looks) wears.clear();
+  if (l !== looks || looksGeneration !== charactersGeneration()) wears.clear();
   looks = l;
+  looksGeneration = charactersGeneration();
 }
 
 /** What each helper wears, worked out once per snapshot (and theme) rather than every frame. */
@@ -36,7 +40,7 @@ export function characterOf(who: Who) {
 }
 
 /** A key that changes whenever what someone should look like does. */
-export const lookId = (who: Who) => `${currentTheme()}:${characterOf(who)?.id ?? DRAWN}`;
+export const lookId = (who: Who) => `${currentTheme()}:${charactersGeneration()}:${characterOf(who)?.id ?? DRAWN}`;
 
 /** Everything the office needs to draw someone. */
 export function framesFor(who: Who): Frames {
@@ -60,10 +64,11 @@ function hash(s: string) {
 
 /** Characters for everyone in `keys` who hasn't got one: each gets the one their name points to,
  * or the next nobody's wearing. Once everyone's dressed, characters are shared. */
-export function handOut(keys: string[], saved: Record<string, string>, ids: string[] = CHARACTERS.map((c) => c.id)): Record<string, string> {
+export function handOut(keys: string[], saved: Record<string, string>, ids: string[] = autoAssignIds()): Record<string, string> {
   const out: Record<string, string> = {};
   if (!ids.length) return out;
-  const worn = new Set(Object.values(saved));
+  // `crew:s01` and `s01` are one character.
+  const worn = new Set(Object.values(saved).map(canonical));
   for (const key of [...keys].sort()) {
     if (saved[key] || out[key]) continue;
     const start = hash(key) % ids.length;
@@ -86,9 +91,9 @@ export function handOut(keys: string[], saved: Record<string, string>, ids: stri
  * slot. Starting from where the pair's name points, the first character nobody is wearing; once
  * every character is worn, the one it points to.
  */
-export function helperCharacter(agent: string, index: number, saved: Record<string, string>, ids: string[] = CHARACTERS.map((c) => c.id)): string | undefined {
+export function helperCharacter(agent: string, index: number, saved: Record<string, string>, ids: string[] = autoAssignIds()): string | undefined {
   if (!ids.length) return undefined;
-  const worn = new Set(Object.values(saved));
+  const worn = new Set(Object.values(saved).map(canonical));
   // The agent's earlier helpers' picks are taken too, so two helpers at one desk don't look alike.
   const taken = new Set<string>();
   for (let j = 0; j < index; j++) {
@@ -109,13 +114,13 @@ export function helperCharacter(agent: string, index: number, saved: Record<stri
 /** The pack character a helper who isn't one of the staff wears now, if any. */
 function helperWears(agent: string, index: number) {
   if (dogs() || !hasPack()) return undefined;
-  const k = `${currentTheme()}:${agent}#${index}`;
+  const k = `${currentTheme()}:${charactersGeneration()}:${agent}#${index}`;
   if (!wears.has(k)) wears.set(k, character(helperCharacter(agent, index, looks)));
   return wears.get(k);
 }
 
 /** A key that changes whenever what a helper should look like does. */
-export const helperLookId = (agent: string, index: number) => `${currentTheme()}:${helperWears(agent, index)?.id ?? DRAWN}`;
+export const helperLookId = (agent: string, index: number) => `${currentTheme()}:${charactersGeneration()}:${helperWears(agent, index)?.id ?? DRAWN}`;
 
 /** Frames for a helper who isn't one of the staff: an unworn pack character (`sprite`), or the drawn
  * figure (with no pack, and in Summer's dream house). */

@@ -123,6 +123,63 @@ pub struct Persisted {
     /// The agency game: mode, Agency Firsts and the Concert Tour.
     #[serde(default)]
     pub game: crate::game::Game,
+    /// What you've done to the characters: names you gave them (later: companions, accessories,
+    /// decor). A damaged entry is dropped on its own rather than costing the rest of the office.
+    #[serde(default, deserialize_with = "lenient")]
+    pub wardrobe: Wardrobe,
+}
+
+/// Everything about characters that's yours rather than the pack's. Every field has a default, so
+/// an office saved before it (or before a field) loads unchanged.
+#[derive(Serialize, Deserialize, Clone, Default, Debug, PartialEq)]
+#[serde(default, rename_all = "camelCase")]
+pub struct Wardrobe {
+    /// Names you gave characters, by character id ("crew:s05", or a bare legacy "s05").
+    #[serde(default, deserialize_with = "string_map")]
+    pub names: HashMap<String, String>,
+}
+
+/// The longest name you can give a character, in characters.
+pub const MAX_CHARACTER_NAME: usize = 40;
+
+/// Reads a value, or its default if it's damaged, instead of failing the whole office.json.
+fn lenient<'de, D: serde::Deserializer<'de>, T: serde::de::DeserializeOwned + Default>(d: D) -> Result<T, D::Error> {
+    let v = Value::deserialize(d)?;
+    Ok(serde_json::from_value(v).unwrap_or_default())
+}
+
+/// A map of strings, keeping the entries that are strings and dropping the rest.
+fn string_map<'de, D: serde::Deserializer<'de>>(d: D) -> Result<HashMap<String, String>, D::Error> {
+    let v = Value::deserialize(d)?;
+    Ok(match v {
+        Value::Object(m) => m.into_iter().filter_map(|(k, v)| v.as_str().map(|s| (k, s.to_string()))).collect(),
+        _ => HashMap::new(),
+    })
+}
+
+/// Names a character, or with `None` or an empty name goes back to the name in its pack. The name
+/// is trimmed and at most `MAX_CHARACTER_NAME` characters. Says whether anything changed.
+pub fn set_character_name(p: &mut Persisted, id: &str, name: Option<&str>) -> Result<bool, String> {
+    let id = id.trim();
+    let valid_id = !id.is_empty()
+        && id.len() <= 80
+        && id.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, ':' | '-' | '_'));
+    if !valid_id {
+        return Err("That isn't a character id.".into());
+    }
+    let name = name.map(str::trim).unwrap_or("");
+    if name.is_empty() {
+        return Ok(p.wardrobe.names.remove(id).is_some());
+    }
+    if name.chars().count() > MAX_CHARACTER_NAME {
+        return Err(format!("A character's name can be at most {MAX_CHARACTER_NAME} characters."));
+    }
+    if name.chars().any(char::is_control) {
+        return Err("A character's name can't contain line breaks or control characters.".into());
+    }
+    let changed = p.wardrobe.names.get(id).map(String::as_str) != Some(name);
+    p.wardrobe.names.insert(id.to_string(), name.to_string());
+    Ok(changed)
 }
 
 #[derive(Serialize, Deserialize, Clone, Default)]
@@ -327,6 +384,8 @@ pub struct Snapshot {
     pub earlier_screens: Vec<crate::screens::Screen>,
     /// The agency game, for the Agency Book, trophies and the tour.
     pub game: crate::game::GameView,
+    /// Names you gave characters and, later, the rest of the wardrobe.
+    pub wardrobe: Wardrobe,
 }
 
 #[derive(Serialize, Clone)]
@@ -1341,6 +1400,7 @@ impl Office {
             room_styles: self.p.room_styles.clone(),
             looks: self.p.looks.clone(),
             game: self.p.game.view(),
+            wardrobe: self.p.wardrobe.clone(),
             usage: self.live.usage.clone(),
             mcp: self.live.mcp_servers.clone(),
             briefing: self.p.briefing.clone(),
@@ -1844,6 +1904,61 @@ mod tests {
         assert_eq!(snap["game"]["welcomed"], true);
         assert!(snap["game"]["milestones"].is_object() && snap["game"]["tour"].is_object() && snap["game"]["visited"].is_array());
         std::fs::remove_dir_all(dir).ok();
+    }
+
+    #[test]
+    fn an_office_loads_with_and_without_a_wardrobe() {
+        let dir = std::env::temp_dir().join(format!("ao-office-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        // Saved before the wardrobe: loads unchanged, with an empty one.
+        std::fs::write(dir.join("office.json"), r#"{"cosName":"Raggy","looks":{"@you":"s01"}}"#).unwrap();
+        let o = Office::load(dir.clone());
+        assert_eq!(o.p.looks["@you"], "s01");
+        assert_eq!(o.p.wardrobe, Wardrobe::default());
+        assert_eq!(serde_json::to_value(o.snapshot()).unwrap()["wardrobe"], json!({"names": {}}));
+        // With names, round trip.
+        std::fs::write(dir.join("office.json"), r#"{"cosName":"Raggy","wardrobe":{"names":{"crew:s05":"Mina","s01":"Jo"}}}"#).unwrap();
+        let mut o = Office::load(dir.clone());
+        assert_eq!(o.p.wardrobe.names["crew:s05"], "Mina");
+        assert_eq!(set_character_name(&mut o.p, "s01", None), Ok(true));
+        o.save();
+        let o = Office::load(dir.clone());
+        assert_eq!(o.p.wardrobe.names.len(), 1);
+        assert_eq!(serde_json::to_value(o.snapshot()).unwrap()["wardrobe"]["names"]["crew:s05"], "Mina");
+        // A damaged wardrobe costs only itself, and a damaged name only that name.
+        std::fs::write(dir.join("office.json"), r#"{"cosName":"Raggy","wardrobe":{"names":{"a":"Ann","b":7}}}"#).unwrap();
+        let o = Office::load(dir.clone());
+        assert_eq!(o.p.cos_name, "Raggy");
+        assert_eq!(o.p.wardrobe.names, HashMap::from([("a".to_string(), "Ann".to_string())]));
+        for bad in [r#""wardrobe":[1]"#, r#""wardrobe":"x""#, r#""wardrobe":{"names":3}"#, r#""wardrobe":null"#] {
+            std::fs::write(dir.join("office.json"), format!(r#"{{"cosName":"Raggy",{bad}}}"#)).unwrap();
+            let o = Office::load(dir.clone());
+            assert_eq!(o.p.cos_name, "Raggy", "{bad}");
+            assert_eq!(o.p.wardrobe, Wardrobe::default(), "{bad}");
+        }
+        std::fs::remove_dir_all(dir).ok();
+    }
+
+    #[test]
+    fn naming_a_character() {
+        let mut p = Persisted::default();
+        assert_eq!(set_character_name(&mut p, "crew:s05", Some("  Mina  ")), Ok(true));
+        assert_eq!(p.wardrobe.names["crew:s05"], "Mina");
+        assert_eq!(set_character_name(&mut p, "crew:s05", Some("Mina")), Ok(false), "unchanged");
+        // Exactly 40 characters (multi-byte ones count once) is fine; 41 isn't.
+        let forty: String = "é".repeat(40);
+        assert_eq!(set_character_name(&mut p, "s01", Some(&forty)), Ok(true));
+        assert!(set_character_name(&mut p, "s01", Some(&"a".repeat(41))).is_err());
+        assert_eq!(p.wardrobe.names["s01"], forty, "a refused name leaves the old one");
+        assert!(set_character_name(&mut p, "s01", Some("two\nlines")).is_err());
+        assert!(set_character_name(&mut p, "", Some("x")).is_err());
+        assert!(set_character_name(&mut p, "../x", Some("x")).is_err());
+        // Empty or None goes back to the pack's name.
+        assert_eq!(set_character_name(&mut p, "s01", Some("   ")), Ok(true));
+        assert!(!p.wardrobe.names.contains_key("s01"));
+        assert_eq!(set_character_name(&mut p, "crew:s05", None), Ok(true));
+        assert_eq!(set_character_name(&mut p, "crew:s05", None), Ok(false));
+        assert!(p.wardrobe.names.is_empty());
     }
 
     #[test]

@@ -10,6 +10,57 @@ import App from "../App";
 import { setScreenBase } from "../api";
 import type { Agent, CosRequest, GameMode, GameView, Room, Snapshot } from "../api";
 import { AREAS, CITIES, STOPS } from "../game/achievements";
+import { canvas, figureFrames, lookForAgent } from "./art";
+import type { RawPack } from "../characters/manifest";
+
+// Character collections. The app reads them from the app data folder through `character_packs`;
+// here, the dev pack in src/characters/pack/ (if this Mac has one; this file is the preview's own
+// entry, so it never reaches `dist/`) stands in as the legacy `crew` collection, plus a small
+// collection drawn by the office itself, to show more than one. `?packs=none` shows the empty
+// gallery; `?packs=dev` only the dev pack.
+const devJson = import.meta.glob<unknown>("../characters/pack/characters.json", { eager: true, import: "default" });
+const devSheet = import.meta.glob<string>("../characters/pack/sheet.png", { eager: true, query: "?url", import: "default" });
+
+/** An original collection: the office's own drawn figures, cut into a sheet. */
+function sampleCollection(): RawPack {
+  const figs = Array.from({ length: 6 }, (_, i) => figureFrames(lookForAgent({ name: `sample-${i}`, role: "worker" }))["down-0"]);
+  const w = Math.max(...figs.map((f) => f.width));
+  const h = Math.max(...figs.map((f) => f.height));
+  const [sheet, g] = canvas(w * figs.length, h);
+  figs.forEach((f, i) => g.drawImage(f, i * w, h - f.height));
+  return {
+    folder: "office-originals",
+    sheets: { "sheet.png": sheet.toDataURL() },
+    manifest: {
+      format: 2,
+      id: "office-originals",
+      name: "Office originals",
+      provenance: "original",
+      source: "Drawn by the office (preview sample)",
+      autoAssign: false,
+      height: h,
+      sheet: "sheet.png",
+      characters: figs.map((_, i) => ({
+        id: `o${String(i + 1).padStart(2, "0")}`,
+        name: `Original ${i + 1}`,
+        body: [i * w, 0, w, h],
+        portrait: [i * w, 0, w, Math.min(w, h)],
+        retired: i === 5,
+      })),
+    },
+  };
+}
+
+function characterPacks(): RawPack[] {
+  const which = new URLSearchParams(location.search).get("packs") ?? "two";
+  if (which === "none") return [];
+  const out: RawPack[] = [];
+  const json = Object.values(devJson)[0];
+  const sheet = Object.values(devSheet)[0];
+  if (json && sheet) out.push({ folder: "crew", manifest: json, sheets: { "sheet.png": sheet } });
+  if (which !== "dev") out.push(sampleCollection());
+  return out;
+}
 
 // Screens come from the kit's examples here, not the office's screen:// scheme.
 setScreenBase("/_office/");
@@ -223,6 +274,7 @@ const snap: Snapshot = {
   theme: params.get("theme") ?? "dream",
   roomStyles: {},
   looks: {},
+  wardrobe: { names: {} },
   briefing: {
     summary: "Three things need you; everyone else is moving.",
     at: Date.now() - 120_000,
@@ -323,6 +375,17 @@ mockIPC(
     if (character) next[who] = character;
     else delete next[who];
     snap.looks = next;
+    emit("snapshot", { ...snap });
+    return null;
+  }
+  if (cmd === "character_packs") return characterPacks();
+  if (cmd === "set_character_name") {
+    const { id, name } = args as { id: string; name: string | null };
+    const names = { ...snap.wardrobe.names };
+    const n = (name ?? "").trim().slice(0, 40);
+    if (n) names[id] = n;
+    else delete names[id];
+    snap.wardrobe = { ...snap.wardrobe, names };
     emit("snapshot", { ...snap });
     return null;
   }

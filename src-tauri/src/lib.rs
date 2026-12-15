@@ -7,6 +7,7 @@ mod links;
 mod mcp;
 mod office;
 mod orca;
+mod packs;
 mod pty;
 mod screens;
 mod skills;
@@ -1297,6 +1298,27 @@ async fn game_event(sh: State<'_, Shared>, kind: String, detail: String) -> Res<
     Ok(view)
 }
 
+/// The character collections in `characters/` in the app data folder, each its collection.json and
+/// its sheets as data URLs. Read when asked (start, Reload), never from the snapshot.
+#[tauri::command]
+async fn character_packs(sh: State<'_, Shared>) -> Res<Vec<packs::Pack>> {
+    let data_dir = sh.office.lock().await.data_dir.clone();
+    tauri::async_runtime::spawn_blocking(move || packs::list(&data_dir)).await.map_err(err)
+}
+
+/// Names a character (by id, "crew:s05" or a bare legacy "s05"); no name or an empty one goes back
+/// to the name in its pack.
+#[tauri::command]
+async fn set_character_name(sh: State<'_, Shared>, id: String, name: Option<String>) -> Res<()> {
+    let mut o = sh.office.lock().await;
+    if office::set_character_name(&mut o.p, &id, name.as_deref())? {
+        o.save();
+        drop(o);
+        sh.nudge();
+    }
+    Ok(())
+}
+
 /// Gives characters to people who don't have one yet; anyone who has one keeps it.
 #[tauri::command]
 async fn assign_looks(sh: State<'_, Shared>, looks: std::collections::HashMap<String, String>) -> Res<()> {
@@ -2185,6 +2207,8 @@ pub fn run() {
             set_room_style,
             set_look,
             assign_looks,
+            character_packs,
+            set_character_name,
             set_game_mode,
             game_event,
             save_attachment,

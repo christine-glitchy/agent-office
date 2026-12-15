@@ -237,6 +237,57 @@ export interface Snapshot {
   earlierScreens: Screen[];
   /** The agency game: its mode, achievements and tour. */
   game: GameView;
+  /** What you've done to characters: the names you gave them. */
+  wardrobe: Wardrobe;
+}
+
+/** Everything about characters that's yours rather than a pack's (later: companions, accessories, decor). */
+export interface Wardrobe {
+  /** Names you gave characters, by character id ("crew:s05", or a bare legacy "s05"). */
+  names: Record<string, string>;
+}
+
+/** A character in a collection.json (format 2). Extra fields the importer writes are passed through. */
+export interface PackCharacter {
+  id: string;
+  name: string;
+  /** [x, y, w, h] on the sheet. */
+  body: [number, number, number, number];
+  portrait: [number, number, number, number];
+  sig?: string;
+  /** Still resolvable for people wearing it, but not offered or handed out. */
+  retired?: boolean;
+  /** This character's own sheet, when not the collection's `sheet`. */
+  sheet?: string;
+  [key: string]: unknown;
+}
+
+/** A collection.json (format 2) as the backend read it. */
+export interface PackManifest {
+  format: 2;
+  /** The folder name, [a-z0-9-]{1,32}. */
+  id: string;
+  name?: string;
+  /** Always set by the backend: missing or unknown is "imported". */
+  provenance: "original" | "imported";
+  licence?: string;
+  source?: string;
+  imported?: string;
+  autoAssign?: boolean;
+  /** Ids are also valid bare ("s01"); only the migrated legacy pack. */
+  legacyIds?: boolean;
+  height?: number;
+  sheet?: string;
+  sheets?: string[];
+  characters: PackCharacter[];
+  [key: string]: unknown;
+}
+
+/** A character collection from the app data folder's characters/<id>/. */
+export interface Pack {
+  manifest: PackManifest;
+  /** "data:image/png;base64,…" for each sheet the manifest names, by file name. */
+  sheets: Record<string, string>;
 }
 
 export interface LinkItem {
@@ -314,6 +365,10 @@ export const api = {
   setLook: (who: string, character: string) => invoke<void>("set_look", { who, character }),
   /** Gives characters to people who haven't got one; anyone who has keeps theirs. */
   assignLooks: (looks: Record<string, string>) => invoke<void>("assign_looks", { looks }),
+  /** The character collections in the app data folder (read at start and on Reload, never per snapshot). */
+  characterPacks: () => invoke<Pack[]>("character_packs"),
+  /** Names a character (trimmed, at most 40 characters); null or "" goes back to the pack's name. */
+  setCharacterName: (id: string, name: string | null) => invoke<void>("set_character_name", { id, name }),
   moveRoom: (roomId: string, delta: number) => invoke<void>("move_room", { roomId, delta }),
   work: (agentId: string) => invoke<WorkEvent[]>("work", { agentId }),
   helpers: (agentId: string) => invoke<Helper[]>("helpers", { agentId }),

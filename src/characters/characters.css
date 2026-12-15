@@ -110,3 +110,145 @@
   outline: 2px solid var(--accent-strong);
   outline-offset: 1px;
 }
+
+/* Collections: a heading with where they came from, a rename pencil on each card. */
+
+.chars-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-2);
+  margin: 0 0 var(--s-2h);
+}
+
+.chars-collection {
+  margin-top: var(--s-4);
+}
+
+.chars-col-head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--s-2);
+}
+
+.chars-chip {
+  display: inline-block;
+  padding: 1px var(--s-2);
+  border-radius: var(--r-pill);
+  font-size: var(--t-xs);
+  font-weight: var(--w-semi);
+  line-height: 1.5;
+  border: 1px solid var(--line);
+}
+
+.chars-chip.original {
+  background: var(--done-tint);
+  color: var(--done-ink);
+  border-color: var(--done-edge);
+}
+
+.chars-chip.imported {
+  background: var(--kind-violet);
+  color: var(--kind-violet-ink);
+}
+
+.chars-count {
+  font-weight: var(--w-regular);
+  font-size: var(--t-xs);
+}
+
+.chars-card-wrap {
+  position: relative;
+  display: flex;
+}
+
+.chars-card-wrap > .chars-card {
+  flex: 1;
+  min-width: 0;
+}
+
+.chars-card b {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.chars-name-placeholder {
+  height: 1.4em;
+}
+
+.chars-pencil {
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border-radius: var(--r-pill);
+  border: 1px solid var(--line);
+  background: var(--paper);
+  color: var(--ink-2);
+  opacity: 0;
+  transition: opacity var(--dur-fast) var(--ease-soft);
+}
+
+.chars-pencil svg {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.3;
+  stroke-linejoin: round;
+}
+
+.chars-card-wrap:hover .chars-pencil,
+.chars-pencil:focus-visible {
+  opacity: 1;
+}
+
+.chars-pencil:hover {
+  color: var(--ink);
+  border-color: var(--ink-3);
+}
+
+/* Over the card's name, the width of the card. */
+.chars-rename {
+  position: absolute;
+  left: 6px;
+  right: 6px;
+  top: 98px;
+  height: 22px;
+  padding: 0 6px;
+  border-radius: var(--r-sm);
+  border: 1px solid var(--accent-strong);
+  background: var(--paper);
+  color: var(--ink);
+  font: inherit;
+  font-size: 12px;
+  font-weight: var(--w-semi);
+  text-align: center;
+}
+
+.chars-empty {
+  margin-top: var(--s-3);
+  padding: var(--s-3) var(--s-3h);
+  border-radius: var(--r-md);
+  border: 1px dashed var(--line);
+  background: var(--paper-2);
+}
+
+.chars-empty p {
+  margin: var(--s-2) 0 0;
+}
+
+.chars-empty code {
+  overflow-wrap: anywhere;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .chars-pencil {
+    transition: none;
+  }
+}
