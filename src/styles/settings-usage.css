@@ -5,7 +5,7 @@
 }
 
 .bar-btn.setup {
-  color: #ffd6cf;
+  color: var(--needs-on-glass);
 }
 
 .portrait.t-empty circle {
@@ -13,56 +13,56 @@
 }
 
 .setting {
-  padding-bottom: 14px;
+  padding-bottom: var(--s-5);
 }
 
 .setting + .setting {
   border-top: 1px solid var(--line);
-  padding-top: 14px;
+  padding-top: var(--s-5);
 }
 
 .setting h3 {
-  margin: 0 0 6px;
-  font-size: 14px;
-  font-weight: 680;
+  margin: 0 0 var(--s-2h);
+  font-size: var(--t-md);
+  font-weight: var(--w-semi);
 }
 
 .setting p {
-  margin: 0 0 8px;
-  font-size: 13.5px;
+  margin: 0 0 var(--s-3);
+  font-size: var(--t-md);
   line-height: 1.5;
   color: var(--ink-2);
 }
 
 .setting code {
-  font-size: 12px;
+  font-size: var(--t-sm);
   background: var(--paper-2);
-  padding: 1px 4px;
-  border-radius: 4px;
+  padding: 1px var(--s-2);
+  border-radius: var(--r-sm);
 }
 
 .setting .warn {
   color: var(--red);
-  font-weight: 600;
+  font-weight: var(--w-semi);
 }
 
 .seg {
   display: inline-flex;
-  gap: 2px;
-  padding: 3px;
-  margin-bottom: 8px;
-  border-radius: 9px;
+  gap: var(--s-1);
+  padding: var(--s-2);
+  margin-bottom: var(--s-3);
+  border-radius: var(--r-md);
   background: var(--paper-2);
 }
 
 .seg button {
   border: 0;
-  border-radius: 7px;
-  padding: 5px 12px;
+  border-radius: var(--r-md);
+  padding: var(--s-2h) var(--s-4);
   background: none;
   color: var(--ink-2);
-  font-size: 13px;
-  font-weight: 600;
+  font-size: var(--t-md);
+  font-weight: var(--w-semi);
 }
 
 .seg button[aria-pressed="true"] {
@@ -74,10 +74,10 @@
 .password-row,
 .name-row {
   display: flex;
-  gap: 8px;
+  gap: var(--s-3);
 }
 .name-row {
-  margin-bottom: 8px;
+  margin-bottom: var(--s-3);
 }
 
 .password-row input,
@@ -85,12 +85,12 @@
   flex: 1;
   min-width: 0;
   border: 1.5px solid var(--line);
-  border-radius: 8px;
-  padding: 7px 10px;
+  border-radius: var(--r-md);
+  padding: var(--s-3) var(--s-3h);
   background: var(--paper);
   color: var(--ink);
   font: inherit;
-  font-size: 13.5px;
+  font-size: var(--t-md);
 }
 
 .password-row input:focus-visible,
@@ -100,14 +100,14 @@
 }
 
 .notice > .btn {
-  margin-top: 14px;
+  margin-top: var(--s-5);
 }
 
 .notice-actions {
   display: flex;
   justify-content: flex-end;
-  gap: 8px;
-  margin-top: 14px;
+  gap: var(--s-3);
+  margin-top: var(--s-5);
 }
 
 /* ---- chief of staff: answers, cancelling, files --------------------------------------- */
@@ -126,18 +126,18 @@ blockquote {
 
 blockquote .link-more {
   display: block;
-  margin-top: 4px;
+  margin-top: var(--s-2);
 }
 
 .ask-files {
-  margin: -2px 0 8px;
-  font-size: 12px;
+  margin: calc(var(--s-1) * -1) 0 var(--s-3);
+  font-size: var(--t-sm);
   color: var(--ink-3);
   overflow-wrap: anywhere;
 }
 
 .ask-answer {
-  margin-top: 10px;
+  margin-top: var(--s-3h);
 }
 
 .ask-answer .composer {
@@ -146,21 +146,21 @@ blockquote .link-more {
 
 .inflight {
   list-style: none;
-  margin: 0 0 12px;
+  margin: 0 0 var(--s-4);
   padding: 0;
   display: grid;
-  gap: 4px;
+  gap: var(--s-2);
 }
 
 .inflight li {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: var(--s-3h);
   min-width: 0;
-  padding: 6px 6px 6px 12px;
-  border-radius: 10px;
+  padding: var(--s-2h) var(--s-2h) var(--s-2h) var(--s-4);
+  border-radius: var(--r-lg);
   background: var(--paper-2);
-  font-size: 13px;
+  font-size: var(--t-md);
 }
 
 .inflight-text {
@@ -179,19 +179,19 @@ blockquote .link-more {
 /* ---- Claude usage and accounts --------------------------------------------------------- */
 
 .usage-btn {
-  gap: 8px;
-  padding-right: 11px;
+  gap: var(--s-3);
+  padding-right: var(--s-4);
   font-variant-numeric: tabular-nums;
 }
 
 .usage-btn .dim,
 .usage-panel .dim {
   color: var(--on-glass-2);
-  font-weight: 500;
+  font-weight: var(--w-regular);
 }
 
 .usage-acct {
-  padding-right: 8px;
+  padding-right: var(--s-3);
   box-shadow: inset -1px 0 0 var(--glass-hi);
 }
 
@@ -199,8 +199,8 @@ blockquote .link-more {
   display: inline-block;
   width: 34px;
   height: 6px;
-  border-radius: 3px;
-  background: rgba(255, 255, 255, 0.14);
+  border-radius: var(--r-sm);
+  background: var(--wash-4);
   overflow: hidden;
   flex: none;
 }
@@ -208,7 +208,7 @@ blockquote .link-more {
 .meter i {
   display: block;
   height: 100%;
-  border-radius: 3px;
+  border-radius: var(--r-sm);
   background: var(--working);
 }
 
@@ -228,29 +228,29 @@ blockquote .link-more {
   max-height: calc(100% - 140px);
   overflow-y: auto;
   scrollbar-width: thin;
-  border-radius: 12px;
-  padding: 10px 12px 12px;
+  border-radius: var(--r-lg);
+  padding: var(--s-3h) var(--s-4) var(--s-4);
   z-index: 5;
   background: var(--glass);
   color: var(--on-glass);
   -webkit-backdrop-filter: blur(10px);
   backdrop-filter: blur(10px);
-  box-shadow: inset 0 0 0 1px var(--glass-hi);
+  box-shadow: var(--glass-ring);
   font-variant-numeric: tabular-nums;
-  animation: rise 0.14s ease-out;
+  animation: rise var(--dur) ease-out;
 }
 
 .usage-panel header {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  margin-bottom: 6px;
+  margin-bottom: var(--s-2h);
 }
 
 .usage-panel h2 {
   margin: 0;
-  font-size: 13px;
-  font-weight: 650;
+  font-size: var(--t-md);
+  font-weight: var(--w-semi);
   color: var(--on-glass-2);
 }
 
@@ -260,13 +260,13 @@ blockquote .link-more {
   width: 26px;
   height: 26px;
   border: 0;
-  border-radius: 7px;
+  border-radius: var(--r-md);
   background: none;
   color: var(--on-glass);
 }
 
 .usage-panel .refresh:hover {
-  background: rgba(255, 255, 255, 0.1);
+  background: var(--wash-3);
 }
 
 .usage-panel .refresh path {
@@ -288,22 +288,22 @@ blockquote .link-more {
 }
 
 .usage-panel section {
-  padding: 9px 10px;
-  border-radius: 9px;
-  margin-top: 6px;
-  box-shadow: inset 0 0 0 1px var(--glass-hi);
+  padding: var(--s-3h) var(--s-3h);
+  border-radius: var(--r-md);
+  margin-top: var(--s-2h);
+  box-shadow: var(--glass-ring);
 }
 
 .usage-panel section.active {
-  background: rgba(255, 255, 255, 0.06);
+  background: var(--wash-1);
 }
 
 .acct {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
-  margin-bottom: 7px;
+  gap: var(--s-3h);
+  margin-bottom: var(--s-3);
 }
 
 .acct-name {
@@ -312,12 +312,12 @@ blockquote .link-more {
 }
 
 .acct-name b {
-  font-size: 13.5px;
-  font-weight: 650;
+  font-size: var(--t-md);
+  font-weight: var(--w-semi);
 }
 
 .acct-name span {
-  font-size: 11.5px;
+  font-size: var(--t-sm);
   color: var(--on-glass-2);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -325,19 +325,19 @@ blockquote .link-more {
 }
 
 .in-use {
-  font-size: 11.5px;
-  font-weight: 600;
-  color: #9fd6b3;
+  font-size: var(--t-sm);
+  font-weight: var(--w-semi);
+  color: var(--done-on-glass);
 }
 
 .usage-panel .switch {
   border: 0;
-  border-radius: 7px;
-  padding: 5px 11px;
+  border-radius: var(--r-md);
+  padding: var(--s-2h) var(--s-4);
   background: var(--on-glass);
   color: var(--ink);
-  font-size: 12px;
-  font-weight: 650;
+  font-size: var(--t-sm);
+  font-weight: var(--w-semi);
 }
 
 .usage-panel .switch:disabled {
@@ -349,15 +349,15 @@ blockquote .link-more {
   margin: 0;
   padding: 0;
   display: grid;
-  gap: 5px;
-  font-size: 12px;
+  gap: var(--s-2h);
+  font-size: var(--t-sm);
 }
 
 .usage-rows li {
   display: grid;
   grid-template-columns: 112px 34px 1fr;
   align-items: center;
-  gap: 8px;
+  gap: var(--s-3);
 }
 
 .row-label {
@@ -366,18 +366,18 @@ blockquote .link-more {
 
 .usage-panel p {
   margin: 0;
-  font-size: 12px;
+  font-size: var(--t-sm);
 }
 
 .usage-panel .usage-foot {
-  margin-top: 10px;
+  margin-top: var(--s-3h);
   color: var(--on-glass-2);
   line-height: 1.45;
 }
 
 .usage-error {
   color: var(--error-on-glass);
-  font-size: 12px;
+  font-size: var(--t-sm);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -390,18 +390,18 @@ blockquote .link-more {
 
 .ask-form {
   display: grid;
-  gap: 14px;
-  margin-bottom: 12px;
-  padding: 12px 14px 14px;
-  border-radius: 12px;
-  border: 1.5px solid rgba(196, 70, 58, 0.45);
-  background: #fbe9e5;
+  gap: var(--s-5);
+  margin-bottom: var(--s-4);
+  padding: var(--s-4) var(--s-5) var(--s-5);
+  border-radius: var(--r-lg);
+  border: 1.5px solid var(--needs-line);
+  background: var(--needs-fill);
 }
 
 .ask-title {
   margin: 0;
-  font-size: 12.5px;
-  font-weight: 700;
+  font-size: var(--t-sm);
+  font-weight: var(--w-bold);
   color: var(--red);
 }
 
@@ -414,47 +414,47 @@ blockquote .link-more {
 
 .ask-q legend {
   padding: 0;
-  margin-bottom: 8px;
-  font-size: 15px;
-  font-weight: 620;
+  margin-bottom: var(--s-3);
+  font-size: var(--t-lg);
+  font-weight: var(--w-semi);
   line-height: 1.4;
 }
 
 .ask-header {
   display: inline-block;
-  margin-right: 8px;
-  padding: 1px 7px;
-  border-radius: 5px;
+  margin-right: var(--s-3);
+  padding: 1px var(--s-3);
+  border-radius: var(--r-sm);
   background: var(--paper);
   color: var(--ink-2);
-  font-size: 11.5px;
-  font-weight: 650;
+  font-size: var(--t-sm);
+  font-weight: var(--w-semi);
   vertical-align: 2px;
 }
 
 .ask-options {
   display: grid;
-  gap: 6px;
+  gap: var(--s-2h);
 }
 
 .ask-opt {
   display: grid;
-  gap: 2px;
+  gap: var(--s-1);
   text-align: left;
-  padding: 8px 12px;
+  padding: var(--s-3) var(--s-4);
   border: 1.5px solid var(--line);
-  border-radius: 10px;
+  border-radius: var(--r-lg);
   background: var(--paper);
   color: var(--ink);
 }
 
 .ask-opt b {
-  font-size: 13.5px;
-  font-weight: 650;
+  font-size: var(--t-md);
+  font-weight: var(--w-semi);
 }
 
 .ask-opt span {
-  font-size: 12.5px;
+  font-size: var(--t-sm);
   line-height: 1.45;
   color: var(--ink-2);
 }
@@ -465,20 +465,20 @@ blockquote .link-more {
 
 .ask-opt.on {
   border-color: var(--ink);
-  box-shadow: 0 2px 0 var(--ink);
-  background: #fff6e4;
+  box-shadow: 0 var(--press) 0 var(--ink);
+  background: var(--card)6e4;
 }
 
 .ask-own {
   width: 100%;
-  margin-top: 6px;
+  margin-top: var(--s-2h);
   border: 1.5px solid var(--line);
-  border-radius: 8px;
-  padding: 7px 10px;
+  border-radius: var(--r-md);
+  padding: var(--s-3) var(--s-3h);
   background: var(--paper);
   color: var(--ink);
   font: inherit;
-  font-size: 13.5px;
+  font-size: var(--t-md);
 }
 
 .ask-own:focus-visible,
@@ -494,7 +494,7 @@ blockquote .link-more {
 }
 
 .conn-btn {
-  padding-right: 11px;
+  padding-right: var(--s-4);
 }
 
 .conn-panel {
@@ -504,34 +504,34 @@ blockquote .link-more {
 .conn-reconnect,
 .conn-add-btn {
   border: 0;
-  border-radius: 7px;
-  padding: 5px 10px;
-  background: rgba(255, 255, 255, 0.1);
+  border-radius: var(--r-md);
+  padding: var(--s-2h) var(--s-3h);
+  background: var(--wash-3);
   color: var(--on-glass);
-  font-size: 12px;
-  font-weight: 600;
+  font-size: var(--t-sm);
+  font-weight: var(--w-semi);
 }
 
 .conn-reconnect:hover,
 .conn-add-btn:hover {
-  background: rgba(255, 255, 255, 0.16);
+  background: var(--wash-4);
 }
 
 .conn-list {
   list-style: none;
-  margin: 4px 0 0;
+  margin: var(--s-2) 0 0;
   padding: 0;
   display: grid;
-  gap: 2px;
+  gap: var(--s-1);
 }
 
 .conn-list li {
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 7px 8px;
-  border-radius: 8px;
-  font-size: 12.5px;
+  gap: var(--s-3h);
+  padding: var(--s-3) var(--s-3);
+  border-radius: var(--r-md);
+  font-size: var(--t-sm);
 }
 
 .conn-list li.bad {
@@ -545,8 +545,8 @@ blockquote .link-more {
 }
 
 .conn-text b {
-  font-size: 13px;
-  font-weight: 650;
+  font-size: var(--t-md);
+  font-weight: var(--w-semi);
 }
 
 .conn-text span {
@@ -556,67 +556,67 @@ blockquote .link-more {
 
 .usage-panel .conn-idle,
 .usage-panel .conn-notice {
-  margin-top: 8px;
+  margin-top: var(--s-3);
   color: var(--on-glass-2);
   line-height: 1.45;
 }
 
 .usage-panel .conn-notice {
-  color: #9fd6b3;
+  color: var(--done-on-glass);
 }
 
 .conn-add-btn {
-  margin-top: 10px;
+  margin-top: var(--s-3h);
 }
 
 .conn-add {
-  margin-top: 10px;
-  padding-top: 10px;
+  margin-top: var(--s-3h);
+  padding-top: var(--s-3h);
   box-shadow: inset 0 1px 0 var(--glass-hi);
 }
 
 .conn-presets {
   display: flex;
   flex-wrap: wrap;
-  gap: 5px;
-  margin: 8px 0;
+  gap: var(--s-2h);
+  margin: var(--s-3) 0;
 }
 
 .conn-presets button,
 .conn-custom button {
   border: 0;
-  border-radius: 7px;
-  padding: 5px 10px;
+  border-radius: var(--r-md);
+  padding: var(--s-2h) var(--s-3h);
   background: var(--on-glass);
   color: var(--ink);
-  font-size: 12px;
-  font-weight: 650;
+  font-size: var(--t-sm);
+  font-weight: var(--w-semi);
 }
 
 .conn-presets button:disabled {
-  background: rgba(255, 255, 255, 0.1);
+  background: var(--wash-3);
   color: var(--on-glass-2);
 }
 
 .conn-presets button span {
-  font-weight: 500;
+  font-weight: var(--w-regular);
 }
 
 .conn-custom {
   display: flex;
-  gap: 6px;
+  gap: var(--s-2h);
 }
 
 .conn-custom input {
   min-width: 0;
   flex: 1;
   border: 1px solid var(--glass-hi);
-  border-radius: 7px;
-  padding: 5px 8px;
-  background: rgba(255, 255, 255, 0.06);
+  border-radius: var(--r-md);
+  padding: var(--s-2h) var(--s-3);
+  background: var(--wash-1);
   color: var(--on-glass);
   font: inherit;
-  font-size: 12.5px;
+  font-size: var(--t-sm);
 }
 
 .conn-custom input:first-child {
@@ -631,23 +631,23 @@ blockquote .link-more {
 /* ---- replies without a brief ------------------------------------------------------------ */
 
 .question-line {
-  margin: 8px 0 0;
-  padding-left: 10px;
-  border-left: 2px solid rgba(196, 70, 58, 0.45);
-  font-size: 14px;
+  margin: var(--s-3) 0 0;
+  padding-left: var(--s-3h);
+  border-left: 2px solid var(--needs-line);
+  font-size: var(--t-md);
   line-height: 1.45;
 }
 
 .brief .link-more {
   display: block;
-  margin-top: 8px;
+  margin-top: var(--s-3);
 }
 
 .brief-full {
-  margin-top: 10px;
-  padding-top: 10px;
+  margin-top: var(--s-3h);
+  padding-top: var(--s-3h);
   border-top: 1px solid var(--line);
-  font-size: 13.5px;
+  font-size: var(--t-md);
 }
 
 /* ---- send feedback ---------------------------------------------------------------------- */
@@ -655,9 +655,9 @@ blockquote .link-more {
 .send-status {
   display: flex;
   align-items: center;
-  gap: 7px;
-  margin: 6px 2px 0;
-  font-size: 12.5px;
+  gap: var(--s-3);
+  margin: var(--s-2h) var(--s-1) 0;
+  font-size: var(--t-sm);
   color: var(--ink-3);
 }
 
@@ -668,8 +668,8 @@ blockquote .link-more {
 /* ---- naming and bringing back sessions -------------------------------------------------- */
 
 .task .link-btn {
-  margin-left: 8px;
-  font-size: 12px;
+  margin-left: var(--s-3);
+  font-size: var(--t-sm);
   color: var(--ink-3);
 }
 
@@ -686,22 +686,22 @@ blockquote .link-more {
 .session-rename input {
   width: min(320px, 100%);
   border: 1.5px solid var(--line);
-  border-radius: 7px;
-  padding: 3px 8px;
+  border-radius: var(--r-md);
+  padding: var(--s-2) var(--s-3);
   background: var(--paper);
   color: var(--ink);
   font: inherit;
-  font-size: 12.5px;
+  font-size: var(--t-sm);
 }
 
 .saved-list {
-  margin-bottom: 14px;
+  margin-bottom: var(--s-5);
 }
 
 .saved-list h3 {
-  margin: 0 0 6px;
-  font-size: 12px;
-  font-weight: 650;
+  margin: 0 0 var(--s-2h);
+  font-size: var(--t-sm);
+  font-weight: var(--w-semi);
   color: var(--ink-3);
 }
 
@@ -710,28 +710,28 @@ blockquote .link-more {
   margin: 0;
   padding: 0;
   display: grid;
-  gap: 6px;
+  gap: var(--s-2h);
 }
 
 .saved-list li {
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 8px 8px 8px 12px;
-  border-radius: 10px;
+  gap: var(--s-3);
+  padding: var(--s-3) var(--s-3) var(--s-3) var(--s-4);
+  border-radius: var(--r-lg);
   background: var(--paper-2);
 }
 
 .saved-list li > span {
   flex: 1;
   min-width: 0;
-  font-size: 13.5px;
+  font-size: var(--t-md);
 }
 
 .saved-list em,
 .hidden-rooms li em {
   font-style: normal;
-  font-size: 12px;
+  font-size: var(--t-sm);
   color: var(--ink-3);
 }
 
@@ -742,31 +742,31 @@ blockquote .link-more {
 /* ---- the chief of staff's rundown -------------------------------------------------------- */
 
 .rundown {
-  margin-bottom: 14px;
+  margin-bottom: var(--s-5);
 }
 
 .rundown header {
   display: flex;
   align-items: baseline;
-  gap: 10px;
-  margin-bottom: 6px;
+  gap: var(--s-3h);
+  margin-bottom: var(--s-2h);
 }
 
 .rundown h3 {
   margin: 0;
-  font-size: 14px;
-  font-weight: 680;
+  font-size: var(--t-md);
+  font-weight: var(--w-semi);
 }
 
 .rundown header .quiet {
   flex: 1;
-  font-size: 12px;
+  font-size: var(--t-sm);
 }
 
 .rundown .link-btn,
 .ri .link-btn {
   color: var(--ink-3);
-  font-size: 12px;
+  font-size: var(--t-sm);
 }
 
 .rundown .link-btn:hover,
@@ -775,8 +775,8 @@ blockquote .link-more {
 }
 
 .rundown-summary {
-  margin: 0 0 8px;
-  font-size: 13.5px;
+  margin: 0 0 var(--s-3);
+  font-size: var(--t-md);
   color: var(--ink-2);
 }
 
@@ -785,6 +785,6 @@ blockquote .link-more {
   margin: 0;
   padding: 0;
   display: grid;
-  gap: 8px;
+  gap: var(--s-3);
 }
 

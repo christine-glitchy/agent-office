@@ -14,10 +14,10 @@
 .wordmark {
   display: inline-flex;
   align-items: center;
-  gap: 7px;
-  margin-right: 6px;
-  font-size: 13px;
-  font-weight: 760;
+  gap: var(--s-3);
+  margin-right: var(--s-2h);
+  font-size: var(--t-md);
+  font-weight: var(--w-bold);
   font-stretch: 125%;
   letter-spacing: 0.06em;
 }
@@ -28,8 +28,8 @@
 /* Status counts: the strongest text in the bar. */
 .chip.status {
   color: var(--on-glass);
-  font-size: 12.5px;
-  font-weight: 650;
+  font-size: var(--t-sm);
+  font-weight: var(--w-semi);
 }
 .chip.status.needs {
   background: color-mix(in srgb, var(--needs) 16%, transparent);
@@ -42,25 +42,25 @@
 }
 .bar-btn.nav {
   position: relative;
-  padding: 4px 10px;
+  padding: var(--s-2) var(--s-3h);
   background: transparent;
   border-color: transparent;
   box-shadow: none;
   color: var(--on-glass-2);
-  font-weight: 560;
+  font-weight: var(--w-regular);
 }
 .bar-btn.nav.icon:not(.square) {
-  padding-right: 10px;
+  padding-right: var(--s-3h);
 }
 .bar-btn.nav:hover,
 .bar-btn.nav:focus-visible,
 .bar-btn.nav.on {
   color: var(--on-glass);
-  background: rgba(255, 255, 255, 0.1);
+  background: var(--wash-3);
   border-color: var(--g-edge);
 }
 .bar-btn.nav .count {
-  background: rgba(255, 255, 255, 0.1);
+  background: var(--wash-3);
 }
 
 /* Keyboard badges appear under the button on hover and focus, so the bar doesn't shift. The
@@ -70,13 +70,13 @@
   top: calc(100% + 6px);
   left: 50%;
   transform: translateX(-50%);
-  padding: 3px 5px;
+  padding: var(--s-2) var(--s-2h);
   background: var(--glass);
   color: var(--on-glass);
   box-shadow: inset 0 0 0 1px var(--g-edge);
   opacity: 0;
   pointer-events: none;
-  transition: opacity 0.12s;
+  transition: opacity var(--dur);
 }
 .bar-btn.nav:hover kbd,
 .bar-btn.nav:focus-visible kbd {
@@ -133,11 +133,11 @@
   fill: currentColor;
 }
 .hud-top:not([data-tight="0"]) {
-  gap: 5px;
+  gap: var(--s-2h);
 }
 .hud-top:not([data-tight="0"]) .bar-btn.nav:not(.square) {
-  padding-left: 7px;
-  padding-right: 7px;
+  padding-left: var(--s-3);
+  padding-right: var(--s-3);
 }
 .hud-top:not([data-tight="0"]) .usage-acct {
   display: none;

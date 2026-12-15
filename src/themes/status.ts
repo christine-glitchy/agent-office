@@ -1,5 +1,5 @@
 // The status colours, one set for the whole app. The world draws with these; the same values are
-// the `--needs`, `--working`, `--done`, `--needs-tag` and `--done-ink` tokens in src/styles.css
+// the `--needs`, `--working`, `--done`, `--needs-tag` and `--done-ink` tokens in src/styles/base.css
 // (status.test.ts keeps the two in step).
 
 export const STATUS = {

@@ -36,7 +36,115 @@
   --btn-line: #8b8494;
   --focus: #2f78b0;
   --btn-edge: #1c1823;
+  /* Raised boxes and buttons: a crisp edge with a little depth underneath (each theme sets its own). */
+  --edge: #d9d3c7;
+  --depth: #e3ddd1;
+  --edge-hi: #c6bfb1;
+  --g-edge: rgba(255, 255, 255, 0.13);
+  --g-depth: rgba(0, 0, 0, 0.42);
+
+  /* Card white: cards, ghost buttons, menus and inputs on paper. Each theme sets its pearl. */
+  --card: #fffdf8;
+  /* Text and outlines on a filled colour (a status fill, an area chip, the dark 3D button). */
+  --on-fill: #ffffff;
+
+  /* Status tints on paper. The fills are mixed into --card (below, on .app), so they follow the theme. */
+  --needs-edge: #eeb2a8;
+  --needs-edge-hi: #e39a8e;
+  --needs-line: rgba(196, 70, 58, 0.45);
+  --needs-wash: rgba(196, 70, 58, 0.09);
+  --needs-ring: rgba(196, 70, 58, 0.14);
+  --needs-tint: #f3d3cc;
+  --done-edge: #a9d2b6;
+  --done-tint: #d3e8d9;
+  --working-fill: #edf4f9;
+  --working-edge: #c4d8e6;
+  --working-wash: rgba(43, 109, 147, 0.16);
+  --working-tint: #d2e4f0;
+  --warn-ink: #b0611d;
+  --warn-fill: #fdf0e0;
+  --warn-edge: #ecc797;
+  /* A chosen answer, and a file held over the message box. */
+  --chosen-fill: #fff6e4;
+  --drop-fill: #fbf6ec;
+  --portrait: #e9e1d2;
+  /* Link kinds (pull request, doc, Linear) and a named skill in the message box. */
+  --kind-blue: #e4ecf6;
+  --kind-blue-ink: #2b5b8f;
+  --kind-violet: #ece6f5;
+  --kind-violet-ink: #5a4590;
+  --kind-indigo: #e6e8fb;
+  --kind-indigo-ink: #4450b8;
+  --kind-green: #e2f1e8;
+  --skill-tint: #e3e9fb;
+  --skill-ink: #3d55a8;
+
+  /* On the dark glass: white washes for hovers and fills, quiet text, and status text. */
+  --wash-1: rgba(255, 255, 255, 0.05);
+  --wash-2: rgba(255, 255, 255, 0.08);
+  --wash-3: rgba(255, 255, 255, 0.12);
+  --wash-4: rgba(255, 255, 255, 0.16);
+  --wash-line: rgba(255, 255, 255, 0.3);
+  --wash-line-hi: rgba(255, 255, 255, 0.55);
+  --veil: rgba(255, 255, 255, 0.7);
+  --on-glass-3: rgba(247, 243, 236, 0.4);
+  --needs-on-glass: #ffd6cf;
+  --done-on-glass: #9fd6b3;
+  --warn-on-glass: #f2c48d;
+  --glass-hover: rgba(36, 33, 46, 0.88);
+  --shade: rgba(0, 0, 0, 0.55);
+  --swatch-line: rgba(0, 0, 0, 0.12);
+  --vignette: rgba(16, 14, 22, 0.35);
+  /* The office's own terminals. */
+  --term-bg: #1d1b24;
+  --term-ok: #d4f0df;
+  --term-ok-bg: rgba(47, 115, 80, 0.45);
+
+  /* Scales (P4). Spacing: 2, 4, 8, 12, 16, 24 px, with 6 and 10 as half steps. */
+  --s-1: 2px;
+  --s-2: 4px;
+  --s-2h: 6px;
+  --s-3: 8px;
+  --s-3h: 10px;
+  --s-4: 12px;
+  --s-5: 16px;
+  --s-6: 24px;
+  /* Radius. */
+  --r-sm: 4px;
+  --r-md: 8px;
+  --r-lg: 12px;
+  --r-pill: 999px;
+  /* Type sizes and weights. */
+  --t-xs: 11px;
+  --t-sm: 12px;
+  --t-md: 13.5px;
+  --t-lg: 15px;
+  --t-xl: 19px;
+  --t-display: 24px;
+  --w-regular: 500;
+  --w-semi: 650;
+  --w-bold: 750;
+  /* Depth: the under-edge of a raised box or button, and one step higher on hover. */
+  --press: 2px;
+  --press-hi: 3px;
+  /* Motion. */
+  --dur-fast: 0.08s;
+  --dur: 0.16s;
+  --dur-slow: 0.3s;
+  --ease-soft: cubic-bezier(0.2, 0.8, 0.3, 1);
   color-scheme: light;
+}
+
+/* Tokens built from theme tokens. They're declared on .app, where each theme sets its values (a
+   var() in :root would resolve against :root's defaults, not the theme). */
+.app {
+  --needs-fill: color-mix(in srgb, var(--needs) 18%, var(--card));
+  --done-fill: color-mix(in srgb, var(--done) 22%, var(--card));
+  --ink-wash: color-mix(in srgb, var(--ink) 7%, transparent);
+  --shadow-press: 0 var(--press) 0 var(--depth);
+  --shadow-float: 0 var(--press) 0 var(--depth), 0 12px 28px color-mix(in srgb, var(--ink) 16%, transparent);
+  --shadow-pop: var(--pop);
+  --glass-ring: inset 0 0 0 1px var(--glass-hi);
 }
 
 * {
@@ -55,7 +163,7 @@ body {
   background: var(--void);
   color: var(--ink);
   font-family: "Archivo Variable", -apple-system, BlinkMacSystemFont, sans-serif;
-  font-size: 13.5px;
+  font-size: var(--t-md);
   line-height: 1.5;
   -webkit-font-smoothing: antialiased;
   font-variant-numeric: tabular-nums;
@@ -90,11 +198,11 @@ input {
 
 kbd {
   font-family: inherit;
-  font-size: 11px;
-  font-weight: 700;
+  font-size: var(--t-xs);
+  font-weight: var(--w-bold);
   line-height: 1;
-  padding: 3px 5px;
-  border-radius: 4px;
+  padding: var(--s-2) var(--s-2h);
+  border-radius: var(--r-sm);
 }
 
 .boot,
@@ -128,6 +236,6 @@ kbd {
   position: absolute;
   inset: 0;
   pointer-events: none;
-  background: radial-gradient(120% 90% at 50% 55%, transparent 60%, rgba(16, 14, 22, 0.35));
+  background: radial-gradient(120% 90% at 50% 55%, transparent 60%, var(--vignette));
 }
 

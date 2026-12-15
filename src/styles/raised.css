@@ -1,30 +1,30 @@
 /* Bordered white boxes with a raised edge, a tinted icon tile, and a chunky button. */
 .ri {
-  --tone: #b0611d;
-  --fill: #fdf0e0;
-  --edge: #ecc797;
+  --tone: var(--warn-ink);
+  --fill: var(--warn-fill);
+  --edge: var(--warn-edge);
   position: relative;
   display: grid;
   grid-template-columns: 30px minmax(0, 1fr) auto;
   align-items: center;
-  gap: 12px;
-  padding: 11px 36px 11px 12px;
+  gap: var(--s-4);
+  padding: var(--s-4) 36px var(--s-4) var(--s-4);
   border: 1px solid var(--edge);
-  border-radius: 7px;
+  border-radius: var(--r-md);
   background: var(--fill);
-  box-shadow: 0 2px 0 var(--edge);
+  box-shadow: 0 var(--press) 0 var(--edge);
 }
 
 .ri.t-red {
   --tone: var(--red);
-  --fill: #fce6e2;
-  --edge: #eeb2a8;
+  --fill: var(--needs-fill);
+  --edge: var(--needs-edge);
 }
 
 .ri.t-green {
   --tone: var(--green);
-  --fill: #e6f3ea;
-  --edge: #a9d2b6;
+  --fill: var(--done-fill);
+  --edge: var(--done-edge);
 }
 
 .ri-icon {
@@ -33,8 +33,8 @@
   place-items: center;
   width: 30px;
   height: 30px;
-  border-radius: 7px;
-  background: #fff;
+  border-radius: var(--r-md);
+  background: var(--card);
   box-shadow: inset 0 0 0 1px var(--edge);
   color: var(--tone);
 }
@@ -48,26 +48,26 @@
 }
 
 .ri-kind {
-  font-size: 11.5px;
-  font-weight: 700;
+  font-size: var(--t-sm);
+  font-weight: var(--w-bold);
   color: var(--tone);
 }
 
 .ri p {
   margin: 1px 0 0;
-  font-size: 13.5px;
-  font-weight: 550;
+  font-size: var(--t-md);
+  font-weight: var(--w-regular);
   line-height: 1.4;
 }
 
 .ri-msg {
-  margin: 7px 0 0;
-  padding: 6px 10px;
+  margin: var(--s-3) 0 0;
+  padding: var(--s-2h) var(--s-3h);
   border: 0;
-  border-radius: 6px;
-  background: rgba(255, 255, 255, 0.7);
-  font-size: 12.5px;
-  font-weight: 450;
+  border-radius: var(--r-md);
+  background: var(--veil);
+  font-size: var(--t-sm);
+  font-weight: var(--w-regular);
   color: var(--ink-2);
 }
 
@@ -86,7 +86,7 @@
   width: 22px;
   height: 22px;
   border: 0;
-  border-radius: 5px;
+  border-radius: var(--r-sm);
   background: none;
 }
 
@@ -97,28 +97,28 @@
 }
 
 .ri-dismiss:hover {
-  background: rgba(255, 255, 255, 0.7);
+  background: var(--veil);
 }
 
 /* A raised button that presses down when clicked. */
 .btn3d {
   border: 1px solid var(--btn-edge);
-  border-radius: 7px;
-  padding: 6px 12px;
+  border-radius: var(--r-md);
+  padding: var(--s-2h) var(--s-4);
   background: var(--ink);
-  color: #fff;
-  font-size: 12.5px;
-  font-weight: 650;
+  color: var(--on-fill);
+  font-size: var(--t-sm);
+  font-weight: var(--w-semi);
   white-space: nowrap;
-  box-shadow: 0 2px 0 var(--btn-edge);
+  box-shadow: 0 var(--press) 0 var(--btn-edge);
   transition:
-    transform 0.08s,
-    box-shadow 0.08s;
+    transform var(--dur-fast),
+    box-shadow var(--dur-fast);
 }
 
 .btn3d:hover:not(:disabled) {
   transform: translateY(-1px);
-  box-shadow: 0 3px 0 var(--btn-edge);
+  box-shadow: 0 var(--press-hi) 0 var(--btn-edge);
 }
 
 .btn3d:active:not(:disabled) {
@@ -140,14 +140,6 @@
    One finish for everything: a crisp edge with a little depth underneath, and buttons that
    press down. Light versions on the cream cards, dark ones over the office. */
 
-:root {
-  --edge: #d9d3c7;
-  --depth: #e3ddd1;
-  --edge-hi: #c6bfb1;
-  --g-edge: rgba(255, 255, 255, 0.13);
-  --g-depth: rgba(0, 0, 0, 0.42);
-}
-
 /* Cards on the cream dialogs. */
 .latest-you,
 .latest-said,
@@ -159,41 +151,41 @@
 .ask-form,
 .composer {
   border: 1px solid var(--edge);
-  border-radius: 7px;
-  box-shadow: 0 2px 0 var(--depth);
+  border-radius: var(--r-md);
+  box-shadow: var(--shadow-press);
 }
 
 .latest-you,
 .inflight li,
 .saved-list li,
 .work .you {
-  background: #fff;
+  background: var(--card);
 }
 
 .latest-said,
 .helpers-box {
-  background: #edf4f9;
-  border-color: #c4d8e6;
-  box-shadow: 0 2px 0 #c4d8e6;
+  background: var(--working-fill);
+  border-color: var(--working-edge);
+  box-shadow: 0 var(--press) 0 var(--working-edge);
 }
 
 .ask,
 .ask-form {
-  background: #fce6e2;
-  border-color: #eeb2a8;
-  box-shadow: 0 2px 0 #eeb2a8;
+  background: var(--needs-fill);
+  border-color: var(--needs-edge);
+  box-shadow: 0 var(--press) 0 var(--needs-edge);
 }
 
 .composer.over {
   border-color: var(--ink);
-  box-shadow: 0 2px 0 var(--ink);
+  box-shadow: 0 var(--press) 0 var(--ink);
 }
 
 .ask-opt {
   border: 1px solid var(--edge);
-  border-radius: 7px;
-  background: #fff;
-  box-shadow: 0 2px 0 var(--depth);
+  border-radius: var(--r-md);
+  background: var(--card);
+  box-shadow: var(--shadow-press);
 }
 
 .ask-opt:hover {
@@ -202,8 +194,8 @@
 
 .ask-opt.on {
   border-color: var(--ink);
-  box-shadow: 0 2px 0 var(--ink);
-  background: #fff6e4;
+  box-shadow: 0 var(--press) 0 var(--ink);
+  background: var(--card)6e4;
 }
 
 .ask-own,
@@ -213,48 +205,48 @@
 .attachment,
 .seg {
   border: 1px solid var(--edge);
-  border-radius: 7px;
+  border-radius: var(--r-md);
 }
 
 .attachment {
-  background: #fff;
+  background: var(--card);
 }
 
 .opt {
-  border-radius: 7px;
+  border-radius: var(--r-md);
 }
 
 /* Buttons on the cream dialogs. */
 .btn {
   border: 1px solid transparent;
-  border-radius: 7px;
+  border-radius: var(--r-md);
   transition:
-    transform 0.08s,
-    box-shadow 0.08s;
+    transform var(--dur-fast),
+    box-shadow var(--dur-fast);
 }
 
 .btn.primary {
   border-color: var(--btn-edge);
-  box-shadow: 0 2px 0 var(--btn-edge);
+  box-shadow: 0 var(--press) 0 var(--btn-edge);
 }
 
 .btn.ghost {
-  background: #fff;
+  background: var(--card);
   color: var(--ink-2);
   border-color: var(--btn-line);
-  box-shadow: 0 2px 0 var(--depth);
+  box-shadow: var(--shadow-press);
 }
 
 .btn.ghost:hover:not(:disabled) {
-  background: #fff;
+  background: var(--card);
   color: var(--ink);
   border-color: var(--ink-3);
 }
 
 .btn.ghost.danger {
   color: var(--red);
-  border-color: #eeb2a8;
-  box-shadow: 0 2px 0 #eeb2a8;
+  border-color: var(--needs-edge);
+  box-shadow: 0 var(--press) 0 var(--needs-edge);
 }
 
 .btn:hover:not(:disabled) {
@@ -262,11 +254,11 @@
 }
 
 .btn.primary:hover:not(:disabled) {
-  box-shadow: 0 3px 0 var(--btn-edge);
+  box-shadow: 0 var(--press-hi) 0 var(--btn-edge);
 }
 
 .btn.ghost:hover:not(:disabled) {
-  box-shadow: 0 3px 0 var(--depth);
+  box-shadow: 0 var(--press-hi) 0 var(--depth);
 }
 
 .btn:active:not(:disabled) {
@@ -284,12 +276,12 @@
 .conn-reconnect,
 .conn-add-btn {
   border: 1px solid var(--g-edge);
-  border-radius: 7px;
-  box-shadow: 0 2px 0 var(--g-depth);
+  border-radius: var(--r-md);
+  box-shadow: 0 var(--press) 0 var(--g-depth);
 }
 
 .chip {
-  padding: 3px 9px;
+  padding: var(--s-2) var(--s-3h);
 }
 
 .bar-btn,
@@ -302,16 +294,16 @@
 .handoff-btn,
 .zoom button {
   transition:
-    transform 0.08s,
-    box-shadow 0.08s,
-    background 0.12s;
+    transform var(--dur-fast),
+    box-shadow var(--dur-fast),
+    background var(--dur);
 }
 
 .bar-btn:hover,
 .conn-reconnect:hover:not(:disabled),
 .conn-add-btn:hover {
   transform: translateY(-1px);
-  box-shadow: 0 3px 0 var(--g-depth);
+  box-shadow: 0 var(--press-hi) 0 var(--g-depth);
 }
 
 .bar-btn:active,
@@ -331,7 +323,7 @@
 .prompt,
 .hint {
   border: 1px solid var(--g-edge);
-  box-shadow: 0 3px 0 var(--g-depth);
+  box-shadow: 0 var(--press-hi) 0 var(--g-depth);
 }
 
 .handoff-btn:hover {
@@ -345,24 +337,24 @@
 
 .usage-panel section {
   border: 1px solid var(--g-edge);
-  border-radius: 7px;
-  box-shadow: 0 2px 0 var(--g-depth);
-  background: rgba(255, 255, 255, 0.04);
+  border-radius: var(--r-md);
+  box-shadow: 0 var(--press) 0 var(--g-depth);
+  background: var(--wash-1);
 }
 
 .usage-panel section.active {
-  background: rgba(255, 255, 255, 0.08);
+  background: var(--wash-2);
 }
 
 .conn-list {
-  gap: 6px;
+  gap: var(--s-2h);
 }
 
 .conn-list li {
   border: 1px solid var(--g-edge);
-  border-radius: 7px;
-  box-shadow: 0 2px 0 var(--g-depth);
-  background: rgba(255, 255, 255, 0.04);
+  border-radius: var(--r-md);
+  box-shadow: 0 var(--press) 0 var(--g-depth);
+  background: var(--wash-1);
 }
 
 .conn-list li.bad {
@@ -375,9 +367,9 @@
 .conn-presets button,
 .conn-custom button,
 .toast .go {
-  border: 1px solid #fff;
-  border-radius: 7px;
-  box-shadow: 0 2px 0 rgba(0, 0, 0, 0.55);
+  border: 1px solid var(--on-fill);
+  border-radius: var(--r-md);
+  box-shadow: 0 var(--press) 0 var(--shade);
 }
 
 .usage-panel .switch:hover:not(:disabled),
@@ -385,7 +377,7 @@
 .conn-custom button:hover:not(:disabled),
 .toast .go:hover {
   transform: translateY(-1px);
-  box-shadow: 0 3px 0 rgba(0, 0, 0, 0.55);
+  box-shadow: 0 var(--press-hi) 0 var(--shade);
 }
 
 .usage-panel .switch:active:not(:disabled),

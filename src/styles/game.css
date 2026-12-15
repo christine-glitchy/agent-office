@@ -18,23 +18,23 @@
   padding: 0;
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
-  gap: 6px;
+  gap: var(--s-2h);
 }
 
 .book-item {
   display: flex;
   align-items: flex-start;
-  gap: 9px;
-  padding: 7px 10px;
-  border-radius: 9px;
+  gap: var(--s-3h);
+  padding: var(--s-3) var(--s-3h);
+  border-radius: var(--r-md);
   background: var(--paper-2);
   color: var(--ink-2);
 }
 
 .book-item b {
   display: block;
-  font-size: 13px;
-  font-weight: 680;
+  font-size: var(--t-md);
+  font-weight: var(--w-semi);
 }
 
 .book-item .quiet {
@@ -43,7 +43,7 @@
 }
 
 .book-mark {
-  font-size: 15px;
+  font-size: var(--t-lg);
   line-height: 1.2;
   color: var(--ink-3);
 }
@@ -59,21 +59,21 @@
 
 .tour-wrap {
   overflow-x: auto;
-  margin-bottom: 10px;
+  margin-bottom: var(--s-3h);
 }
 
 .tour-grid {
   border-collapse: separate;
   border-spacing: 3px;
-  font-size: 12.5px;
+  font-size: var(--t-sm);
   width: 100%;
 }
 
 .tour-grid th {
-  font-weight: 650;
+  font-weight: var(--w-semi);
   color: var(--ink-2);
   text-align: center;
-  padding: 2px 4px;
+  padding: var(--s-1) var(--s-2);
 }
 
 .tour-grid th[scope="row"] {
@@ -83,8 +83,8 @@
 
 .tour-grid td {
   text-align: center;
-  padding: 5px 0;
-  border-radius: 7px;
+  padding: var(--s-2h) 0;
+  border-radius: var(--r-md);
   background: var(--paper-2);
   color: var(--ink-3);
 }
@@ -92,7 +92,7 @@
 .tour-grid td.played {
   background: var(--accent-strong);
   color: var(--accent-ink);
-  font-weight: 700;
+  font-weight: var(--w-bold);
 }
 
 .tour-grid tr.here th[scope="row"] {
@@ -110,9 +110,9 @@
 }
 
 .chars-group {
-  margin: 0 0 6px;
-  font-size: 12.5px;
-  font-weight: 680;
+  margin: 0 0 var(--s-2h);
+  font-size: var(--t-sm);
+  font-weight: var(--w-semi);
   color: var(--ink-2);
 }
 
