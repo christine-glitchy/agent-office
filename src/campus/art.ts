@@ -4,7 +4,7 @@
 
 import { type Sprite, P, TILE, canvas, chairSprite, currentTheme, leaves, outlined, rect, rng, rug, shade, tinyHeart } from "../office/art";
 import { pixelText, textWidth } from "./font";
-import type { SkyColours } from "../themes/palettes";
+import type { PlateColours, SkyColours } from "../themes/palettes";
 import type { Layout } from "../office/layout";
 
 type Ctx = CanvasRenderingContext2D;
@@ -40,8 +40,8 @@ function rack(): Sprite {
   const r = rng(7);
   for (let y = 2; y < 28; y += 5) {
     rect(g, 3, y, 10, 4, "#2a2630");
-    for (let x = 4; x < 12; x += 2) rect(g, x, y + 1, 1, 1, r() > 0.5 ? "#7cf0a8" : r() > 0.5 ? accentHi() : "#5a5466");
-    rect(g, 4, y + 3, 4 + Math.floor(r() * 4), 1, "#8fd6ec");
+    for (let x = 4; x < 12; x += 2) rect(g, x, y + 1, 1, 1, r() > 0.5 ? P.lampShade[1] : r() > 0.5 ? accentHi() : "#5a5466");
+    rect(g, 4, y + 3, 4 + Math.floor(r() * 4), 1, P.lampShade[0]);
   }
   rect(g, 1, 31, 14, 1, shade(P.steel, -0.3));
   return { img: c, up: 16 };
@@ -170,13 +170,13 @@ function cafeCounter(): Sprite {
   rect(g, 4, 0, 12, 10, P.steel);
   rect(g, 4, 0, 12, 1, shade(P.steel, 0.2));
   rect(g, 6, 2, 8, 3, "#2a2630");
-  rect(g, 7, 3, 2, 1, "#7cf0a8");
+  rect(g, 7, 3, 2, 1, accentHi());
   rect(g, 8, 6, 1, 3, "#2a2630");
   rect(g, 12, 6, 1, 3, "#2a2630");
   rect(g, 22, 3, 18, 7, "#e8f6fb");
   rect(g, 22, 3, 18, 1, "#ffffff");
   for (let i = 0; i < 4; i++) {
-    rect(g, 24 + i * 4, 6, 3, 3, ["#f2c48d", "#f59ab9", "#e5b567", "#c9b8ec"][i]);
+    rect(g, 24 + i * 4, 6, 3, 3, ["#f2c48d", "#f59ab9", P.rugs[5], "#c9b8ec"][i]);
     rect(g, 24 + i * 4, 6, 3, 1, "#fff6e4");
   }
   rect(g, 42, 6, 3, 4, "#ffffff");
@@ -279,8 +279,8 @@ function mgmtDesk(): Sprite {
     rect(g, x + 1, 2, 11, 7, "#20263a");
     rect(g, x + 5, 11, 3, 2, P.steel);
     if (chart === "bars")
-      [3, 5, 2, 6, 4].forEach((h, i) => rect(g, x + 2 + i * 2, 9 - h, 1, h, i % 2 ? accentHi() : "#7cb9e0"));
-    else [6, 5, 5, 3, 4, 2, 3, 2, 1].forEach((y, i) => rect(g, x + 2 + i, 2 + y, 1, 1, "#8fd6a0"));
+      [3, 5, 2, 6, 4].forEach((h, i) => rect(g, x + 2 + i * 2, 9 - h, 1, h, i % 2 ? accentHi() : P.lampShade[0]));
+    else [6, 5, 5, 3, 4, 2, 3, 2, 1].forEach((y, i) => rect(g, x + 2 + i, 2 + y, 1, 1, P.lampShade[1]));
   }
   rect(g, 11, 14, 10, 1, P.keys);
   return { img: c, up: 14 };
@@ -499,6 +499,171 @@ export function tourMark(): HTMLCanvasElement {
   });
 }
 
+// ---- ornaments and empty states for the interface (P5) ---------------------------------------------
+
+/** Paints a mask of rows ("#" filled) at (x, y), each pixel coloured by `ink(u, v)`. */
+function paintMask(g: Ctx, rows: string[], x: number, y: number, ink: (u: number, v: number) => string) {
+  rows.forEach((row, v) => [...row].forEach((ch, u) => ch === "#" && rect(g, x + u, y + v, 1, 1, ink(u, v))));
+}
+
+const ORNAMENTS: Record<"star" | "moon" | "heart", string[]> = {
+  star: ["....#....", "...###...", "...###...", "#########", ".#######.", "..#####..", "..#####..", ".###.###.", ".##...##."],
+  moon: ["...####..", ".####....", ".###.....", "###......", "###......", "###......", ".###.....", ".####....", "...####.."],
+  heart: [".##...##.", "####.####", "#########", "#########", ".#######.", "..#####..", "...###...", "....#...."],
+};
+
+/**
+ * A small pixel ornament for a dialog's head (P5): a star, a crescent moon or a heart, 9 × 9 art
+ * px (the heart 9 × 8) in the theme's colours with a lit edge and a glint, outlined like every
+ * sprite (so 11 × 11 or 11 × 10 in all). Show it at 2× or 3× with `image-rendering: pixelated`.
+ * Cached per theme; `toDataURL()` it once per theme for CSS.
+ */
+export function ornament(kind: "star" | "moon" | "heart"): HTMLCanvasElement {
+  const k = kind === "moon" || kind === "heart" ? kind : "star";
+  return cached(`ornament:${k}`, () => {
+    const rows = ORNAMENTS[k];
+    const [c, g] = canvas(9, rows.length);
+    const body = k === "moon" ? skyColours().moon : k === "heart" ? accent() : accentHi();
+    const lit = shade(body, 0.45);
+    const lo = shade(body, k === "moon" ? -0.16 : -0.18);
+    paintMask(g, rows, 0, 0, (u, v) => {
+      // Lit along the top left, shaded along the bottom right.
+      const above = v === 0 || rows[v - 1][u] !== "#";
+      const after = v === rows.length - 1 || rows[v + 1][u] !== "#" || u === 8 || rows[v][u + 1] !== "#";
+      return above && u < 5 ? lit : after ? lo : body;
+    });
+    if (k === "star") rect(g, 4, 2, 1, 1, "#ffffff");
+    else if (k === "heart") rect(g, 2, 1, 1, 1, "#ffffff");
+    else rect(g, 1, 3, 1, 2, "#ffffff");
+    return outlined({ img: c, up: 0 }).img;
+  });
+}
+
+/** A star for a garland strung like the string lights (C6): 5 × 5 in the theme's lamp colour with a
+ * lit heart, outlined (7 × 7 in all). Hang it centred on the string. */
+export function garlandStar(): HTMLCanvasElement {
+  return cached("garland-star", () => {
+    const [c, g] = canvas(5, 5);
+    const col = P.lampShade[0];
+    paintMask(g, ["..#..", "#####", ".###.", ".###.", "#...#"], 0, 0, () => col);
+    rect(g, 2, 1, 1, 2, shade(col, 0.55));
+    return outlined({ img: c, up: 0 }).img;
+  });
+}
+
+/** A little cloud, w wide, with a flat base, at (x, y) (its top left), in two tones. */
+function cloud(g: Ctx, x: number, y: number, w: number, col: string) {
+  const lo = shade(col, -0.1);
+  rect(g, x + 2, y + 3, w - 4, 4, col);
+  rect(g, x, y + 5, w, 3, col);
+  rect(g, x + 4, y + 1, Math.floor(w / 3), 3, col);
+  rect(g, x + Math.floor(w / 2), y, Math.floor(w / 3), 4, col);
+  rect(g, x + 1, y + 7, w - 2, 1, lo);
+  rect(g, x + 4, y + 1, 2, 1, shade(col, 0.4));
+}
+
+/** A floating "z", 3 × 3. */
+function zee(g: Ctx, x: number, y: number, col: string) {
+  rect(g, x, y, 3, 1, col);
+  rect(g, x + 1, y + 1, 1, 1, col);
+  rect(g, x, y + 2, 3, 1, col);
+}
+
+/** A dozing face: two closed eyes (one-pixel arcs), cheeks and a small mouth, `gap` apart. */
+function dozing(g: Ctx, x: number, y: number, gap: number, ink: string, cheek: string) {
+  rect(g, x, y, 2, 1, ink);
+  rect(g, x + gap, y, 2, 1, ink);
+  rect(g, x - 1, y + 2, 1, 1, cheek);
+  rect(g, x + gap + 2, y + 2, 1, 1, cheek);
+  rect(g, x + Math.floor(gap / 2) + 1, y + 2, 1, 1, ink);
+}
+
+/**
+ * Small pixel vignettes for the interface's empty states (P5), about 32 × 24 art px, outlined
+ * (34 × 26 in all), in the theme's colours. Original shapes only.
+ * - `inbox`: a dozing star on a cloud (nothing needs you).
+ * - `team`: three empty stools under a little banner of stars (nobody here yet).
+ * - `screens`: a monitor asleep, a crescent moon on its screen.
+ * - `book`: an open book of blank pages with a star bookmark.
+ * Cached per theme.
+ */
+export function emptyArt(kind: "inbox" | "team" | "screens" | "book"): HTMLCanvasElement {
+  const k = kind === "team" || kind === "screens" || kind === "book" ? kind : "inbox";
+  return cached(`empty:${k}`, () => {
+    const [c, g] = canvas(32, 24);
+    const ink = P.outline;
+    const cheek = shade(accent(), 0.2);
+    if (k === "inbox") {
+      cloud(g, 3, 14, 26, shade(skyColours().moon, 0.3));
+      // The star, sitting on the cloud, eyes shut.
+      const star = ["......##......", ".....####.....", ".....####.....", "##############", ".############.", "..##########..", "..##########..", ".#####..#####.", ".####....####."];
+      const body = accentHi();
+      paintMask(g, star, 9, 6, (u, v) => (v < 3 || u < 3 ? shade(body, 0.3) : body));
+      dozing(g, 13, 10, 4, ink, cheek);
+      zee(g, 24, 4, shade(accent(), -0.1));
+      rect(g, 28, 1, 2, 2, shade(accent(), -0.1));
+      rect(g, 28, 1, 1, 1, P.lampShade[1]);
+    } else if (k === "team") {
+      // A banner of three stars on a string, then three round stools waiting.
+      for (let u = 2; u < 30; u++) rect(g, u, 2 + Math.round(Math.sin(((u - 2) / 27) * Math.PI) * 2), 1, 1, P.leg);
+      for (const [u, col] of [[6, accent()], [14, P.lampShade[0]], [22, accentHi()]] as const) {
+        const v = 3 + Math.round(Math.sin(((u + 2 - 2) / 27) * Math.PI) * 2);
+        paintMask(g, ["..#..", "#####", ".###.", ".#.#."], u, v, () => col);
+      }
+      for (const [u, col] of [[2, P.rugs[0]], [12, P.rugs[3]], [22, P.rugs[5]]] as const) {
+        rect(g, u + 1, 13, 6, 2, col);
+        rect(g, u, 14, 8, 2, col);
+        rect(g, u + 1, 13, 3, 1, shade(col, 0.4));
+        rect(g, u, 16, 8, 1, shade(col, -0.2));
+        rect(g, u + 1, 17, 1, 6, P.leg);
+        rect(g, u + 6, 17, 1, 6, P.leg);
+        rect(g, u + 1, 20, 6, 1, P.leg);
+      }
+    } else if (k === "screens") {
+      rect(g, 3, 1, 26, 17, P.bezel);
+      rect(g, 5, 3, 22, 13, shade(skyColours().sky, 0.05));
+      const moon = skyColours().moon;
+      paintMask(g, ORNAMENTS.moon, 9, 5, () => moon);
+      rect(g, 20, 6, 1, 1, skyColours().star);
+      rect(g, 23, 10, 1, 1, skyColours().star);
+      rect(g, 17, 12, 1, 1, skyColours().star);
+      zee(g, 21, 7, shade(moon, -0.05));
+      rect(g, 14, 18, 4, 3, P.steel);
+      rect(g, 9, 21, 14, 2, P.steel);
+      rect(g, 25, 16, 1, 1, accentHi());
+    } else {
+      // An open book: two pages, ruled with faint dots, a star bookmark down the middle.
+      const page = "#fffaf2";
+      const edge = shade(page, -0.12);
+      rect(g, 2, 5, 13, 15, page);
+      rect(g, 17, 5, 13, 15, page);
+      rect(g, 1, 7, 1, 14, edge);
+      rect(g, 30, 7, 1, 14, edge);
+      rect(g, 2, 20, 28, 2, accent());
+      rect(g, 15, 6, 2, 16, shade(accent(), -0.2));
+      for (let v = 9; v < 18; v += 3)
+        for (let u = 4; u < 28; u += 2) if (u < 13 || u > 18) rect(g, u, v, 1, 1, edge);
+      rect(g, 15, 0, 2, 9, accentHi());
+      paintMask(g, ["..#..", "#####", ".###.", ".#.#."], 14, 8, () => accent());
+    }
+    return outlined({ img: c, up: 0 }).img;
+  });
+}
+
+/** The room-name plates' colours (C4): the palette's `plate`, `plateEdge` and `plateInk`, which
+ * every theme has; before a theme is picked, the wall's pearl with the outline's ink. One object
+ * per theme, so calling it every frame allocates nothing. */
+let plateTheme: string | null | undefined;
+let plates: PlateColours | null = null;
+export function plateColours(): PlateColours {
+  if (!plates || plateTheme !== currentTheme()) {
+    plateTheme = currentTheme();
+    const q = P as typeof P & Partial<PlateColours>;
+    plates = { plate: q.plate ?? P.wallFace, plateEdge: q.plateEdge ?? P.wallCap, plateInk: q.plateInk ?? P.outline };
+  }
+  return plates;
+}
+
 /** A visitor's armchair, in the theme's sofa colours. */
 function armchair(): Sprite {
   const [c, g] = canvas(16, 22);
@@ -520,6 +685,15 @@ function logoFloor(g: Ctx, x: number, y: number, w: number, h: number) {
   const r = Math.min(Math.floor((h - 14) / 2), 22);
   const ring = shade(P.lobbyRug, -0.08);
   const fill = shade(P.lobbyRug, 0.45);
+  // A faint stepped glow round the medallion (C6): three thin bands of lamplight, fading outward,
+  // kept clear of the name below.
+  const bands = [rgba(lampLight(), 0.22), rgba(lampLight(), 0.13), rgba(lampLight(), 0.06)];
+  for (let dy = -r - 4; dy <= r + 1; dy++)
+    for (let dx = -r - 4; dx <= r + 4; dx++) {
+      const d = Math.sqrt(dx * dx + dy * dy);
+      if (d <= r - 0.5 || d > r + 3.5) continue;
+      rect(g, cx + dx, cy + dy, 1, 1, bands[Math.min(2, Math.floor(d - (r - 0.5)))]);
+    }
   for (let dy = -r; dy <= r; dy++)
     for (let dx = -r; dx <= r; dx++) {
       const d = Math.sqrt(dx * dx + dy * dy);
@@ -564,7 +738,7 @@ function choreoScreen(): Sprite {
     rect(g, x + 2, 13, 1, 3, accentHi());
   }
   rect(g, 4, 16, 24, 1, "#4b5372");
-  rect(g, 4, 16, 9, 1, "#7cb9e0");
+  rect(g, 4, 16, 9, 1, accentHi());
   rect(g, 15, 20, 2, 12, P.steel);
   rect(g, 6, 32, 20, 2, P.steel);
   rect(g, 6, 34, 2, 2, P.leg);
@@ -609,7 +783,7 @@ function mixingDesk(): Sprite {
     rect(g, Math.round(x), 13, 1, 5, "#16131b");
     rect(g, Math.round(x) - 1, 13 + ((i * 7) % 4), 3, 1, i % 4 === 0 ? accentHi() : "#d9d4e0");
   }
-  for (let i = 0; i < 8; i++) rect(g, 10 + i * 4, 9, 2, 2, i % 3 ? "#8fd6a0" : "#e5b567");
+  for (let i = 0; i < 8; i++) rect(g, 10 + i * 4, 9, 2, 2, i % 3 ? P.lampShade[1] : accentHi());
   // Headphones, resting on the desk.
   rect(g, 20, 6, 8, 1, P.bezel);
   rect(g, 19, 7, 2, 3, accent());
@@ -662,7 +836,7 @@ function gameSetup(): Sprite {
   rect(g, 0, 18, 32, 10, P.shelf);
   rect(g, 0, 18, 32, 1, P.shelfLight);
   rect(g, 4, 20, 10, 3, "#f4f1f6");
-  rect(g, 5, 21, 2, 1, "#7cb9e0");
+  rect(g, 5, 21, 2, 1, accent());
   rect(g, 18, 21, 4, 2, P.bezel);
   rect(g, 24, 21, 4, 2, accent());
   rect(g, 1, 28, 30, 4, P.shelfBack);
@@ -729,7 +903,7 @@ function vending(): Sprite {
   rect(g, 0, 0, 16, 36, accent());
   rect(g, 0, 0, 16, 2, accentHi());
   rect(g, 2, 4, 9, 22, "#2b3348");
-  const cans = ["#7cb9e0", "#f07b6b", "#8fd6a0", "#e5b567", "#f4f1f6", accentHi()];
+  const cans = [P.rugs[0], P.rugs[2], P.rugs[4], P.rugs[6], "#f4f1f6", accentHi()];
   for (let r = 0; r < 4; r++) for (let k = 0; k < 3; k++) rect(g, 3 + k * 3, 6 + r * 5, 2, 4, cans[(r * 3 + k) % cans.length]);
   rect(g, 2, 4, 9, 1, "rgba(255,255,255,0.4)");
   rect(g, 12, 6, 3, 6, "#e9f6fb");
@@ -748,7 +922,7 @@ function dessertCase(): Sprite {
   rect(g, 2, 0, 28, 1, "#ffffff");
   rect(g, 2, 8, 28, 1, P.steel);
   // Top shelf: macarons in a row. Bottom: a cake with a slice out, and tarts.
-  const mac = [P.rugs[0], P.rugs[3], "#8fd6a0", P.rugs[5], "#e5b567", P.rugs[2]];
+  const mac = [P.rugs[0], P.rugs[3], P.rugs[7], P.rugs[5], P.rugs[6], P.rugs[2]];
   mac.forEach((col, i) => {
     rect(g, 4 + i * 4, 4, 3, 1, col);
     rect(g, 4 + i * 4, 5, 3, 1, "#fff8ef");
@@ -757,10 +931,10 @@ function dessertCase(): Sprite {
   rect(g, 4, 11, 10, 5, "#fff3e6");
   rect(g, 4, 11, 10, 2, accentHi());
   rect(g, 11, 11, 3, 5, "rgba(225,242,250,0.55)");
-  rect(g, 8, 9, 2, 2, "#f07b6b");
+  rect(g, 8, 9, 2, 2, accent());
   for (let k = 0; k < 3; k++) {
     rect(g, 17 + k * 4, 13, 3, 3, "#e0b072");
-    rect(g, 17 + k * 4, 13, 3, 1, k === 1 ? "#f07b6b" : "#fff1b8");
+    rect(g, 17 + k * 4, 13, 3, 1, k === 1 ? accentHi() : "#fff1b8");
   }
   rect(g, 4, 20, 24, 1, shade(P.reception.front, -0.15));
   rect(g, 1, 28, 30, 2, P.reception.base);
@@ -793,7 +967,7 @@ function fridge(): Sprite {
   rect(g, 12, 4, 1, 6, "#9aa1ab");
   rect(g, 12, 17, 1, 10, "#9aa1ab");
   rect(g, 3, 18, 3, 3, accent());
-  rect(g, 6, 22, 2, 2, "#8fd6a0");
+  rect(g, 6, 22, 2, 2, P.rugs[2]);
   rect(g, 0, 36, 16, 2, "#b9c0c9");
   return { img: c, up: 22 };
 }
@@ -890,14 +1064,70 @@ function photoFrame(): Sprite {
   return { img: c, up: 24 };
 }
 
-/** A garden lamp post: the string lights hang from its top. */
+/** The finial on top of a lamp post, by theme (C6): a star (DREAM), a crescent (MIDNIGHT), a heart
+ * (PINK VENOM, EUPHORIA); none in Summer. Rows of a 5 × 5 grid, drawn above the lamp's head. */
+const FINIALS: Record<string, string[]> = {
+  star: ["..#..", ".###.", "#####", ".###.", ".#.#."],
+  moon: [".##..", "##...", "##...", "##...", ".##.."],
+  heart: [".#.#.", "#####", "#####", ".###.", "..#.."],
+};
+function finialFor(theme: string | null): string[] | null {
+  if (theme === "dream") return FINIALS.star;
+  if (theme === "midnight") return FINIALS.moon;
+  if (theme === "pink-venom" || theme === "euphoria") return FINIALS.heart;
+  return null;
+}
+
+/** A garden lamp post: the string lights hang from its top. In the campus themes a small finial
+ * (star, crescent or heart) sits on the head; the post's foot and head stay where they were. */
 function lampPost(): Sprite {
-  const [c, g] = canvas(16, 44);
-  rect(g, 7, 6, 2, 36, "#3a3446");
-  rect(g, 5, 0, 6, 7, "#3a3446");
-  rect(g, 6, 2, 4, 4, "#fff1b8");
-  rect(g, 5, 42, 6, 2, "#3a3446");
-  return { img: c, up: 28 };
+  const fin = finialFor(currentTheme());
+  const top = fin ? 6 : 0;
+  const [c, g] = canvas(16, 44 + top);
+  rect(g, 7, top + 6, 2, 36, "#3a3446");
+  rect(g, 5, top, 6, 7, "#3a3446");
+  rect(g, 6, top + 2, 4, 4, "#fff1b8");
+  rect(g, 5, top + 42, 6, 2, "#3a3446");
+  if (fin) {
+    // On a one-pixel stem, in the theme's lamp colour with a lit pixel.
+    const col = P.lampShade[0];
+    rect(g, 7, 5, 2, 1, "#3a3446");
+    fin.forEach((row, y) => [...row].forEach((ch, x) => ch === "#" && rect(g, 5 + x + (fin === FINIALS.moon ? 1 : 0), y, 1, 1, col)));
+    rect(g, fin === FINIALS.moon ? 6 : 7, 1, 1, 1, shade(col, 0.6));
+  }
+  return { img: c, up: 28 + top };
+}
+
+/** A crescent-moon bench for the terrace (C6): a crescent lying on its back, its hollow the seat,
+ * with a cushion in the theme's accent and a little star on the tip. Two tiles wide, 32 × 18 like
+ * the slatted bench, so it stands in for one. Blocking, like the bench (the layout sets that). */
+function moonBench(): Sprite {
+  const [c, g] = canvas(32, 18);
+  const moon = skyColours().moon;
+  const lo = shade(moon, -0.14);
+  const lo2 = shade(moon, -0.3);
+  // The crescent: a disc's lower part with a smaller disc taken out of its top.
+  for (let y = 0; y < 16; y++)
+    for (let x = 0; x < 32; x++) {
+      const d = Math.hypot((x + 0.5 - 16) / 16, (y + 0.5 - 1) / 15);
+      const bite = Math.hypot((x + 0.5 - 16) / 12.5, (y + 0.5 + 1) / 10);
+      if (d > 1 || bite <= 1) continue;
+      rect(g, x, y, 1, 1, d > 0.93 ? lo2 : d > 0.84 ? lo : moon);
+    }
+  // The cushion along the hollow.
+  for (let x = 6; x < 26; x++) {
+    const yb = Math.ceil(10 * Math.sqrt(Math.max(0, 1 - ((x + 0.5 - 16) / 12.5) ** 2))) - 1;
+    rect(g, x, yb - 1, 1, 2, x === 6 || x === 25 ? shade(accent(), -0.15) : accent());
+    if (x > 7 && x < 24 && x % 3 === 0) rect(g, x, yb - 1, 1, 1, accentHi());
+  }
+  // Two craters on its face and a star on the left tip. It rests on its curve, no legs.
+  rect(g, 10, 12, 2, 1, lo);
+  rect(g, 21, 13, 3, 1, lo);
+  rect(g, 18, 11, 1, 1, lo);
+  rect(g, 1, 0, 1, 3, P.lampShade[0]);
+  rect(g, 0, 1, 3, 1, P.lampShade[0]);
+  rect(g, 1, 1, 1, 1, shade(P.lampShade[0], 0.6));
+  return { img: c, up: 2 };
 }
 
 /** A raised flower bed: a timber edge round a bed of blooms. */
@@ -993,11 +1223,88 @@ function hedgeTile(g: Ctx, x: number, y: number, front: boolean, r: () => number
   }
 }
 
+/**
+ * A short end wall, seen from outside (C3): the building's material on the outdoor side, its
+ * roofline colour on the inner side, a narrow window every third tile, a pilaster where the wall
+ * turns a corner, and a drainpipe (lobby, Sound Lab, Styling Room) or ivy (Performance Centre,
+ * Lounge, café) down the outer edge. `left` says the outdoors is on the left.
+ */
+function endWallTile(g: Ctx, f: Facade, i: number, j: number, x: number, y: number, zone: number, left: boolean, t: (a: number, b: number) => number) {
+  // Columns counted from the outdoor edge, so one drawing serves both ends.
+  const px = (u: number, v: number, w: number, h: number, col: string) => rect(g, left ? x + u : x + TILE - u - w, y + v, w, h, col);
+  const inward = left ? 1 : -1;
+  const walled = (a: number, b: number) => t(a, b) === 1 || t(a, b) === 4;
+  const FACE = 11;
+  px(0, 0, FACE, TILE, f.face);
+  // The material, turned to run along the end wall.
+  if (zone === 1) for (let v = 4; v < TILE; v += 5) px(1, v, FACE - 1, 1, f.trim);
+  else if (zone === 2) for (let u = 3; u < FACE; u += 4) px(u, 0, 1, TILE, "#b88a5d");
+  else if (zone === 3) for (let v = 1; v < TILE; v += 5) for (let u = 3; u < FACE - 2; u += 4) px(u, v, 3, 3, "#463f54");
+  else if (zone === 4) px(9, 0, 1, TILE, f.trim);
+  else if (zone === 5) px(4 + (j % 2) * 3, 5, 2, 2, f.trim);
+  else if (zone === 6)
+    for (let v = 1, row = 0; v < TILE; v += 3, row++) {
+      px(1, v, FACE - 1, 1, "#dcc3aa");
+      px((row + j) % 2 ? 4 : 8, v - 2 < 0 ? 0 : v - 2, 1, v - 2 < 0 ? v : 2, "#dcc3aa");
+    }
+  // The roofline on the inner side, lit along its outer lip.
+  px(FACE, 0, TILE - FACE, TILE, f.roof);
+  px(FACE, 0, 1, TILE, shade(f.roof, 0.25));
+  px(TILE - 1, 0, 1, TILE, shade(f.roof, -0.2));
+  // The edge of the wall's footprint, in shadow.
+  px(0, 0, 1, TILE, shade(f.face, -0.3));
+  // A narrow window every third tile, not beside a side door; the lobby is glass already.
+  const byDoor = t(i, j - 1) === 4 || t(i, j + 1) === 4;
+  if (!f.glass && j % 3 === 1 && !byDoor) {
+    px(3, 3, 6, 10, f.trim);
+    px(4, 4, 4, 8, "#bfe1ee");
+    px(4, 4, 4, 1, "#e9f6fb");
+    px(4, 8, 4, 1, f.trim);
+  }
+  // A pilaster in the roofline colour by the building's corners (the tile above or below is the
+  // corner, and past it the outdoors); inside walls meeting the end wall get none.
+  if (outdoors(t(i, j - 2)) && walled(i + inward, j - 1)) {
+    px(0, 0, FACE, 3, shade(f.roof, 0.08));
+    px(0, 0, FACE, 1, shade(f.roof, 0.3));
+    px(0, 2, FACE, 1, shade(f.roof, -0.2));
+  }
+  if (outdoors(t(i, j + 2)) && walled(i + inward, j + 1)) {
+    px(0, 13, FACE, 3, shade(f.roof, 0.08));
+    px(0, 13, FACE, 1, shade(f.roof, 0.3));
+  }
+  if (zone === 1 || zone === 3 || zone === 4) {
+    // A drainpipe down the outer edge, with a bracket on each tile.
+    const pipe = zone === 3 ? shade(f.trim, 0.25) : f.trim;
+    px(1, 0, 2, TILE, pipe);
+    px(1, 0, 1, TILE, shade(pipe, 0.35));
+    px(0, 7, 4, 1, shade(pipe, -0.25));
+  } else {
+    // Ivy climbing the outer edge: leaves in the palette's greens, a bloom now and then.
+    const k = hash01(i, j, 11);
+    const reach = 3 + Math.floor(k * 3);
+    for (let v = 0; v < TILE; v++) {
+      const w = Math.max(1, reach - ((v + j * 5) % 4 === 0 ? 1 : 0) - (hash01(i, j * 16 + v, 12) < 0.3 ? 1 : 0));
+      px(0, v, w, 1, P.leaves[(v + j) % 3 === 0 ? 2 : 0]);
+      if (hash01(i, j * 16 + v, 13) < 0.22) px(w - 1, v, 1, 1, P.leaves[1]);
+    }
+    if (k < 0.35) px(1, 4 + Math.floor(k * 20), 2, 2, P.leaves[3]);
+  }
+}
+
 /** A building's wall, seen from outside: its front with windows, or its roofline. */
 function facadeTile(g: Ctx, l: Layout, i: number, j: number, x: number, y: number, zone: number, front: boolean) {
   const f = FACADES[zone]?.();
   if (!f) return false;
   const t = (a: number, b: number) => (a < 0 || b < 0 || a >= l.w || b >= l.h ? 1 : l.tiles[b * l.w + a]);
+  // A short end wall: the wall runs up and down here, with the outdoors to one side.
+  const walled = (a: number, b: number) => t(a, b) === 1 || t(a, b) === 4;
+  if (!front && walled(i, j - 1) && walled(i, j + 1)) {
+    const left = outdoors(t(i - 1, j));
+    if (left !== outdoors(t(i + 1, j))) {
+      endWallTile(g, f, i, j, x, y, zone, left, t);
+      return true;
+    }
+  }
   if (!front) {
     // The roofline: the building's colour, with a light edge.
     rect(g, x, y, TILE, TILE, f.roof);
@@ -1031,9 +1338,20 @@ function facadeTile(g: Ctx, l: Layout, i: number, j: number, x: number, y: numbe
   return true;
 }
 
+/** The campus being drawn: `campusEdge` sees the layout first (the hedge's top row comes before any
+ * floor), so the floor tiles can look at their neighbours even when `campusTile` isn't given it. */
+let edgeLayout: Layout | null = null;
+
+/** A tile of a layout, off the map counting as wall. */
+const tileOf = (l: Layout, a: number, b: number) => (a < 0 || b < 0 || a >= l.w || b >= l.h ? 1 : l.tiles[b * l.w + a]);
+
+/** The department buildings' zones (ZONE in campus/layout.ts): their corridors get the hallway art. */
+const isDeptZone = (z: number) => z >= 2 && z <= 5;
+
 /** Draws the campus's walls and doorways. Says whether it drew the tile, so the office skips it. */
 export function campusEdge(g: Ctx, l: Layout, i: number, j: number, x: number, y: number, r: () => number): boolean {
-  const t = (a: number, b: number) => (a < 0 || b < 0 || a >= l.w || b >= l.h ? 1 : l.tiles[b * l.w + a]);
+  edgeLayout = l;
+  const t = (a: number, b: number) => tileOf(l, a, b);
   const here = t(i, j);
   const zone = l.zones?.[j * l.w + i] ?? 0;
   const below = t(i, j + 1);
@@ -1046,11 +1364,11 @@ export function campusEdge(g: Ctx, l: Layout, i: number, j: number, x: number, y
     // Only a building's outer walls: those with the outdoors beside them.
     let outer = false;
     for (let b = j - 1; b <= j + 1; b++) for (let a = i - 1; a <= i + 1; a++) if (outdoors(t(a, b))) outer = true;
-    if (!outer) return false;
+    if (!outer) return isDeptZone(zone) && hallWall(g, l, i, j, x, y, zone);
     return facadeTile(g, l, i, j, x, y, zone, front && outdoors(below));
   }
   if (here === 4) {
-    campusTile(g, 13, x, y, i, j, r);
+    corridorFloor(g, x, y, i, j);
     const outside = [t(i - 1, j), t(i + 1, j), t(i, j - 1), t(i, j + 1)].some(outdoors);
     if (outside) {
       // A front door: glass-door frames either side, and a mat in the theme's colour.
@@ -1060,10 +1378,134 @@ export function campusEdge(g: Ctx, l: Layout, i: number, j: number, x: number, y
       if (t(i, j + 1) === 1) rect(g, x, y + 14, TILE, 2, P.steel);
       rect(g, x + 3, y + 5, 10, 6, accent());
       rect(g, x + 4, y + 6, 8, 4, accentHi());
-    }
+    } else doorFrame(g, x, y, t(i - 1, j) === 1, t(i + 1, j) === 1, t(i, j - 1) === 1, t(i, j + 1) === 1);
     return true;
   }
   return false;
+}
+
+/** An inside doorway's frame (C5): jambs against the wall either side, a lintel in the wall's cap
+ * colour over the opening, and a threshold. Walls above and below mean the door is in a side wall:
+ * jambs only, turned. */
+function doorFrame(g: Ctx, x: number, y: number, wallLeft: boolean, wallRight: boolean, wallUp: boolean, wallDown: boolean) {
+  const jamb = shade(P.wallCap, 0.12);
+  if ((wallUp || wallDown) && !wallLeft && !wallRight) {
+    if (wallUp) {
+      rect(g, x, y, TILE, 2, jamb);
+      rect(g, x, y + 1, TILE, 1, P.wallCapHi);
+    }
+    if (wallDown) rect(g, x, y + 14, TILE, 2, jamb);
+    return;
+  }
+  rect(g, x, y, TILE, 3, P.wallCap);
+  rect(g, x, y, TILE, 1, P.wallCapHi);
+  rect(g, x, y + 3, TILE, 1, shade(P.wallCap, -0.25));
+  if (wallLeft) {
+    rect(g, x, y, 2, TILE, jamb);
+    rect(g, x + 1, y + 3, 1, TILE - 3, P.wallCapHi);
+  }
+  if (wallRight) {
+    rect(g, x + 14, y, 2, TILE, jamb);
+    rect(g, x + 14, y + 3, 1, TILE - 3, P.wallCapHi);
+  }
+  rect(g, x + (wallLeft ? 2 : 0), y + 15, TILE - (wallLeft ? 2 : 0) - (wallRight ? 2 : 0), 1, shade(P.carpet, -0.18));
+}
+
+/**
+ * A wall inside a department building (C5). The office draws it as before, plus: one-pixel
+ * skirting where its face meets the corridor, and on the corridor side a wall detail by the
+ * building (a poster, a gold record, a mirror, or a sconce with a stepped glow). Details go only on
+ * the corridor face of the rooms across from it, two tiles left of each doorway (the room's name
+ * plate goes to the right of it) and every fourth tile along long blank stretches, never on a tile
+ * where a side wall meets it. Says whether it drew the tile; walls away from the corridor are left
+ * to the office.
+ */
+function hallWall(g: Ctx, l: Layout, i: number, j: number, x: number, y: number, zone: number): boolean {
+  const t = (a: number, b: number) => tileOf(l, a, b);
+  const faceToHall = t(i, j + 1) === 13;
+  const capToHall = t(i, j - 1) === 13;
+  if (!faceToHall && !capToHall) return false;
+  const below = t(i, j + 1);
+  if (below === 1 || below === 0) {
+    // Seen from above only: the cap, its lit edge facing the corridor.
+    rect(g, x, y, TILE, TILE, P.wallCap);
+    rect(g, x, y, TILE, 1, P.wallCapHi);
+    return true;
+  }
+  rect(g, x, y, TILE, 4, P.wallCap);
+  rect(g, x, y, TILE, 1, P.wallCapHi);
+  rect(g, x, y + 4, TILE, 10, P.wallFace);
+  rect(g, x, y + 11, TILE, 3, P.wallFaceLo);
+  rect(g, x, y + 14, TILE, 2, P.base);
+  if (!faceToHall) return true;
+  // The skirting, lit in the wall cap's accent.
+  rect(g, x, y + 13, TILE, 1, P.wallCapHi);
+  const door = (d: number) => t(i + d, j) === 4;
+  let dr = 99;
+  let dl = 99;
+  for (let d = 1; d < 12; d++) if (door(d)) { dr = d; break; }
+  for (let d = 1; d < 12; d++) if (door(-d)) { dl = d; break; }
+  const sideWall = t(i, j - 1) === 1;
+  if (sideWall) return true;
+  if (dr === 2 && !door(1)) wallFeature(g, x, y, zone);
+  else if (dl >= 9 && dr >= 4 && i % 4 === 2) sconce(g, x, y);
+  return true;
+}
+
+/** The building's own wall piece: a framed poster (Performance Centre: a star; Lounge: a heart), a
+ * gold record in a frame (Sound Lab) or an oval mirror (The Styling Room). On a wall face, 16 × 16. */
+function wallFeature(g: Ctx, x: number, y: number, zone: number) {
+  if (zone === 3) {
+    // A gold record, framed on a dark mount.
+    rect(g, x + 3, y + 3, 10, 10, GOLD_LO);
+    rect(g, x + 4, y + 4, 8, 8, P.bezel);
+    rect(g, x + 6, y + 5, 4, 1, GOLD);
+    rect(g, x + 5, y + 6, 6, 4, GOLD);
+    rect(g, x + 6, y + 10, 4, 1, GOLD);
+    rect(g, x + 6, y + 6, 2, 1, GOLD_HI);
+    rect(g, x + 7, y + 7, 2, 2, P.reception.trim);
+    rect(g, x + 3, y + 3, 10, 1, GOLD_HI);
+    return;
+  }
+  if (zone === 4) {
+    // An oval mirror in a gold frame.
+    rect(g, x + 6, y + 3, 4, 1, GOLD);
+    rect(g, x + 5, y + 4, 6, 1, GOLD);
+    rect(g, x + 4, y + 5, 8, 6, GOLD);
+    rect(g, x + 5, y + 11, 6, 1, GOLD);
+    rect(g, x + 6, y + 12, 4, 1, GOLD_LO);
+    rect(g, x + 6, y + 5, 4, 6, "#dff1f8");
+    rect(g, x + 5, y + 6, 6, 4, "#dff1f8");
+    rect(g, x + 6, y + 5, 1, 3, "#ffffff");
+    rect(g, x + 6, y + 3, 2, 1, GOLD_HI);
+    return;
+  }
+  // A framed poster in the theme's colours, with a star (Performance) or a heart (Lounge).
+  const frame = shade(P.wallCap, -0.1);
+  rect(g, x + 3, y + 3, 10, 11, frame);
+  rect(g, x + 4, y + 4, 8, 9, zone === 5 ? P.rugs[3] : accent());
+  rect(g, x + 4, y + 11, 8, 2, shade(zone === 5 ? P.rugs[3] : accent(), -0.18));
+  const ink = zone === 5 ? accent() : P.keys;
+  const shape = zone === 5 ? FINIALS.heart : FINIALS.star;
+  shape.forEach((row, v) => [...row].forEach((ch, u) => ch === "#" && rect(g, x + 6 + u, y + 5 + v, 1, 1, ink)));
+}
+
+/** A wall sconce: a small shade on a bracket, with a two-band stepped glow on the wall round it. */
+function sconce(g: Ctx, x: number, y: number) {
+  const light = lampLight();
+  const bands = [rgba(light, 0.26), rgba(light, 0.12)];
+  for (let v = 4; v < 14; v++)
+    for (let u = 1; u < 15; u++) {
+      const d = Math.hypot((u + 0.5 - 8) / 7, (v + 0.5 - 7) / 5);
+      if (d <= 0.55) rect(g, x + u, y + v, 1, 1, bands[0]);
+      else if (d <= 1) rect(g, x + u, y + v, 1, 1, bands[1]);
+    }
+  rect(g, x + 7, y + 9, 2, 3, P.leg);
+  rect(g, x + 6, y + 11, 4, 1, P.leg);
+  rect(g, x + 5, y + 5, 6, 4, P.lampShade[0]);
+  rect(g, x + 6, y + 4, 4, 1, P.lampShade[1]);
+  rect(g, x + 5, y + 8, 6, 1, P.lampShade[2]);
+  rect(g, x + 6, y + 5, 1, 2, shade(P.lampShade[1], 0.5));
 }
 
 /** A garden tree, planted in the lawn: a trunk and a full round crown. Two tiles wide. */
@@ -1127,6 +1569,7 @@ export const CAMPUS_ART: Record<string, () => Sprite> = {
   "kitchen-range": kitchenRange,
   fridge,
   bench,
+  "moon-bench": moonBench,
   "parasol-table": parasolTable,
   "photo-arch": photoArch,
   "photo-frame": photoFrame,
@@ -1272,12 +1715,25 @@ function stage(g: Ctx, x: number, y: number, w: number, h: number) {
 
 // ---- the campus's ground, one tile at a time ---------------------------------------------------
 
-/** Lawn: soft grass with a few darker blades. */
-function grassTile(g: Ctx, x: number, y: number, r: () => number) {
+/** Lawn: soft grass with a few darker blades. Beside the paths, now and then, a still four-point
+ * sparkle in the theme's star colour (C6), more of them in MIDNIGHT; never under a prop. */
+function grassTile(g: Ctx, x: number, y: number, i: number, j: number, r: () => number, l: Layout | null) {
   const base = shade(P.leaves[1], 0.38);
   rect(g, x, y, TILE, TILE, base);
   for (let k = 0; k < 6; k++) rect(g, x + Math.floor(r() * 15), y + Math.floor(r() * 14), 1, 2, shade(base, -0.12));
   if (r() > 0.86) rect(g, x + 3 + Math.floor(r() * 9), y + 3 + Math.floor(r() * 9), 2, 2, P.rugs[Math.floor(r() * P.rugs.length)]);
+  if (!l || hash01(i, j, 31) >= (currentTheme() === "midnight" ? 0.2 : 0.08)) return;
+  let byPath = false;
+  for (let b = j - 1; b <= j + 1; b++) for (let a = i - 1; a <= i + 1; a++) if (tileOf(l, a, b) === 6) byPath = true;
+  if (!byPath || l.props.some((p) => i >= Math.floor(p.x) && i < p.x + p.w && j >= Math.floor(p.y) && j < p.y + p.h)) return;
+  const star = skyColours().star;
+  const sx = x + 3 + Math.floor(hash01(i, j, 32) * 10);
+  const sy = y + 3 + Math.floor(hash01(i, j, 33) * 10);
+  rect(g, sx - 2, sy, 5, 1, rgba(star, 0.55));
+  rect(g, sx, sy - 2, 1, 5, rgba(star, 0.55));
+  rect(g, sx - 1, sy, 3, 1, star);
+  rect(g, sx, sy - 1, 1, 3, star);
+  rect(g, sx, sy, 1, 1, shade(star, 0.6));
 }
 
 /** Paved path: offset pearl slabs with grout lines. */
@@ -1349,12 +1805,58 @@ function cafeTile(g: Ctx, x: number, y: number, i: number, j: number) {
   void j;
 }
 
-/** A building's corridor: a soft runner carpet, flecked. */
-function corridorTile(g: Ctx, x: number, y: number, i: number, j: number) {
+/** A building's corridor floor, plain: soft carpet, flecked. Doorways stand on it. */
+function corridorFloor(g: Ctx, x: number, y: number, i: number, j: number) {
   const base = P.carpet;
   rect(g, x, y, TILE, TILE, base);
   rect(g, x + ((i * 5 + j * 3) % 13) + 1, y + ((i * 3 + j * 7) % 13) + 1, 1, 1, shade(base, -0.08));
   rect(g, x + ((i * 11 + j * 5) % 13) + 1, y + ((i * 7 + j * 11) % 13) + 1, 1, 1, shade(base, 0.3));
+}
+
+/** How far a hall runner stands in from a wall: a strip of plain floor, then its border. */
+const RUN_IN = 3;
+
+/**
+ * A building's corridor (C5): a runner in the theme's hall colour down the middle, bordered in the
+ * accent, with a strip of plain floor between it and the walls; it follows the corridor's shape
+ * round the entrance hall. Without the layout, the plain floor.
+ */
+function corridorTile(g: Ctx, x: number, y: number, i: number, j: number, l: Layout | null) {
+  corridorFloor(g, x, y, i, j);
+  if (!l || !isDeptZone(l.zones?.[j * l.w + i] ?? 0)) return;
+  const open = (a: number, b: number) => tileOf(l, a, b) === 13;
+  const [n, s, w, e] = [!open(i, j - 1), !open(i, j + 1), !open(i - 1, j), !open(i + 1, j)];
+  const x0 = w ? RUN_IN : 0;
+  const y0 = n ? RUN_IN : 0;
+  const x1 = e ? TILE - RUN_IN : TILE;
+  const y1 = s ? TILE - RUN_IN : TILE;
+  const rug = P.hallRug;
+  // The accent, deepened where the runner is pale, so the border always reads.
+  const edge = lumOf(rug) > 0.6 ? shade(accent(), -0.35) : accent();
+  rect(g, x + x0, y + y0, x1 - x0, y1 - y0, rug);
+  if (n) rect(g, x + x0, y + y0, x1 - x0, 1, edge);
+  if (s) rect(g, x + x0, y + y1 - 1, x1 - x0, 1, edge);
+  if (w) rect(g, x + x0, y + y0, 1, y1 - y0, edge);
+  if (e) rect(g, x + x1 - 1, y + y0, 1, y1 - y0, edge);
+  // Inner corners, where the hall meets the corridor: cut the runner back and turn its border.
+  for (const [dx, dy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]] as const) {
+    if (open(i + dx, j + dy) || !open(i + dx, j) || !open(i, j + dy)) continue;
+    const cx = dx < 0 ? x : x + TILE - RUN_IN;
+    const cy = dy < 0 ? y : y + TILE - RUN_IN;
+    rect(g, cx, cy, RUN_IN, RUN_IN, P.carpet);
+    rect(g, dx < 0 ? x + RUN_IN : x + TILE - RUN_IN - 1, cy, 1, RUN_IN + 1, edge);
+    rect(g, cx, dy < 0 ? y + RUN_IN : y + TILE - RUN_IN - 1, RUN_IN + 1, 1, edge);
+  }
+  // A woven fleck or two, so it reads as cloth.
+  const fx = x + 4 + ((i * 5 + j * 3) % 8);
+  const fy = y + 4 + ((i * 3 + j * 7) % 8);
+  if (fx < x + x1 - 1 && fy < y + y1 - 1) rect(g, fx, fy, 1, 1, shade(rug, lumOf(rug) < 0.35 ? 0.12 : -0.06));
+}
+
+/** A colour's relative lightness, 0 to 1. */
+function lumOf(col: string): number {
+  const [r, g, b] = rgbOf(col);
+  return (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255;
 }
 
 /** Dreamscape: the roof terrace's timber decking. */
@@ -1367,9 +1869,12 @@ function deckTile(g: Ctx, x: number, y: number, i: number) {
   rect(g, x, y + ((i * 7) % 16), TILE, 1, "#c4a07a");
 }
 
-/** Draws one of the campus's own tiles (CT in campus/layout.ts). Says whether it drew it. */
-export function campusTile(g: Ctx, t: number, x: number, y: number, i: number, j: number, r: () => number): boolean {
-  if (t === 5) grassTile(g, x, y, r);
+/** Draws one of the campus's own tiles (CT in campus/layout.ts). Says whether it drew it. With the
+ * layout `l` (or the one `campusEdge` last drew, which in `floorLayer` is always this one), the
+ * corridors get their runner and the lawn its sparkles. */
+export function campusTile(g: Ctx, t: number, x: number, y: number, i: number, j: number, r: () => number, l?: Layout): boolean {
+  const lay = l ?? edgeLayout;
+  if (t === 5) grassTile(g, x, y, i, j, r, lay);
   else if (t === 6) pathTile(g, x, y, i, j);
   else if (t === 7) danceTile(g, x, y, j, r);
   else if (t === 8) studioTile(g, x, y);
@@ -1377,7 +1882,7 @@ export function campusTile(g: Ctx, t: number, x: number, y: number, i: number, j
   else if (t === 10) loungeTile(g, x, y, i, j, r);
   else if (t === 11) lobbyTile(g, x, y, i, j, r);
   else if (t === 12) cafeTile(g, x, y, i, j);
-  else if (t === 13) corridorTile(g, x, y, i, j);
+  else if (t === 13) corridorTile(g, x, y, i, j, lay);
   else if (t === 14) deckTile(g, x, y, i);
   else return false;
   return true;

@@ -7,7 +7,11 @@ import type { Palette } from "../office/art";
 /** The sky round the campus (P3): `sky` at the top of the window, `skyHi` at the horizon, the stars
  * and the crescent moon. Kept soft and low in contrast so the campus and its status marks lead. */
 export type SkyColours = { sky: string; skyHi: string; star: string; moon: string };
-type ThemePalette = Palette & SkyColours;
+/** The small sign plates on the corridor walls that name the rooms (C4): the plate, its one-pixel
+ * rim and its lettering. Pearl in the cool themes, brass in the warm and dark ones. Plates never
+ * carry status, so none of these is a status colour. */
+export type PlateColours = { plate: string; plateEdge: string; plateInk: string };
+type ThemePalette = Palette & SkyColours & PlateColours;
 
 /** PINK VENOM: bubblegum pink, black, silver and neon pink. Black lacquer and chrome, pink neon. */
 const PINK_VENOM: ThemePalette = {
@@ -16,6 +20,10 @@ const PINK_VENOM: ThemePalette = {
   skyHi: "#2c1828",
   star: "#ff8cc0",
   moon: "#d9d4de",
+  // Plates: pearl on chrome, black lettering.
+  plate: "#f4f1f6",
+  plateEdge: "#9d96a6",
+  plateInk: "#1d1720",
   outline: "#1d1720",
   void: "#141018",
   wood: ["#e3dfe6", "#dcd7e0", "#e9e5ec", "#dfdae3"],
@@ -66,6 +74,10 @@ const DREAM: ThemePalette = {
   skyHi: "#cfa7bf",
   star: "#f7f2fc",
   moon: "#fbf7ff",
+  // Plates: pearl with a lavender rim.
+  plate: "#fbf9fe",
+  plateEdge: "#9d88d0",
+  plateInk: "#3b3354",
   outline: "#3b3354",
   void: "#4d4766",
   wood: ["#ece6f6", "#e6dff2", "#f1ecf9", "#e9e2f4"],
@@ -116,6 +128,10 @@ const EUPHORIA: ThemePalette = {
   skyHi: "#ead6c8",
   star: "#fbe3d6",
   moon: "#fffaf2",
+  // Plates: rose-gold brass.
+  plate: "#efcfae",
+  plateEdge: "#b98270",
+  plateInk: "#4f3238",
   outline: "#4f3238",
   void: "#5e4a4e",
   wood: ["#f2e1cc", "#eedac3", "#f6e8d6", "#efdcc7"],
@@ -166,6 +182,10 @@ const MIDNIGHT: ThemePalette = {
   skyHi: "#1c1846",
   star: "#d6e4ff",
   moon: "#eef2ff",
+  // Plates: brass under neon, navy lettering.
+  plate: "#d9bd78",
+  plateEdge: "#8a6a2e",
+  plateInk: "#1a1c3d",
   outline: "#0b0c1f",
   void: "#0a0b1c",
   wood: ["#5a5d96", "#54578f", "#5f629c", "#575a92"],
@@ -216,6 +236,10 @@ const SUMMER: ThemePalette = {
   skyHi: "#d4928f",
   star: "#fff3f7",
   moon: "#fff6e2",
+  // Plates: pearl with a pink rim (unused by the dream house today).
+  plate: "#fff4f8",
+  plateEdge: "#e7a9c4",
+  plateInk: "#6a3a57",
   outline: "#6a3a57",
   void: "#7a5a6e",
   wood: ["#f9dbe8", "#f7d3e2", "#fbe2ec", "#f8d7e5"],
