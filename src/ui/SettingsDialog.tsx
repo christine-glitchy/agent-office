@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Setup, api } from "../api";
+import { GameMode, Setup, api } from "../api";
 import { THEMES, themeDef } from "../themes";
 import { Dialog } from "./Dialog";
 
@@ -8,6 +8,12 @@ const HOSTS: { id: Setup["preference"]; label: string }[] = [
   { id: "orca", label: "Orca" },
   { id: "cmux", label: "cmux" },
   { id: "builtin", label: "Built-in" },
+];
+
+const GAME_MODES: { id: GameMode; label: string; line: string }[] = [
+  { id: "on", label: "On", line: "Earn Firsts and play the Concert Tour, with a quiet note when you earn something." },
+  { id: "quiet", label: "Quiet", line: "Still earned and kept in the Agency Book (J), but no notes pop up." },
+  { id: "off", label: "Off", line: "Nothing is earned and the Book, trophies and tour are hidden. What you've earned is kept." },
 ];
 
 const names = (list: string[]) => (list.length === 1 ? list[0] : `${list.slice(0, -1).join(", ")} and ${list[list.length - 1]}`);
@@ -28,7 +34,7 @@ function hostLine(s: Setup): string {
   return (s.host === "orca" ? s.orca : s.cmux) ? `Showing ${name}.` : `Showing ${name}, which isn't running right now.`;
 }
 
-export function SettingsDialog({ setup, theme, onClose }: { setup: Setup; theme: string; onClose: () => void }) {
+export function SettingsDialog({ setup, theme, gameMode, onClose }: { setup: Setup; theme: string; gameMode: GameMode | null; onClose: () => void }) {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [password, setPassword] = useState("");
@@ -89,6 +95,20 @@ export function SettingsDialog({ setup, theme, onClose }: { setup: Setup; theme:
           ))}
         </div>
       </section>
+
+      {gameMode && (
+        <section className="setting">
+          <h3>Agency game</h3>
+          <div className="seg" role="group" aria-label="Agency game">
+            {GAME_MODES.map((m) => (
+              <button key={m.id} aria-pressed={gameMode === m.id} onClick={() => run(() => api.setGameMode(m.id))} disabled={busy}>
+                {m.label}
+              </button>
+            ))}
+          </div>
+          <p className="quiet">{GAME_MODES.find((m) => m.id === gameMode)?.line}</p>
+        </section>
+      )}
 
       <section className="setting">
         <h3>Terminal app</h3>

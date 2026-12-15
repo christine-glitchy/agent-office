@@ -2,7 +2,7 @@
 // in code at 16 px per tile like the rest of the office, in the current theme's colours (P), so it
 // repaints with the theme. All original designs.
 
-import { type Sprite, P, TILE, canvas, chairSprite, leaves, rect, rng, rug, shade, tinyHeart } from "../office/art";
+import { type Sprite, P, TILE, canvas, chairSprite, currentTheme, leaves, outlined, rect, rng, rug, shade, tinyHeart } from "../office/art";
 import { pixelText, textWidth } from "./font";
 import type { Layout } from "../office/layout";
 
@@ -287,11 +287,7 @@ function mgmtDesk(): Sprite {
 
 /** A glass trophy case: albums on the top shelf, trophies below. Two tiles wide. */
 function trophyCase(): Sprite {
-  const [c, g] = canvas(32, 40);
-  rect(g, 0, 0, 32, 40, P.steel);
-  rect(g, 2, 2, 28, 34, shade(P.wallFace, -0.04));
-  rect(g, 2, 2, 28, 1, "#ffffff");
-  rect(g, 2, 18, 28, 1, P.steel);
+  const [c, g] = caseShell();
   // Albums standing face out.
   P.books.slice(0, 5).forEach((col, i) => {
     rect(g, 4 + i * 5, 7, 4, 10, col);
@@ -312,11 +308,194 @@ function trophyCase(): Sprite {
   rect(g, 22, 25, 5, 5, "#dfe4ea");
   rect(g, 24, 30, 1, 3, "#dfe4ea");
   rect(g, 22, 33, 5, 2, "#b9c0c9");
+  caseFront(g);
+  return { img: c, up: 24 };
+}
+
+/** The trophy case's frame, back and middle shelf: 32 × 40, shelves floored at rows 17 and 35. */
+function caseShell(): [HTMLCanvasElement, Ctx] {
+  const [c, g] = canvas(32, 40);
+  rect(g, 0, 0, 32, 40, P.steel);
+  rect(g, 2, 2, 28, 34, caseBack());
+  rect(g, 2, 2, 28, 1, "#ffffff");
+  rect(g, 2, 18, 28, 1, P.steel);
+  return [c, g];
+}
+const caseBack = () => shade(P.wallFace, -0.04);
+
+/** The case's plinth, and its pane of glass catching the light, over whatever is on the shelves. */
+function caseFront(g: Ctx) {
   rect(g, 0, 36, 32, 4, shade(P.steel, -0.25));
-  // A pane of glass, catching the light.
   g.fillStyle = "rgba(255,255,255,0.35)";
   for (let k = 0; k < 6; k++) g.fillRect(20 + k, 4 + k * 2, 1, 2);
-  return { img: c, up: 24 };
+}
+
+// Award metal keeps its own colour in every theme, as gold does elsewhere; the trim is the theme's.
+const GOLD = "#e8c25a";
+const GOLD_HI = "#fff0a8";
+const GOLD_LO = "#c49a3c";
+
+/** A small gold cup, 5 × 9, standing on the shelf whose floor is row `floor`. */
+function goldCup(g: Ctx, x: number, floor: number) {
+  const y = floor - 8;
+  rect(g, x, y, 5, 3, GOLD);
+  rect(g, x, y, 5, 1, GOLD_HI);
+  rect(g, x + 1, y + 1, 1, 2, GOLD_HI);
+  rect(g, x + 1, y + 3, 3, 1, GOLD);
+  rect(g, x + 2, y + 4, 1, 2, GOLD_LO);
+  rect(g, x + 1, y + 6, 3, 1, GOLD_LO);
+  rect(g, x, y + 7, 5, 2, P.reception.trim);
+}
+
+/** A gold record, 7 × 9: a disc with the theme's label, on a little stand. */
+function goldRecord(g: Ctx, x: number, floor: number) {
+  const y = floor - 8;
+  rect(g, x + 2, y, 3, 1, GOLD);
+  rect(g, x + 1, y + 1, 5, 1, GOLD);
+  rect(g, x, y + 2, 7, 3, GOLD);
+  rect(g, x + 1, y + 5, 5, 1, GOLD);
+  rect(g, x + 2, y + 6, 3, 1, GOLD_LO);
+  rect(g, x + 2, y + 1, 2, 1, GOLD_HI);
+  rect(g, x + 1, y + 2, 1, 1, GOLD_HI);
+  rect(g, x + 2, y + 2, 3, 3, P.reception.trim);
+  rect(g, x + 3, y + 3, 1, 1, caseBack());
+  rect(g, x + 1, y + 7, 1, 1, GOLD_LO);
+  rect(g, x + 5, y + 7, 1, 1, GOLD_LO);
+  rect(g, x, y + 8, 7, 1, shade(P.steel, -0.25));
+}
+
+/** A little gold mic award, 5 × 9: a round grille on a handle, on a base in the theme's trim. */
+function goldMic(g: Ctx, x: number, floor: number) {
+  const y = floor - 8;
+  rect(g, x + 1, y, 3, 1, GOLD);
+  rect(g, x, y + 1, 5, 2, GOLD);
+  rect(g, x + 1, y + 3, 3, 1, GOLD);
+  rect(g, x + 1, y, 1, 2, GOLD_HI);
+  rect(g, x + 3, y + 2, 1, 1, GOLD_LO);
+  rect(g, x + 2, y + 4, 1, 3, GOLD_LO);
+  rect(g, x + 2, y + 4, 1, 1, P.reception.trim);
+  rect(g, x, y + 7, 5, 2, P.reception.trim);
+}
+
+/** Where each set's trophies stand: [x, shelf floor] per slot. Firsts: 4 + 4; the Tour: 4 + 3. */
+const SLOTS: Record<"firsts" | "tour", [number, number][]> = {
+  firsts: [0, 1, 2, 3, 4, 5, 6, 7].map((k) => [2 + (k % 4) * 7, k < 4 ? 17 : 35]),
+  tour: [0, 1, 2, 3, 4, 5, 6].map((k) => [k < 4 ? 2 + k * 7 : 5 + (k - 4) * 7, k < 4 ? 17 : 35]),
+};
+
+/** A lobby trophy case with `filled` of its slots taken: gold cups for the Agency Firsts (8 slots),
+ * gold records and mics, alternately, for the Concert Tour (7). Empty slots are bare shelf, with
+ * only a faint mark where a trophy will stand. The same size as the `trophy-case` prop, outlined. */
+export function trophyCaseArt(set: "firsts" | "tour", filled: number): HTMLCanvasElement {
+  const slots = SLOTS[set];
+  const n = Math.max(0, Math.min(slots.length, Math.floor(Number.isFinite(filled) ? filled : 0)));
+  return cached(`case:${set}:${n}`, () => {
+    const [c, g] = caseShell();
+    slots.forEach(([x, floor], k) => {
+      if (k >= n) rect(g, x + 1, floor, 5, 1, shade(caseBack(), -0.07));
+      else if (set === "firsts") goldCup(g, x + 1, floor);
+      else if (k % 2 === 0) goldRecord(g, x, floor);
+      else goldMic(g, x + 1, floor);
+    });
+    caseFront(g);
+    return outlined({ img: c, up: 24 }).img;
+  });
+}
+
+// ---- the Concert Tour's show ----------------------------------------------------------------------
+
+/** Sprites drawn outside the prop table, cached for the current theme and redrawn after a change. */
+const extraCache = new Map<string, HTMLCanvasElement>();
+let extraTheme: string | null | undefined;
+function cached(key: string, draw: () => HTMLCanvasElement): HTMLCanvasElement {
+  if (extraTheme !== currentTheme()) {
+    extraCache.clear();
+    extraTheme = currentTheme();
+  }
+  let c = extraCache.get(key);
+  if (!c) extraCache.set(key, (c = draw()));
+  return c;
+}
+
+/** A colour from the palette (`#rrggbb` or `rgb(…)`), at opacity `a`. */
+function rgba(col: string, a: number): string {
+  const m = col.match(/^rgb\((\d+),(\d+),(\d+)\)$/);
+  const n = m ? (+m[1] << 16) | (+m[2] << 8) | +m[3] : parseInt(col.slice(1), 16);
+  return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${a})`;
+}
+
+/** A soft cone of stage light, 32 × 64, pointing down: narrow at the lamp, wide on the floor, lit
+ * brightest down the middle and in a pool where it lands, tinted with the theme's accent. Drawn
+ * in a few flat bands of opacity so it stays crisp; no outline. */
+export function spotlightBeam(): HTMLCanvasElement {
+  return cached("beam", () => {
+    const W = 32;
+    const H = 64;
+    const [c, g] = canvas(W, H);
+    const light = shade(accentHi(), 0.2);
+    const core = shade(accentHi(), 0.6);
+    for (let y = 0; y < H; y++) {
+      const half = 3 + (y / (H - 1)) * 13;
+      for (let x = 0; x < W; x++) {
+        const d = Math.abs(x + 0.5 - W / 2) / half;
+        if (d > 1) continue;
+        // Fainter toward the edges and toward the floor, stepped rather than smooth.
+        const a = d > 0.75 ? 0.14 : d > 0.4 ? 0.22 : 0.3;
+        rect(g, x, y, 1, 1, rgba(d > 0.4 ? light : core, a - (y > 40 ? 0.03 : 0)));
+      }
+    }
+    // The pool of light on the floor: an ellipse, a little brighter.
+    for (let y = H - 8; y < H; y++)
+      for (let x = 0; x < W; x++) {
+        const dx = (x + 0.5 - W / 2) / 16;
+        const dy = (y + 0.5 - (H - 4)) / 4;
+        if (dx * dx + dy * dy <= 1) rect(g, x, y, 1, 1, rgba(core, 0.15));
+      }
+    return c;
+  });
+}
+
+/** The shapes of the three notes: an eighth note, two beamed eighths and a quarter note. */
+const NOTES: [number, number, number, number][][] = [
+  // [x, y, w, h] runs on a 5 × 7 grid.
+  [[0, 5, 3, 2], [2, 0, 1, 5], [3, 1, 1, 1], [4, 2, 1, 2]],
+  [[2, 0, 5, 2], [2, 2, 1, 3], [6, 2, 1, 3], [0, 5, 3, 2], [4, 5, 3, 2]],
+  [[0, 4, 3, 3], [2, 0, 1, 4]],
+];
+
+/** A tiny music note to float over a performance: 0, 1 or 2, each in its own palette colour,
+ * outlined like every sprite (7 × 9 at most). */
+export function musicNote(i: 0 | 1 | 2): HTMLCanvasElement {
+  const k = i === 1 || i === 2 ? i : 0;
+  return cached(`note:${k}`, () => {
+    const col = [accentHi(), P.lampShade[0], accent()][k];
+    const w = k === 1 ? 7 : k === 2 ? 3 : 5;
+    const [c, g] = canvas(w, 7);
+    for (const [x, y, rw, rh] of NOTES[k]) rect(g, x, y, rw, rh, col);
+    // A glint on each note head.
+    rect(g, 0, k === 2 ? 4 : 5, 1, 1, shade(col, 0.55));
+    if (k === 1) rect(g, 4, 5, 1, 1, shade(col, 0.55));
+    return outlined({ img: c, up: 0 }).img;
+  });
+}
+
+/** A star painted on the floor, 10 × 6 and flat, in front of a tour stop not yet performed here.
+ * Half see-through so the floor shows, with a lighter heart; no outline. */
+export function tourMark(): HTMLCanvasElement {
+  return cached("tour-mark", () => {
+    const [c, g] = canvas(10, 6);
+    const rows = ["....##....", "...####...", "##########", "..######..", ".###..###.", ".##....##."];
+    const edge = rgba(shade(accent(), -0.25), 0.6);
+    const mid = rgba(shade(accentHi(), 0.3), 0.8);
+    rows.forEach((row, y) =>
+      [...row].forEach((ch, x) => {
+        if (ch !== "#") return;
+        const inner = y >= 1 && y <= 3 && x >= 3 && x <= 6;
+        rect(g, x, y, 1, 1, inner ? mid : edge);
+      }),
+    );
+    return c;
+  });
 }
 
 /** A visitor's armchair, in the theme's sofa colours. */

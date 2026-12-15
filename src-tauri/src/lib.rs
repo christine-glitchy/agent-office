@@ -1,6 +1,7 @@
 mod brief;
 mod cmux;
 mod contract;
+mod game;
 mod hooks;
 mod links;
 mod mcp;
@@ -585,6 +586,7 @@ async fn delegate(sh: State<'_, Shared>, text: String, files: Option<Vec<String>
         });
         let keep = o.p.requests.len().saturating_sub(60);
         o.p.requests.drain(..keep);
+        o.p.game.command("delegate", now_ms());
         o.save();
         id
     };
@@ -604,6 +606,9 @@ async fn choose_route(sh: State<'_, Shared>, request_id: String, label: String, 
         r.state = "queued".into();
         r.question = None;
         r.options.clear();
+        if o.p.game.command("choose_route", now_ms()) {
+            o.save();
+        }
     }
     let s = sh.inner().clone();
     tauri::async_runtime::spawn(async move { send_to_cos(&s, request_id, Some(msg)).await });
@@ -632,6 +637,7 @@ async fn answer_request(sh: State<'_, Shared>, request_id: String, text: String,
             msg += &format!("\nThey also attached: {} (Agent Office hands these on too).", file_names(&more));
         }
         r.files.extend(more);
+        o.p.game.command("answer_request", now_ms());
         o.save();
         msg
     };
@@ -694,6 +700,7 @@ async fn answer_ask(sh: State<'_, Shared>, agent_id: String, answers: Vec<String
     let mut o = sh.office.lock().await;
     o.live.asks.remove(&agent_id);
     o.p.seen.insert(agent_id, now_ms());
+    o.p.game.command("answer_ask", now_ms());
     o.save();
     drop(o);
     sh.nudge();
@@ -1101,6 +1108,12 @@ async fn add_room(sh: State<'_, Shared>, path: String) -> Res<()> {
                 .map_err(err)?;
         }
     }
+    {
+        let mut o = sh.office.lock().await;
+        if o.p.game.command("add_room", now_ms()) {
+            o.save();
+        }
+    }
     sh.force_structure.store(true, Ordering::Relaxed);
     sh.nudge();
     Ok(())
@@ -1207,6 +1220,9 @@ async fn set_theme(sh: State<'_, Shared>, theme: String) -> Res<()> {
         return Err(format!("There's no {theme} theme."));
     }
     let mut o = sh.office.lock().await;
+    if office::theme_or_default(&o.p) != theme {
+        o.p.game.command("set_theme", now_ms());
+    }
     o.p.theme = theme;
     o.save();
     drop(o);
@@ -1244,11 +1260,41 @@ async fn set_look(sh: State<'_, Shared>, who: String, character: String) -> Res<
         o.p.looks.remove(&who);
     } else {
         o.p.looks.insert(who, character);
+        o.p.game.command("set_look", now_ms());
     }
     o.save();
     drop(o);
     sh.nudge();
     Ok(())
+}
+
+/// Turns the agency game on, quiet (earned without toasts) or off (nothing earned, progress kept).
+#[tauri::command]
+async fn set_game_mode(sh: State<'_, Shared>, mode: String) -> Res<()> {
+    let mode = game::GameMode::parse(&mode).ok_or_else(|| format!("There's no {mode} game mode."))?;
+    let mut o = sh.office.lock().await;
+    o.p.game.mode = mode;
+    o.save();
+    drop(o);
+    sh.nudge();
+    Ok(())
+}
+
+/// Something that happened on the campus: `visit` + area, `perform` + tour stop (in the saved
+/// theme's city), or `lineup` + "". In off mode nothing changes.
+#[tauri::command]
+async fn game_event(sh: State<'_, Shared>, kind: String, detail: String) -> Res<game::GameView> {
+    let mut o = sh.office.lock().await;
+    // The campus being shown: the saved theme, DREAM before one is picked (Summer's dream house has no tour).
+    let theme = office::theme_or_default(&o.p);
+    let changed = o.p.game.event(&kind, &detail, &theme, now_ms())?;
+    let view = o.p.game.view();
+    if changed {
+        o.save();
+        drop(o);
+        sh.nudge();
+    }
+    Ok(view)
 }
 
 /// Gives characters to people who don't have one yet; anyone who has one keeps it.
@@ -1642,6 +1688,7 @@ async fn mark_seen(sh: State<'_, Shared>, agent_id: String) -> Res<()> {
     let mut o = sh.office.lock().await;
     let at = o.agents().iter().find(|a| a.id == agent_id).map(|a| a.updated_at).unwrap_or(0);
     o.p.seen.insert(agent_id, at);
+    o.p.game.command("mark_seen", now_ms());
     o.save();
     drop(o);
     sh.nudge();
@@ -2028,7 +2075,17 @@ async fn poll(app: AppHandle, sh: Shared) {
             o.refresh_mcp();
             o.refresh_stable();
             let actions = o.take_cos_reply();
-            (o.snapshot(), actions)
+            let mut snap = o.snapshot();
+            // First launch: once the rooms are known, earn silently what's already true.
+            if !o.p.game.welcomed && snap.connected {
+                let any_room = !snap.rooms.is_empty() || !snap.hidden_rooms.is_empty();
+                let (any_look, theme) = (!o.p.looks.is_empty(), o.p.theme.clone());
+                if o.p.game.welcome(any_room, any_look, &theme, now_ms()) {
+                    o.save();
+                    snap.game = o.p.game.view();
+                }
+            }
+            (snap, actions)
         };
         for a in actions {
             tauri::async_runtime::spawn(run_action(sh.clone(), a));
@@ -2127,6 +2184,8 @@ pub fn run() {
             set_room_style,
             set_look,
             assign_looks,
+            set_game_mode,
+            game_event,
             save_attachment,
             import_attachment,
             set_room_hidden,

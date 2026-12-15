@@ -19,6 +19,8 @@ import { SettingsDialog } from "./ui/SettingsDialog";
 import { EarlierScreenDialog, ScreensView } from "./ui/ScreensView";
 import { Toasts } from "./ui/Toasts";
 import { CharacterGallery } from "./ui/CharacterGallery";
+import { AgencyBook } from "./ui/AgencyBook";
+import { someoneNeedsYou } from "./game/toasts";
 import { charactersReady, hasPack } from "./characters/registry";
 import { handOut, setLooks } from "./characters/looks";
 import type { Dept } from "./campus/departments";
@@ -34,6 +36,7 @@ type Open =
   | { kind: "settings" }
   | { kind: "characters"; who?: string }
   | { kind: "name" }
+  | { kind: "book" }
   | null;
 
 function useNow(ms: number) {
@@ -116,6 +119,13 @@ export default function App() {
   const finished = snap ? finishedList(snap) : [];
   const waitingRef = useRef(waiting);
   waitingRef.current = waiting;
+  // The Agency Book is hidden while the game is off.
+  const gameOn = !!snap?.game && snap.game.mode !== "off";
+  const gameOnRef = useRef(gameOn);
+  gameOnRef.current = gameOn;
+  const openBook = useCallback(() => {
+    if (gameOnRef.current) setOpen({ kind: "book" });
+  }, []);
 
   useEffect(() => {
     let cursor = 0;
@@ -131,6 +141,7 @@ export default function App() {
       if (e.key.toLowerCase() === "t") setTeam((t) => !t);
       if (e.key.toLowerCase() === "c") setOpen((o) => (o?.kind === "characters" ? null : { kind: "characters" }));
       if (e.key.toLowerCase() === "v") setOpen((o) => (o?.kind === "screens" ? null : { kind: "screens" }));
+      if (e.key.toLowerCase() === "j" && gameOnRef.current) setOpen((o) => (o?.kind === "book" ? null : { kind: "book" }));
       // N walks you to the next person waiting on you.
       if (e.key.toLowerCase() === "n") {
         // Swallow the key, or the dialog that opens would type it.
@@ -177,6 +188,7 @@ export default function App() {
         onOpenCos={openCos}
         onHire={(roomId, roomName, slot) => setOpen({ kind: "hire", roomId, roomName, slot })}
         onAddRoom={(dept?: string) => setOpen({ kind: "addroom", dept: dept as Dept | undefined })}
+        onBook={openBook}
       />
       <Hud
         snap={snap}
@@ -192,7 +204,14 @@ export default function App() {
         onScreens={() => setOpen({ kind: "screens" })}
         onZoom={(d) => world.current?.zoomBy(d)}
       />
-      <Toasts requests={snap.requests} onGo={goTo} />
+      <Toasts
+        requests={snap.requests}
+        onGo={goTo}
+        game={snap.game ?? null}
+        busy={someoneNeedsYou(snap.agents, snap.requests)}
+        connected={snap.connected}
+        onBook={openBook}
+      />
 
       {!snap.connected && !open && !terminal && snap.setup.host === "builtin" && (
         <div className="notice">
@@ -280,7 +299,8 @@ export default function App() {
       {open?.kind === "addroom" && (
         <AddRoomDialog host={host} dept={open.dept} onAdded={(path) => open.dept && setFiling({ path, dept: open.dept, at: Date.now() })} onClose={close} />
       )}
-      {open?.kind === "settings" && <SettingsDialog setup={snap.setup} theme={theme} onClose={close} />}
+      {open?.kind === "settings" && <SettingsDialog setup={snap.setup} theme={theme} gameMode={snap.game?.mode ?? null} onClose={close} />}
+      {open?.kind === "book" && gameOn && <AgencyBook game={snap.game} city={theme} onClose={close} />}
       {open?.kind === "characters" && <CharacterGallery snap={snap} who={open.who} onClose={close} />}
       {open?.kind === "name" && <NameCosDialog name={snap.cosName} onClose={close} />}
       {quitting && <QuitDialog names={quitting} onClose={() => setQuitting(null)} />}

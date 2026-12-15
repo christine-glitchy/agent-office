@@ -188,6 +188,20 @@ export interface Briefing {
   at: number;
 }
 
+/** The agency game: "on", "quiet" (earned, but no toasts) or "off" (nothing earned or shown). */
+export type GameMode = "on" | "quiet" | "off";
+
+/** Agency Firsts and the Concert Tour, as the backend keeps them. */
+export interface GameView {
+  mode: GameMode;
+  /** Achievement id to when it was earned (unix ms). */
+  milestones: Record<string, number>;
+  /** Campus theme id (the city) to the tour stops performed there. */
+  tour: Record<string, string[]>;
+  /** Campus areas stepped into, like "lobby" or "cafe". */
+  visited: string[];
+}
+
 export interface Snapshot {
   connected: boolean;
   error: string | null;
@@ -219,6 +233,8 @@ export interface Snapshot {
   briefingBusy: boolean;
   /** Screens whose agent isn't in the office any more, newest first. */
   earlierScreens: Screen[];
+  /** The agency game: its mode, achievements and tour. */
+  game: GameView;
 }
 
 export interface LinkItem {
@@ -316,6 +332,9 @@ export const api = {
   claudeSignIn: () => invoke<void>("claude_sign_in"),
   setClaudePath: (path: string) => invoke<void>("set_claude_path", { path }),
   quitApp: () => invoke<void>("quit_app"),
+  setGameMode: (mode: GameMode) => invoke<void>("set_game_mode", { mode }),
+  /** Tells the game something happened in the world: a `visit` to an area, a `perform` at a stop, or the full `lineup`. */
+  gameEvent: (kind: "visit" | "perform" | "lineup", detail: string) => invoke<GameView>("game_event", { kind, detail }),
 };
 
 /** Time until a limit resets, short: "37m", "3h", "2d". */

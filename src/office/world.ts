@@ -1,7 +1,7 @@
 // The walkable pixel office: a 2D canvas world built from the live snapshot. It redraws every
 // frame only while something moves, and drops to a slow tick when the office is quiet.
 
-import { type Agent, type Room, areaColor } from "../api";
+import { type Agent, type GameView, type Room, areaColor } from "../api";
 import { Layout, PITCH, RoomBox, layoutOffice } from "./layout";
 import { themeDef } from "../themes";
 import { type Dept, deptDef, deptsFor } from "../campus/departments";
@@ -10,6 +10,9 @@ import { pixelText } from "../campus/font";
 import { framesFor, lookId } from "../characters/looks";
 import { frameTop } from "../characters/registry";
 import { NavGrid, navFor } from "./nav";
+import { musicNote, spotlightBeam, tourMark, trophyCaseArt } from "../campus/art";
+import { type AreaId, FIRSTS, STOP_INFO, type StopId, TOUR, earnedCount, isCity, stopsDone } from "../game/achievements";
+import { type PerformSpot, areaAt, caseSpot, performSpots, trophyCases } from "../game/stops";
 import { Dir, Frames, SCREEN, TILE, chairSprite, currentTheme, deskSprite, figureFrames, floorLayer, lookForAgent, outlined, propSprite, scene } from "./art";
 
 export type Focus =
@@ -18,6 +21,12 @@ export type Focus =
   | { kind: "hire"; roomId: string; roomName: string; slot: number }
   /** The add-a-room plot; on the campus, a department building's plot for a new studio. */
   | { kind: "addroom"; dept?: string; deptName?: string }
+  /** A Concert Tour stop: E plays a show there. */
+  | { kind: "perform"; stop: StopId; name: string }
+  /** On stage: walking or Esc ends the show. */
+  | { kind: "performing"; name: string }
+  /** A lobby trophy case: E opens the Agency Book. */
+  | { kind: "book" }
   | null;
 
 export interface WorldEvents {
@@ -26,7 +35,16 @@ export interface WorldEvents {
   onCos(): void;
   onHire(roomId: string, roomName: string, slot: number): void;
   onAddRoom(dept?: string): void;
+  /** E at a trophy case. */
+  onBook(): void;
+  /** A show started at a tour stop. */
+  onPerform(stop: StopId): void;
+  /** You stepped into a campus area (or out of them all, null). */
+  onArea(area: AreaId | null): void;
 }
+
+/** How long a show at a tour stop lasts. */
+const SHOW_MS = 5000;
 
 type Pose = "stand" | "sit" | "wave";
 
@@ -153,7 +171,15 @@ export class World {
   private cssH = 1;
   private dpr = 0;
   private disposers: (() => void)[] = [];
-  private props: { y: number; img: HTMLCanvasElement; x: number; top: number }[] = [];
+  private props: { y: number; img: HTMLCanvasElement; x: number; top: number; trophy: "firsts" | "tour" | null }[] = [];
+  /** The agency game, as the last snapshot had it. */
+  private game: GameView | null = null;
+  /** Where to perform at each tour stop, and the lobby's trophy cases (Firsts, then Tour). */
+  private spots: PerformSpot[] = [];
+  private cases: { x: number; y: number }[] = [];
+  /** The show you're putting on, if any. */
+  private show: { stop: StopId; x: number; y: number; start: number } | null = null;
+  private area: AreaId | null = null;
   private waitingRooms = new Set<string>();
   private dialogOpen = false;
   private hold: { x: number; y: number } | null = null;
@@ -176,6 +202,7 @@ export class World {
         if (k.startsWith("arrow")) e.preventDefault();
       }
       if (k === "e") this.interact();
+      if (k === "escape" && this.show) this.endShow();
       if (k === "=" || k === "+") this.setZoom(1);
       if (k === "-") this.setZoom(-1);
     });
@@ -226,6 +253,48 @@ export class World {
     this.dialogOpen = open;
   }
 
+
+  /** The agency game: trophies, tour marks and whether you can perform. */
+  setGame(game: GameView | null) {
+    this.game = game;
+    if (!this.playable()) this.endShow();
+    this.dirty = true;
+  }
+
+  /** Whether the game is showing here: not switched off, and on a campus theme. */
+  private playable() {
+    return !!this.game && this.game.mode !== "off" && !!this.layout?.campus && isCity(this.theme ?? "");
+  }
+
+  private startShow(stop: StopId) {
+    this.player.path = [];
+    this.player.dir = "down";
+    this.pan = { x: 0, y: 0 };
+    this.show = { stop, x: this.player.x, y: this.player.y, start: performance.now() };
+    this.ev.onPerform(stop);
+    this.dirty = true;
+  }
+
+  private endShow() {
+    if (!this.show) return;
+    this.show = null;
+    this.dirty = true;
+  }
+
+  /** The player's figure: waving to the audience while on stage, still under Reduce Motion. */
+  private playerImage(moving: boolean): HTMLCanvasElement {
+    if (this.show && !moving) {
+      const f = this.player.frames;
+      return (this.calm ? f["wave-0"] : f[`wave-${Math.floor(this.player.t * 3) % 2}`]) ?? f["down-0"];
+    }
+    return this.player.image(moving);
+  }
+
+  /** A trophy case filled with what you've earned; null (the plain case) when the game is off. */
+  private trophyImage(set: "firsts" | "tour"): HTMLCanvasElement | null {
+    if (!this.playable()) return null;
+    return trophyCaseArt(set, earnedCount(this.game, set === "firsts" ? FIRSTS : TOUR));
+  }
 
   /** A cardboard standee of a person's character, as they look now, on a little stand. */
   private standee(g: CanvasRenderingContext2D, x: number, bottom: number, who: "you" | "cos") {
@@ -506,11 +575,16 @@ export class World {
     const nav = navFor(l, look);
     this.nav = nav;
     this.props = [];
+    const cases = trophyCases(look);
+    this.cases = cases.map(caseSpot);
+    this.spots = performSpots(l, look, nav);
+    this.show = null;
     for (const p of look.props) {
       const s = propSprite(p.kind);
       if (!s) continue;
       const bottom = (p.y + p.h) * TILE;
-      this.props.push({ y: p.y + p.h, img: s.img, x: (p.x - l.ox) * TILE - 1, top: bottom - s.img.height + 1 });
+      const k = cases.indexOf(p);
+      this.props.push({ y: p.y + p.h, img: s.img, x: (p.x - l.ox) * TILE - 1, top: bottom - s.img.height + 1, trophy: k === 0 ? "firsts" : k === 1 ? "tour" : null });
     }
     for (const r of this.residents.values()) this.settle(r, true);
     if (this.first || !nav.walkable(this.player.x, this.player.y)) {
@@ -604,7 +678,9 @@ export class World {
     if (f.kind === "agent") this.ev.onOpen(f.id);
     else if (f.kind === "cos") this.ev.onCos();
     else if (f.kind === "hire") this.ev.onHire(f.roomId, f.roomName, f.slot);
-    else this.ev.onAddRoom(f.dept);
+    else if (f.kind === "perform") this.startShow(f.stop);
+    else if (f.kind === "book") this.ev.onBook();
+    else if (f.kind === "addroom") this.ev.onAddRoom(f.dept);
   }
 
   private toWorld(cx: number, cy: number) {
@@ -703,6 +779,21 @@ export class World {
         best = dept ? { kind: "addroom", dept, deptName: deptDef(dept).name } : { kind: "addroom" };
       }
     }
+    // On a campus with the game on: the tour stops and the trophy cases.
+    if (this.playable()) {
+      if (this.show) best = { kind: "performing", name: STOP_INFO[this.show.stop].name };
+      else if (!best) {
+        let near = 1.1;
+        for (const sp of this.spots) {
+          const d = Math.hypot(sp.x - this.player.x, sp.y - this.player.y);
+          if (d < near) {
+            near = d;
+            best = { kind: "perform", stop: sp.stop, name: STOP_INFO[sp.stop].name };
+          }
+        }
+        if (!best && this.cases.some((c) => Math.hypot(c.x - this.player.x, c.y - this.player.y) < 1.4)) best = { kind: "book" };
+      }
+    }
     const key = best ? JSON.stringify(best) : "";
     if (key !== this.focusKey) {
       this.focusKey = key;
@@ -744,6 +835,16 @@ export class World {
     const dt = Math.min(0.05, (now - this.last) / 1000);
     this.last = now;
     const moving = this.movePlayer(dt);
+    // Walking away (or being sent somewhere) ends a show, as does its time running out.
+    const sh = this.show;
+    if (sh && (moving || this.player.walking || Math.hypot(this.player.x - sh.x, this.player.y - sh.y) > 0.05 || now - sh.start > SHOW_MS)) this.endShow();
+    else if (sh && !this.calm) this.dirty = true;
+    // Stepping into a campus area, for Open house.
+    const area = this.layout ? areaAt(this.layout, this.player.x, this.player.y) : null;
+    if (area !== this.area) {
+      this.area = area;
+      this.ev.onArea(area);
+    }
     let walkers = false;
     let animated = false;
     for (const r of this.residents.values()) {
@@ -815,7 +916,17 @@ export class World {
     const wx = (x: number) => (x - l.ox) * TILE;
     type D = { y: number; f: () => void };
     const list: D[] = [];
-    for (const p of this.props) list.push({ y: p.y, f: () => g.drawImage(p.img, p.x, p.top) });
+    // Tour marks on the floor in front of the stops not yet played in this city.
+    if (this.playable() && this.game?.mode === "on") {
+      const done = stopsDone(this.game, this.theme ?? "");
+      const mark = tourMark();
+      for (const sp of this.spots)
+        if (!done.includes(sp.stop) && !(this.show && this.show.stop === sp.stop)) g.drawImage(mark, Math.round(wx(sp.x) - mark.width / 2), Math.round(sp.y * TILE - mark.height / 2));
+    }
+    for (const p of this.props) {
+      const img = (p.trophy && this.trophyImage(p.trophy)) || p.img;
+      list.push({ y: p.y, f: () => g.drawImage(img, p.x, p.y * TILE - img.height + 1) });
+    }
     for (const st of l.standees ?? []) list.push({ y: st.y + 1, f: () => this.standee(g, wx(st.x) + 8, (st.y + 1) * TILE - 2, st.who) });
     const wall = l.display;
     if (wall) list.push({ y: wall.y + 1, f: () => this.activityWall(g, wx(wall.x), (wall.y + 1) * TILE, wall.w * TILE, now) });
@@ -887,7 +998,8 @@ export class World {
             g.fillRect(px - 6, py, 12, 1);
           }
           // Feet on the spot, whatever size the figure is.
-          const img = p.w.image(moving);
+          if (!p.r && this.show) this.stageGlow(g, px, py, now);
+          const img = p.r ? p.w.image(moving) : this.playerImage(moving);
           g.drawImage(img, px - Math.floor(img.width / 2), py - img.height + 2);
         },
       });
@@ -896,6 +1008,7 @@ export class World {
     for (const d of list) d.f();
     // String lights overhead, over everyone.
     for (const ln of l.lights ?? []) this.stringLights(g, wx(ln.x0) + 8, wx(ln.x1) + 8, (ln.y + 1) * TILE - 41, now);
+    if (this.show) this.showLights(g, Math.round(wx(this.player.x)), Math.round(this.player.y * TILE), now);
 
     // Screen-space labels on top, at full resolution.
     g.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
@@ -910,7 +1023,7 @@ export class World {
       const x = sx(p.w.x);
       const feet = sy(p.w.y);
       // The top of their head, however tall they are and whether they're sitting.
-      const img = p.w.image(p.r ? p.w.walking : playerMoving);
+      const img = p.r ? p.w.image(p.w.walking) : this.playerImage(playerMoving);
       const head = feet - (img.height - 2 - frameTop(img)) * z;
       if (!p.r) {
         this.nameTag(g, x, feet + 3, "You", "rgba(28,26,36,0.72)");
@@ -949,6 +1062,37 @@ export class World {
                 : "";
         if (mark) this.badge(g, x, head - 4, mark, now);
       }
+    }
+  }
+
+  /** A soft pool of light at your feet while you perform. */
+  private stageGlow(g: CanvasRenderingContext2D, x: number, y: number, now: number) {
+    const a = this.calm ? 0.4 : 0.32 + 0.1 * Math.sin(now / 260);
+    g.fillStyle = `rgba(255,246,214,${a.toFixed(2)})`;
+    g.fillRect(x - 9, y - 2, 18, 4);
+    g.fillRect(x - 6, y - 3, 12, 6);
+  }
+
+  /** The show: a spotlight from above and music notes rising round you; held still under Reduce Motion. */
+  private showLights(g: CanvasRenderingContext2D, x: number, feet: number, now: number) {
+    const beam = spotlightBeam();
+    const t = this.show ? now - this.show.start : 0;
+    g.save();
+    g.globalAlpha = this.calm ? 1 : 0.85 + 0.15 * Math.sin(t / 300);
+    g.drawImage(beam, x - Math.floor(beam.width / 2), feet + 3 - beam.height);
+    g.restore();
+    const head = feet - 30;
+    for (let i = 0; i < 3; i++) {
+      const note = musicNote(i as 0 | 1 | 2);
+      // Each note rises and drifts, a third of a beat after the last; still, spread round you, when calm.
+      const phase = this.calm ? 0.35 + i * 0.2 : (t / 1500 + i / 3) % 1;
+      const side = i === 1 ? 1 : -1;
+      const nx = x + side * (8 + i * 2) + (this.calm ? 0 : Math.round(Math.sin(phase * Math.PI * 2 + i) * 2));
+      const ny = head - Math.round(phase * 16);
+      g.save();
+      g.globalAlpha = this.calm ? 1 : Math.min(1, (1 - phase) * 2.2);
+      g.drawImage(note, Math.round(nx - note.width / 2), ny);
+      g.restore();
     }
   }
 

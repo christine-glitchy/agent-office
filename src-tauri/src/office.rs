@@ -120,6 +120,9 @@ pub struct Persisted {
     pub retired: Vec<Retired>,
     /// Terminals you removed that Orca couldn't close; kept off the floor until they're gone.
     pub ignored: Vec<String>,
+    /// The agency game: mode, Agency Firsts and the Concert Tour.
+    #[serde(default)]
+    pub game: crate::game::Game,
 }
 
 #[derive(Serialize, Deserialize, Clone, Default)]
@@ -322,6 +325,8 @@ pub struct Snapshot {
     pub briefing_busy: bool,
     /// Screens whose agent isn't in the office any more, newest first.
     pub earlier_screens: Vec<crate::screens::Screen>,
+    /// The agency game, for the Agency Book, trophies and the tour.
+    pub game: crate::game::GameView,
 }
 
 #[derive(Serialize, Clone)]
@@ -1335,6 +1340,7 @@ impl Office {
             theme: theme_or_default(&self.p),
             room_styles: self.p.room_styles.clone(),
             looks: self.p.looks.clone(),
+            game: self.p.game.view(),
             usage: self.live.usage.clone(),
             mcp: self.live.mcp_servers.clone(),
             briefing: self.p.briefing.clone(),
@@ -1815,6 +1821,27 @@ mod tests {
         assert!(Office::load(dir.clone()).p.ask_cos_name, "asked again until a name is picked");
         std::fs::write(dir.join("office.json"), r#"{"cosName":""}"#).unwrap();
         assert!(!Office::load(dir.clone()).p.ask_cos_name, "an office saved before this question isn't asked");
+        std::fs::remove_dir_all(dir).ok();
+    }
+
+    #[test]
+    fn an_office_saved_before_the_game_loads_unchanged() {
+        let dir = std::env::temp_dir().join(format!("ao-office-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("office.json"), r#"{"cosName":"Raggy","theme":"midnight","looks":{"@you":"s01"}}"#).unwrap();
+        let o = Office::load(dir.clone());
+        assert_eq!(o.p.cos_name, "Raggy");
+        assert_eq!(o.p.theme, "midnight");
+        assert_eq!(o.p.game, crate::game::Game::default());
+        assert_eq!(o.snapshot().game.mode, crate::game::GameMode::On);
+        // A game saved with an odd mode doesn't cost the rest of the office.
+        std::fs::write(dir.join("office.json"), r#"{"cosName":"Raggy","game":{"mode":"loud","welcomed":true}}"#).unwrap();
+        let o = Office::load(dir.clone());
+        assert_eq!(o.p.cos_name, "Raggy");
+        assert!(o.p.game.welcomed);
+        let snap = serde_json::to_value(o.snapshot()).unwrap();
+        assert_eq!(snap["game"]["mode"], "on");
+        assert!(snap["game"]["milestones"].is_object() && snap["game"]["tour"].is_object() && snap["game"]["visited"].is_array());
         std::fs::remove_dir_all(dir).ok();
     }
 

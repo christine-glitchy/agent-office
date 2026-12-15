@@ -8,7 +8,8 @@ import "@fontsource-variable/archivo/wdth.css";
 import "../styles.css";
 import App from "../App";
 import { setScreenBase } from "../api";
-import type { Agent, CosRequest, Room, Snapshot } from "../api";
+import type { Agent, CosRequest, GameMode, GameView, Room, Snapshot } from "../api";
+import { AREAS, CITIES, STOPS } from "../game/achievements";
 
 // Screens come from the kit's examples here, not the office's screen:// scheme.
 setScreenBase("/_office/");
@@ -156,6 +157,49 @@ const nowLimits = {
   error: null,
 };
 
+// The agency game: a few Firsts and part of a tour already earned. `?game=quiet|off` picks the mode,
+// `&fresh` starts with nothing earned.
+const day = 86_400_000;
+const game: GameView =
+  params.get("fresh") !== null
+    ? { mode: "on", milestones: {}, tour: {}, visited: [] }
+    : {
+        mode: "on",
+        milestones: { debut: Date.now() - 3 * day, "fan-letter": Date.now() - 3 * day, "new-studio": Date.now() - 9 * day, makeover: Date.now() - day, "tour-rehearsal": Date.now() - 2 * day, "tour-finale": Date.now() - day },
+        tour: { dream: ["rehearsal", "finale"], "pink-venom": ["finale"] },
+        visited: ["lobby", "cafe", "dreamscape"],
+      };
+if (["on", "quiet", "off"].includes(params.get("game") ?? "")) game.mode = params.get("game") as GameMode;
+
+/** Mirrors the backend's game_event, so the preview earns things as the app would. */
+function gameEvent(kind: string, detail: string): GameView {
+  const g = snap.game;
+  if (g.mode === "off") return g;
+  const earn = (id: string) => {
+    if (g.milestones[id] == null) g.milestones = { ...g.milestones, [id]: Date.now() };
+  };
+  if (kind === "visit") {
+    if (!(AREAS as readonly string[]).includes(detail)) throw `Unknown area: ${detail}`;
+    if (!g.visited.includes(detail)) g.visited = [...g.visited, detail];
+    if (AREAS.every((a) => g.visited.includes(a))) earn("open-house");
+  } else if (kind === "perform") {
+    if (!(STOPS as readonly string[]).includes(detail)) throw `Unknown stop: ${detail}`;
+    const city = snap.theme || "dream";
+    if (!CITIES.some((c) => c.id === city)) throw "There's no tour in this theme.";
+    const done = g.tour[city] ?? [];
+    if (!done.includes(detail)) g.tour = { ...g.tour, [city]: [...done, detail] };
+    earn(`tour-${detail}`);
+    if (STOPS.every((st) => g.tour[city]?.includes(st))) earn("sold-out");
+    if (CITIES.every((c) => STOPS.every((st) => g.tour[c.id]?.includes(st)))) earn("world-tour");
+  } else if (kind === "lineup") {
+    if (detail !== "") throw "lineup takes no detail";
+    earn("full-line-up");
+  } else throw `Unknown game event: ${kind}`;
+  snap.game = { ...g };
+  emit("snapshot", { ...snap });
+  return snap.game;
+}
+
 const snap: Snapshot = {
   connected: params.get("offline") === null,
   error: null,
@@ -186,6 +230,7 @@ const snap: Snapshot = {
   },
   briefingBusy: false,
   // A screen left by an agent no longer in the office; a kit example stands in for it.
+  game,
   earlierScreens: [{ path: "examples/dashboard", title: "Dark mode tokens", updatedAt: Date.now() - 26 * 3_600_000, agent: "Hugo", room: "web-app" }],
   saved: [
     { id: "0b86e6b1-4542-4adc-a368-bcbfed609610", name: "Ring article edit", roomId: "room-0", savedAt: Date.now() - 3 * 3_600_000, open: false },
@@ -286,8 +331,22 @@ mockIPC(
     emit("snapshot", { ...snap });
     return null;
   }
+  if (cmd === "set_game_mode") {
+    const { mode } = args as { mode: string };
+    if (!["on", "quiet", "off"].includes(mode)) throw `Unknown game mode: ${mode}`;
+    snap.game = { ...snap.game, mode: mode as GameMode };
+    emit("snapshot", { ...snap });
+    return null;
+  }
+  if (cmd === "game_event") {
+    const { kind, detail } = args as { kind: string; detail: string };
+    return gameEvent(kind, detail);
+  }
   if (cmd === "set_theme") {
+    const prev = snap.theme;
     snap.theme = (args as { theme: string }).theme;
+    if (snap.game.mode !== "off" && snap.theme !== prev && snap.game.milestones["concept-change"] == null)
+      snap.game = { ...snap.game, milestones: { ...snap.game.milestones, "concept-change": Date.now() } };
     emit("snapshot", { ...snap });
     return null;
   }

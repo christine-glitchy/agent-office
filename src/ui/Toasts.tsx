@@ -1,17 +1,46 @@
 import { useEffect, useRef, useState } from "react";
-import { CosRequest } from "../api";
+import { CosRequest, GameView } from "../api";
+import { achievement } from "../game/achievements";
+import { nextToasts } from "../game/toasts";
 
 interface Toast {
   id: string;
   text: string;
   agentId: string | null;
   failed: boolean;
+  /** An achievement: its button opens the Agency Book. */
+  earned?: boolean;
 }
 
-/** Briefly announces what the chief of staff did with each hand-off. */
-export function Toasts({ requests, onGo }: { requests: CosRequest[]; onGo: (agentId: string) => void }) {
+/** Briefly announces what the chief of staff did with each hand-off, and each achievement newly
+ * earned (in the game's "on" mode, held back while anyone needs you). */
+export function Toasts({
+  requests,
+  onGo,
+  game,
+  busy,
+  connected,
+  onBook,
+}: {
+  requests: CosRequest[];
+  onGo: (agentId: string) => void;
+  game: GameView | null;
+  busy: boolean;
+  connected: boolean;
+  onBook: () => void;
+}) {
   const [toasts, setToasts] = useState<Toast[]>([]);
   const seen = useRef<Map<string, string> | null>(null);
+  const earned = useRef<string[] | null>(null);
+
+  useEffect(() => {
+    const step = nextToasts(earned.current, game, busy, connected);
+    earned.current = step.seen;
+    const fresh = step.show.map((id) => achievement(id)).filter((a) => !!a);
+    if (!fresh.length) return;
+    setToasts((t) => [...t, ...fresh.map((a) => ({ id: `game:${a.id}`, text: `New in the Agency Book: ${a.name}`, agentId: null, failed: false, earned: true }))]);
+    for (const a of fresh) setTimeout(() => setToasts((t) => t.filter((x) => x.id !== `game:${a.id}`)), 6000);
+  }, [game, busy, connected]);
 
   useEffect(() => {
     const prev = seen.current;
@@ -38,6 +67,11 @@ export function Toasts({ requests, onGo }: { requests: CosRequest[]; onGo: (agen
       {toasts.map((t) => (
         <div key={t.id} className={`toast${t.failed ? " failed" : ""}`}>
           <span>{t.text}</span>
+          {t.earned && (
+            <button onClick={onBook} className="go">
+              Open the Book
+            </button>
+          )}
           {t.agentId && (
             <button onClick={() => onGo(t.agentId!)} className="go">
               Go there

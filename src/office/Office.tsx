@@ -1,5 +1,9 @@
-import { useEffect, useRef, useState } from "react";
-import { Snapshot } from "../api";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { Snapshot, api } from "../api";
+import { deptsFor } from "../campus/departments";
+import type { AreaId, StopId } from "../game/achievements";
+import { fullLineUp } from "../game/stops";
+import { themeDef } from "../themes";
 import { Focus, World } from "./world";
 
 function readHintSeen() {
@@ -22,6 +26,7 @@ export function Office({
   onOpenCos,
   onHire,
   onAddRoom,
+  onBook,
 }: {
   snap: Snapshot;
   selected: string | null;
@@ -33,13 +38,41 @@ export function Office({
   onOpenCos: () => void;
   onHire: (roomId: string, roomName: string, slot: number) => void;
   onAddRoom: (dept?: string) => void;
+  onBook: () => void;
 }) {
   const host = useRef<HTMLDivElement>(null);
   const world = useRef<World | null>(null);
   const [focus, setFocus] = useState<Focus>(null);
   const [hint, setHint] = useState(!readHintSeen());
-  const cb = useRef({ onOpenAgent, onOpenCos, onHire, onAddRoom });
-  cb.current = { onOpenAgent, onOpenCos, onHire, onAddRoom };
+  const [gameError, setGameError] = useState<string | null>(null);
+  const game = snap.game ?? null;
+  const gameRef = useRef(game);
+  gameRef.current = game;
+  const campus = themeDef(snap.theme).campus;
+
+  // Open house: each campus area is reported the first time you step into it this session, unless
+  // the game is off or it's already counted. Background bookkeeping, so a failure is only logged.
+  const area = useRef<AreaId | null>(null);
+  const reported = useRef(new Set<string>());
+  const visit = useCallback((a: AreaId | null) => {
+    area.current = a;
+    const g = gameRef.current;
+    if (!a || !g || g.mode === "off" || g.visited.includes(a) || reported.current.has(a)) return;
+    reported.current.add(a);
+    api.gameEvent("visit", a).catch((e) => console.warn(`Couldn't record the visit to ${a}:`, e));
+  }, []);
+  const perform = useCallback((stop: StopId) => {
+    setGameError(null);
+    api.gameEvent("perform", stop).catch((e) => setGameError(`The show went on, but it couldn't be saved: ${e}`));
+  }, []);
+  useEffect(() => {
+    if (!gameError) return;
+    const t = setTimeout(() => setGameError(null), 6000);
+    return () => clearTimeout(t);
+  }, [gameError]);
+
+  const cb = useRef({ onOpenAgent, onOpenCos, onHire, onAddRoom, onBook, visit, perform });
+  cb.current = { onOpenAgent, onOpenCos, onHire, onAddRoom, onBook, visit, perform };
 
   useEffect(() => {
     const w = new World(host.current!, {
@@ -48,6 +81,9 @@ export function Office({
       onCos: () => cb.current.onOpenCos(),
       onHire: (roomId, roomName, slot) => cb.current.onHire(roomId, roomName, slot),
       onAddRoom: (dept) => cb.current.onAddRoom(dept),
+      onBook: () => cb.current.onBook(),
+      onPerform: (stop) => cb.current.perform(stop),
+      onArea: (a) => cb.current.visit(a),
     });
     world.current = w;
     onWorld(w);
@@ -62,6 +98,21 @@ export function Office({
   useEffect(() => {
     if (travel) world.current?.goTo(travel.id);
   }, [travel]);
+
+  useEffect(() => {
+    world.current?.setGame(game);
+    // Turned back on while standing somewhere new: count it now.
+    if (game && game.mode !== "off") visit(area.current);
+  }, [game, visit]);
+
+  // Full line-up: a studio in all four department buildings, reported once a session.
+  const lineup = useRef(false);
+  useEffect(() => {
+    if (!game || game.mode === "off" || !campus || lineup.current || game.milestones["full-line-up"] != null) return;
+    if (!fullLineUp(deptsFor(snap.rooms.map((r) => r.id), snap.roomStyles).values())) return;
+    lineup.current = true;
+    api.gameEvent("lineup", "").catch((e) => console.warn("Couldn't record the full line-up:", e));
+  }, [game, campus, snap.rooms, snap.roomStyles]);
 
   useEffect(() => world.current?.setDialogOpen(dialogOpen), [dialogOpen]);
 
@@ -89,7 +140,11 @@ export function Office({
             ? focus.deptName
               ? `Add a studio to ${focus.deptName}`
               : "Add a room"
-            : null;
+            : focus?.kind === "perform"
+              ? `Perform: ${focus.name}`
+              : focus?.kind === "book"
+                ? "Open the Agency Book"
+                : null;
 
   return (
     <div className="office">
@@ -102,6 +157,17 @@ export function Office({
           <kbd>E</kbd>
           {prompt}
         </div>
+      )}
+      {focus?.kind === "performing" && !dialogOpen && (
+        <div className="prompt" aria-live="polite">
+          <kbd>Esc</kbd>
+          {`On stage: ${focus.name}. Walk or press Esc to stop.`}
+        </div>
+      )}
+      {gameError && (
+        <p className="prompt game-error" role="status">
+          {gameError}
+        </p>
       )}
     </div>
   );
