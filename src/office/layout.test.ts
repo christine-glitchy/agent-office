@@ -7,7 +7,7 @@ import type { Room } from "../api";
 import { THEMES } from "../themes";
 import { DEPTS, deptsFor } from "../campus/departments";
 import { AMENITY, CT, ZONE, campusLayout } from "../campus/layout";
-import { FIT, Layout, T, ZOOM_LEVELS, fitScale, layoutOffice, zoomScale, zoomStep } from "./layout";
+import { FIT, Layout, T, ZOOM_LEVELS, fitScale, fitView, layoutOffice, zoomScale, zoomStep } from "./layout";
 import { NavGrid, navFor } from "./nav";
 
 const room = (i: number): Room => ({ id: `r${i}`, name: `room ${i}`, original: `room ${i}`, path: `/r${i}`, kind: "repo", color: null, areas: [] });
@@ -329,6 +329,42 @@ describe("fitting the map to the window", () => {
     expect(fitScale(10, 8, 3000, 2000, 2)).toBe(4);
     expect(fitScale(10, 8, 3000, 2000, 1)).toBe(2);
     expect(fitScale(500, 300, 400, 300, 2)).toBe(0.5);
+  });
+
+  it("with no panels, fits as it always has: the whole area", () => {
+    for (const [w, h, aw, ah, dpr] of [[73, 38, 1512, 800, 2], [76, 40, 1280, 696, 2], [76, 40, 1728, 1013, 2], [30, 20, 900, 600, 1]])
+      expect(fitView(w, h, aw, ah, dpr)).toEqual({ scale: fitScale(w, h, aw, ah, dpr), rect: { x: 0, y: 0, w: aw, h: ah } });
+    expect(fitScale(73, 38, 1512, 800, 2, [])).toBe(fitScale(73, 38, 1512, 800, 2));
+  });
+
+  it("makes room for a tall panel at the side by taking width", () => {
+    // The Team list down the left: the map fits in what's beside it, and centres there.
+    const team = { x: 0, y: 12, w: 304, h: 760 };
+    const v = fitView(76, 40, 1512, 796, 2, [team]);
+    expect(v.rect).toEqual({ x: 304, y: 0, w: 1512 - 304, h: 796 });
+    expect(v.scale).toBeLessThanOrEqual(fitScale(76, 40, 1512, 796, 2));
+    expect((76 + 2) * 16 * v.scale).toBeLessThanOrEqual(v.rect.w * 2);
+  });
+
+  it("makes room for a short panel at the top by taking height", () => {
+    // The slim inbox, top right: the map fits under it, the full width of the window.
+    const inbox = { x: 1512 - 304, y: 0, w: 304, h: 110 };
+    const v = fitView(76, 40, 1512, 796, 2, [inbox]);
+    expect(v.rect).toEqual({ x: 0, y: 110, w: 1512, h: 796 - 110 });
+    expect((40 + 2) * 16 * v.scale).toBeLessThanOrEqual(v.rect.h * 2);
+  });
+
+  it("makes room for two panels at once, overlapping neither", () => {
+    const team = { x: 0, y: 12, w: 304, h: 760 };
+    const inbox = { x: 1512 - 304, y: 0, w: 304, h: 360 };
+    const v = fitView(76, 40, 1512, 796, 2, [team, inbox]);
+    const clear = (p: { x: number; y: number; w: number; h: number }) =>
+      v.rect.x >= p.x + p.w || v.rect.x + v.rect.w <= p.x || v.rect.y >= p.y + p.h || v.rect.y + v.rect.h <= p.y;
+    expect(clear(team) && clear(inbox)).toBe(true);
+    expect(v.rect.x).toBe(304);
+    // The map, at that scale and centred in the free space, stays inside it.
+    expect((76 + 2) * 16 * v.scale).toBeLessThanOrEqual(v.rect.w * 2);
+    expect((40 + 2) * 16 * v.scale).toBeLessThanOrEqual(v.rect.h * 2);
   });
 
   it("opens fitted, and refits when the window or the map changes size while fitted", () => {

@@ -93,6 +93,8 @@ export default function App() {
   const terminalRef = useRef(terminal);
   terminalRef.current = terminal;
   const world = useRef<World | null>(null);
+  // The panels over the office (inbox, Team list), kept for a world made after they reported.
+  const panels = useRef<{ x: number; y: number; w: number; h: number }[]>([]);
   const now = useNow(30_000);
 
   useEffect(() => {
@@ -188,7 +190,10 @@ export default function App() {
         travel={travel}
         cosState={cosState}
         dialogOpen={!!open || !!terminal}
-        onWorld={(w) => (world.current = w)}
+        onWorld={(w) => {
+          world.current = w;
+          w.setPanels(panels.current);
+        }}
         onOpenAgent={(id) => setOpen({ kind: "agent", id })}
         onOpenCos={openCos}
         onHire={(roomId, roomName, slot) => setOpen({ kind: "hire", roomId, roomName, slot })}
@@ -210,6 +215,10 @@ export default function App() {
         onBook={gameOn ? openBook : undefined}
         onScreens={() => setOpen({ kind: "screens" })}
         onZoom={(d) => world.current?.zoomBy(d)}
+        onPanels={(p) => {
+          panels.current = p;
+          world.current?.setPanels(p);
+        }}
       />
       <Toasts
         requests={snap.requests}

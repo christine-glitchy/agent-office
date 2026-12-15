@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ACHIEVEMENTS, earnedCount } from "../game/achievements";
 import { Agent, CosRequest, Room, Snapshot, api, areaColor, isBusy, needsSetup, needsYou } from "../api";
 import { Portrait } from "./Dialog";
@@ -257,6 +257,7 @@ export function Hud({
   onCharacters,
   onBook,
   onZoom,
+  onPanels,
 }: {
   snap: Snapshot;
   needs: Waiting[];
@@ -273,8 +274,34 @@ export function Hud({
   onBook?: () => void;
   /** Zoom in (1), out (−1), or fit the whole map to the window (0). */
   onZoom: (d: number) => void;
+  /** The panels over the office (the inbox, the Team list) in CSS px of the window, for Fit. */
+  onPanels?: (panels: { x: number; y: number; w: number; h: number }[]) => void;
 }) {
   const [panel, setPanel] = useState<"usage" | "mcp" | null>(null);
+  // Fit makes room for the inbox and the Team list (D36): their rectangles go to the world.
+  const rects = useRef<{ team: DOMRect | null; inbox: DOMRect | null }>({ team: null, inbox: null });
+  const onPanelsRef = useRef(onPanels);
+  onPanelsRef.current = onPanels;
+  const report = useCallback((k: "team" | "inbox", r: DOMRect | null) => {
+    rects.current[k] = r;
+    const list = [rects.current.team, rects.current.inbox].filter((x): x is DOMRect => !!x && x.width > 0 && x.height > 0);
+    onPanelsRef.current?.(list.map((x) => ({ x: x.left, y: x.top, w: x.width, h: x.height })));
+  }, []);
+  useLayoutEffect(() => {
+    const el = team ? document.querySelector<HTMLElement>("aside.team") : null;
+    if (!el) {
+      report("team", null);
+      return;
+    }
+    const send = () => report("team", el.getBoundingClientRect());
+    send();
+    const ro = new ResizeObserver(send);
+    ro.observe(el);
+    return () => {
+      ro.disconnect();
+      report("team", null);
+    };
+  }, [team, report]);
   const toggle = (p: "usage" | "mcp") => setPanel((cur) => (cur === p ? null : p));
   // The usage bar is always there; until Claude Code reports usage, it waits empty.
   const usage = snap.usage ?? { accounts: [], limits: null };
@@ -411,69 +438,7 @@ export function Hud({
       {panel === "mcp" && <ConnectionsPanel servers={snap.mcp} onClose={() => setPanel(null)} />}
 
       {(needs.length > 0 || finished.length > 0) && (
-        <aside className="waiting" aria-label="Needs you">
-          {needs.length > 0 && (
-            <>
-              <h2>
-                Needs you <kbd>N</kbd>
-              </h2>
-              <ul>
-                {needs.slice(0, 5).map((w) =>
-                  w.kind === "cos" ? (
-                    <li key={w.req.id}>
-                      <button onClick={onOpenCos}>
-                        <Portrait who={{ name: snap.cosName, role: "cos" }} tone="red" />
-                        <span className="who">
-                          <b>{snap.cosName}</b>
-                          <span>{w.req.question || "Where should this go?"}</span>
-                        </span>
-                      </button>
-                    </li>
-                  ) : (
-                    <li key={w.agent.id}>
-                      <button onClick={() => onOpenAgent(w.agent.id)}>
-                        <Portrait who={w.agent} tone="red" />
-                        <span className="who">
-                          <b>
-                            {w.agent.name} <em>{w.room}</em>
-                          </b>
-                          <span>{w.agent.brief?.headline || w.agent.task}</span>
-                        </span>
-                      </button>
-                    </li>
-                  ),
-                )}
-              </ul>
-              {needs.length > 5 && <p className="more">{needs.length - 5} more</p>}
-            </>
-          )}
-          {finished.length > 0 && (
-            <>
-              <h2 className={needs.length ? "sub" : ""}>
-                Finished
-                <button className="link-btn" onClick={() => finished.forEach((a) => api.markSeen(a.id))}>
-                  Mark all read
-                </button>
-              </h2>
-              <ul>
-                {finished.slice(0, 3).map((a) => (
-                  <li key={a.id}>
-                    <button onClick={() => onOpenAgent(a.id)}>
-                      <Portrait who={a} tone="green" />
-                      <span className="who">
-                        <b>
-                          {a.name} <em>{where(snap, a)}</em>
-                        </b>
-                        <span>{a.brief?.headline || a.task}</span>
-                      </span>
-                    </button>
-                  </li>
-                ))}
-              </ul>
-              {finished.length > 3 && <p className="more">{finished.length - 3} more</p>}
-            </>
-          )}
-        </aside>
+        <Inbox snap={snap} needs={needs} finished={finished} onOpenAgent={onOpenAgent} onOpenCos={onOpenCos} onFitRect={(r) => report("inbox", r)} />
       )}
 
       <button className="handoff-btn" onClick={onOpenCos}>
@@ -503,5 +468,160 @@ export function Hud({
         </button>
       </div>
     </>
+  );
+}
+
+/** How long the pointer rests on the slim inbox before it opens (so passing over it doesn't flicker). */
+const HOVER_MS = 150;
+
+/**
+ * The "Needs you" / "Finished" inbox (D36). Slim by default: its heading with the counts and the
+ * most urgent item. It opens to the full panel on a click, on Enter or Space on its heading, or when
+ * the pointer rests on it; it closes on leaving (if the pointer opened it), on Escape, or on its
+ * heading again. Open or not, it's UI state only.
+ *
+ * `onFitRect` gets its size for Fit: the slim size while the pointer has it open, so Fit doesn't
+ * move the campus under the mouse.
+ */
+function Inbox({
+  snap,
+  needs,
+  finished,
+  onOpenAgent,
+  onOpenCos,
+  onFitRect,
+}: {
+  snap: Snapshot;
+  needs: Waiting[];
+  finished: Agent[];
+  onOpenAgent: (id: string) => void;
+  onOpenCos: () => void;
+  onFitRect: (r: DOMRect | null) => void;
+}) {
+  const [open, setOpen] = useState<null | "hover" | "pinned">(null);
+  const ref = useRef<HTMLElement>(null);
+  const timer = useRef<number | undefined>(undefined);
+  const fitRect = useRef(onFitRect);
+  fitRect.current = onFitRect;
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el || open === "hover") return;
+    const send = () => fitRect.current(el.getBoundingClientRect());
+    send();
+    const ro = new ResizeObserver(send);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [open]);
+  useEffect(() => () => fitRect.current(null), []);
+  useEffect(() => () => window.clearTimeout(timer.current), []);
+
+  const toggle = () => setOpen((o) => (o === "pinned" ? null : "pinned"));
+  const first = needs[0] ?? null;
+  const done = first ? null : (finished[0] ?? null);
+
+  const needsItem = (w: Waiting) =>
+    w.kind === "cos" ? (
+      <li key={w.req.id}>
+        <button onClick={onOpenCos}>
+          <Portrait who={{ name: snap.cosName, role: "cos" }} tone="red" />
+          <span className="who">
+            <b>{snap.cosName}</b>
+            <span>{w.req.question || "Where should this go?"}</span>
+          </span>
+        </button>
+      </li>
+    ) : (
+      <li key={w.agent.id}>
+        <button onClick={() => onOpenAgent(w.agent.id)}>
+          <Portrait who={w.agent} tone="red" />
+          <span className="who">
+            <b>
+              {w.agent.name} <em>{w.room}</em>
+            </b>
+            <span>{w.agent.brief?.headline || w.agent.task}</span>
+          </span>
+        </button>
+      </li>
+    );
+  const finishedItem = (a: Agent) => (
+    <li key={a.id}>
+      <button onClick={() => onOpenAgent(a.id)}>
+        <Portrait who={a} tone="green" />
+        <span className="who">
+          <b>
+            {a.name} <em>{where(snap, a)}</em>
+          </b>
+          <span>{a.brief?.headline || a.task}</span>
+        </span>
+      </button>
+    </li>
+  );
+  const markAll = (
+    <button className="link-btn" onClick={() => finished.forEach((a) => api.markSeen(a.id))}>
+      Mark all read
+    </button>
+  );
+
+  return (
+    <aside
+      ref={ref}
+      className={`waiting${open ? " open" : " slim"}`}
+      aria-label="Needs you"
+      onMouseEnter={() => {
+        window.clearTimeout(timer.current);
+        timer.current = window.setTimeout(() => setOpen((o) => o ?? "hover"), HOVER_MS);
+      }}
+      onMouseLeave={() => {
+        window.clearTimeout(timer.current);
+        setOpen((o) => (o === "hover" ? null : o));
+      }}
+      onClick={(e) => {
+        // A click on the card (not on one of its buttons) opens it.
+        if (!(e.target as Element).closest("button")) setOpen("pinned");
+      }}
+      onKeyDown={(e) => {
+        if (e.key === "Escape" && open) {
+          e.stopPropagation();
+          setOpen(null);
+          ref.current?.querySelector<HTMLButtonElement>(".inbox-toggle")?.focus();
+        }
+      }}
+    >
+      <h2>
+        <button className="inbox-toggle" aria-expanded={!!open} onClick={toggle}>
+          {needs.length > 0 && <span>Needs you · {needs.length}</span>}
+          {finished.length > 0 && (!open || !needs.length) && <span className={needs.length ? "inbox-also" : ""}>Finished · {finished.length}</span>}
+          <svg className="inbox-chev" viewBox="0 0 10 10" width="10" height="10" aria-hidden="true">
+            <path d="M2 3.5l3 3 3-3" />
+          </svg>
+        </button>
+        {needs.length > 0 && <kbd>N</kbd>}
+        {open && !needs.length && markAll}
+      </h2>
+      {!open ? (
+        <ul>{first ? needsItem(first) : done && finishedItem(done)}</ul>
+      ) : (
+        <>
+          {needs.length > 0 && (
+            <>
+              <ul>{needs.slice(0, 5).map(needsItem)}</ul>
+              {needs.length > 5 && <p className="more">{needs.length - 5} more</p>}
+            </>
+          )}
+          {finished.length > 0 && (
+            <>
+              {needs.length > 0 && (
+                <h2 className="sub">
+                  Finished
+                  {markAll}
+                </h2>
+              )}
+              <ul>{finished.slice(0, 3).map(finishedItem)}</ul>
+              {finished.length > 3 && <p className="more">{finished.length - 3} more</p>}
+            </>
+          )}
+        </>
+      )}
+    </aside>
   );
 }

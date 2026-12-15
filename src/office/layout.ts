@@ -332,14 +332,54 @@ export const FIT = -1;
 /** Art pixels per tile (art.ts's TILE). */
 const ART_TILE = 16;
 
+/** A rectangle in CSS px. */
+export type Rect = { x: number; y: number; w: number; h: number };
+
 /**
  * Device pixels per art pixel that show a map `w` × `h` tiles whole, with half a tile's margin all
  * round, in an area `areaW` × `areaH` CSS px (the window less its top and bottom bars): in quarter
  * steps, so pixels stay as even as they can, and never bigger than 2 CSS px per art px.
+ *
+ * With `panels` (rectangles over the area, in the area's own CSS px: the inbox, the Team list), the
+ * map fits the free space beside or below them instead; `fitView` also says where that space is.
  */
-export function fitScale(w: number, h: number, areaW: number, areaH: number, dpr: number): number {
-  const s = Math.min((areaW * dpr) / ((w + 2) * ART_TILE), (areaH * dpr) / ((h + 2) * ART_TILE));
-  return Math.min(2 * dpr, Math.max(0.5, Math.floor(s * 4) / 4));
+export function fitScale(w: number, h: number, areaW: number, areaH: number, dpr: number, panels: Rect[] = []): number {
+  return fitView(w, h, areaW, areaH, dpr, panels).scale;
+}
+
+/**
+ * The fit, clear of every panel: the scale, and the free rectangle (in the area's CSS px) to centre
+ * the map in. The free space is cut round each panel into what's left beside it (left or right) and
+ * above or below it; the rectangle that gives the biggest scale wins (then the biggest one). With
+ * no panels, or none that leave room, it's the whole area, as before panels counted.
+ */
+export function fitView(w: number, h: number, areaW: number, areaH: number, dpr: number, panels: Rect[] = []): { scale: number; rect: Rect } {
+  const raw = (r: Rect) => Math.min((r.w * dpr) / ((w + 2) * ART_TILE), (r.h * dpr) / ((h + 2) * ART_TILE));
+  const step = (s: number) => Math.min(2 * dpr, Math.max(0.5, Math.floor(s * 4) / 4));
+  const whole: Rect = { x: 0, y: 0, w: areaW, h: areaH };
+  let free = [whole];
+  for (const p of panels) {
+    const next: Rect[] = [];
+    for (const r of free) {
+      const [px1, py1, rx1, ry1] = [p.x + p.w, p.y + p.h, r.x + r.w, r.y + r.h];
+      if (p.x >= rx1 || px1 <= r.x || p.y >= ry1 || py1 <= r.y) {
+        next.push(r);
+        continue;
+      }
+      if (p.x > r.x) next.push({ x: r.x, y: r.y, w: p.x - r.x, h: r.h });
+      if (px1 < rx1) next.push({ x: px1, y: r.y, w: rx1 - px1, h: r.h });
+      if (p.y > r.y) next.push({ x: r.x, y: r.y, w: r.w, h: p.y - r.y });
+      if (py1 < ry1) next.push({ x: r.x, y: py1, w: r.w, h: ry1 - py1 });
+    }
+    free = next;
+  }
+  let best: Rect | null = null;
+  for (const r of free) {
+    if (r.w <= 0 || r.h <= 0) continue;
+    if (!best || step(raw(r)) > step(raw(best)) || (step(raw(r)) === step(raw(best)) && r.w * r.h > best.w * best.h)) best = r;
+  }
+  const rect = best ?? whole;
+  return { scale: step(raw(rect)), rect };
 }
 
 /** Device pixels per art pixel at a zoom, given the current fit. Fitted follows the fit. */

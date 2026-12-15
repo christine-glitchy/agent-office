@@ -2,7 +2,7 @@
 // frame only while something moves, and drops to a slow tick when the office is quiet.
 
 import { type Agent, type GameView, type Room, areaColor } from "../api";
-import { FIT, Layout, PITCH, RoomBox, ZOOM_LEVELS, fitScale, layoutOffice, zoomScale, zoomStep } from "./layout";
+import { FIT, Layout, PITCH, type Rect, RoomBox, ZOOM_LEVELS, fitView, layoutOffice, zoomScale, zoomStep } from "./layout";
 import { themeDef } from "../themes";
 import { STATUS } from "../themes/status";
 import { type Dept, deptDef, deptsFor } from "../campus/departments";
@@ -231,6 +231,14 @@ export class World {
   private garland: { img: HTMLCanvasElement; x: number; y: number } | null = null;
   /** Plate text cut to fit, and its width, by size, room and text: measured once, not every frame. */
   private plateFit = new Map<string, { t: string; w: number }>();
+  /** Put the camera straight on its target next frame (a refit under Reduce Motion). */
+  private snapCam = false;
+  /** Panels over the office (the inbox, the Team list), in CSS px of the window: Fit makes room for them. */
+  private panels: Rect[] = [];
+  /** The fit for the current window, map and panels, worked out once per change. */
+  private fitMemo: { key: string; view: { scale: number; rect: Rect } } | null = null;
+  /** The fitted scale on screen, which steps toward the fit when a panel opens or closes (null: the fit itself). */
+  private fitShown: number | null = null;
   /** Compact name tags' widths, by name. */
   private tagW = new Map<string, number>();
   /** The agency game, as the last snapshot had it. */
@@ -491,6 +499,7 @@ export class World {
   private setZoom(d: number) {
     const was = this.zoom;
     this.zoom = zoomStep(this.zoom, d, this.fitScale());
+    this.fitShown = null;
     // Zooming in from the whole map starts where you are.
     if (was < 0 && this.zoom >= 0) this.pan = { x: 0, y: 0 };
     this.plateFit.clear();
@@ -499,7 +508,7 @@ export class World {
 
   /** Device pixels per art pixel at the current zoom; fitted, it follows the window and the map. */
   private scale(): number {
-    return zoomScale(this.zoom, this.fitScale());
+    return zoomScale(this.zoom, this.fitShown ?? this.fitScale());
   }
 
   /** Under 1.25 CSS px per art px, labels go compact and helpers' and staff's tags hide, so they don't
@@ -509,11 +518,42 @@ export class World {
     return this.scale() / this.dpr < 1.25;
   }
 
-  /** The scale that fits the whole map in the window, clear of the top and bottom bars. */
+  /** The scale that fits the whole map in the window, clear of the top and bottom bars and of any
+   * open panel. */
   private fitScale(): number {
+    return this.fitView()?.scale ?? ZOOM_LEVELS[0];
+  }
+
+  /** The fit and the free rectangle to centre the map in (CSS px, measured from under the top bar). */
+  private fitView() {
     const l = this.layout;
-    if (!l || !this.cv.width) return ZOOM_LEVELS[0];
-    return fitScale(l.w, l.h, this.cssW, this.cssH - BARS.top - BARS.bottom, this.dpr);
+    if (!l || !this.cv.width) return null;
+    const areaH = this.cssH - BARS.top - BARS.bottom;
+    // Panels in the area's own coordinates, with a small gap so the map doesn't touch them.
+    const gap = 8;
+    const panels = this.panels.map((p) => ({ x: p.x - gap, y: p.y - BARS.top - gap, w: p.w + gap * 2, h: p.h + gap * 2 }));
+    const key = `${l.w},${l.h},${this.cssW},${areaH},${this.dpr}|${panels.map((p) => `${p.x},${p.y},${p.w},${p.h}`).join(";")}`;
+    if (this.fitMemo?.key !== key) this.fitMemo = { key, view: fitView(l.w, l.h, this.cssW, areaH, this.dpr, panels) };
+    return this.fitMemo.view;
+  }
+
+  /**
+   * The panels over the office (CSS px of the window). Only Fit changes: fitted, the map eases to the
+   * new fit (at once under Reduce Motion); zoomed or scrolled away from Fit, nothing moves.
+   */
+  setPanels(panels: Rect[]) {
+    const round = (p: Rect) => ({ x: Math.round(p.x), y: Math.round(p.y), w: Math.round(p.w), h: Math.round(p.h) });
+    const next = panels.map(round);
+    if (JSON.stringify(next) === JSON.stringify(this.panels)) return;
+    const was = this.scale();
+    this.panels = next;
+    if (this.zoom < 0) {
+      // Ease from what's on screen now; under Reduce Motion jump straight there.
+      this.fitShown = this.calm ? null : was;
+      if (this.calm) this.snapCam = true;
+      this.plateFit.clear();
+      this.dirty = true;
+    }
   }
 
   private resize() {
@@ -1056,7 +1096,19 @@ export class World {
       r.w.t += dt;
     }
     this.player.t += dt;
+    // A refit after a panel opened or closed: the scale steps a quarter at a time toward the fit.
+    if (this.fitShown !== null) {
+      const want = this.fitScale();
+      const d = want - this.fitShown;
+      this.fitShown = Math.abs(d) <= 0.25 ? null : this.fitShown + Math.sign(d) * 0.25;
+      this.plateFit.clear();
+      this.dirty = true;
+    }
     const target = this.camTarget();
+    if (this.snapCam) {
+      this.snapCam = false;
+      this.cam = { ...target };
+    }
     const settling = Math.hypot(this.cam.x - target.x, this.cam.y - target.y) > 0.01;
     const active = moving || walkers || settling || this.dirty;
     const interval = active ? 0 : animated ? 1000 / 12 : 1000 / 4;
@@ -1081,9 +1133,14 @@ export class World {
     const hh = this.cssH / 2 / per;
     // Fitted, the whole map sits still in the middle of the space between the bars, if it fits
     // there (a very big map can't, even at the smallest fit: then it follows you like any zoom).
-    const fits = l.w * per <= this.cssW && l.h * per <= this.cssH - BARS.top - BARS.bottom;
+    // Fitted, the map is centred in the free space beside or below any open panel.
+    const free = this.fitView()?.rect ?? { x: 0, y: 0, w: this.cssW, h: this.cssH - BARS.top - BARS.bottom };
+    // (Judged at the fit itself, so easing between two fits doesn't drop out of it for a frame.)
+    const fitPer = (this.fitScale() / this.dpr) * TILE;
+    const fits = l.w * fitPer <= free.w + 0.5 && l.h * fitPer <= free.h + 0.5;
     if (this.zoom < 0 && fits) {
-      const mid = { x: l.ox + l.w / 2, y: l.h / 2 + (BARS.bottom - BARS.top) / 2 / per };
+      const [cx, cy] = [free.x + free.w / 2, BARS.top + free.y + free.h / 2];
+      const mid = { x: l.ox + l.w / 2 + (this.cssW / 2 - cx) / per, y: l.h / 2 + (this.cssH / 2 - cy) / per };
       if (this.hold) Object.assign(this.hold, mid);
       this.pan = { x: mid.x - this.player.x, y: mid.y - this.player.y };
       return mid;
