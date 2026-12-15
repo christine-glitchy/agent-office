@@ -367,15 +367,19 @@ describe("fitting the map to the window", () => {
     expect((40 + 2) * 16 * v.scale).toBeLessThanOrEqual(v.rect.h * 2);
   });
 
-  it("falls back to the whole area when no free space can hold the map", () => {
-    // Panels leave only slivers: even the smallest scale overflows them, so Fit centres in the window.
+  it("keeps the smallest scale in the largest free space when none can hold the map", () => {
+    // Panels leave only slivers: even the smallest scale overflows them. The map stays at that scale,
+    // centred in the biggest sliver (by area), instead of growing to the whole window's fit under the panels.
     const panels = [
       { x: 0, y: 0, w: 560, h: 380 },
       { x: 600, y: 0, w: 600, h: 400 },
       { x: 0, y: 420, w: 1200, h: 380 },
     ];
     const v = fitView(500, 300, 1200, 800, 2, panels);
-    expect(v).toEqual({ scale: fitScale(500, 300, 1200, 800, 2), rect: { x: 0, y: 0, w: 1200, h: 800 } });
+    expect(v.scale).toBe(0.5);
+    expect(v.rect).toEqual({ x: 0, y: 380, w: 600, h: 40 });
+    // Panels covering everything: the whole area.
+    expect(fitView(76, 40, 1200, 800, 2, [{ x: 0, y: 0, w: 1200, h: 800 }])).toEqual(fitView(76, 40, 1200, 800, 2));
   });
 
   it("opens fitted, and refits when the window or the map changes size while fitted", () => {

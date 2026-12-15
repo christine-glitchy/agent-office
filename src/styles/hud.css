@@ -120,14 +120,21 @@
   display: flex;
   align-items: center;
   gap: var(--s-2h);
-  margin: calc(var(--s-1) * -1) 0;
-  padding: var(--s-1) 0;
+  margin: calc(var(--s-1) * -1) 0 calc(var(--s-1) * -1) calc(var(--s-2) * -1);
+  padding: var(--s-1) var(--s-2);
+  border-radius: var(--r-sm);
   border: 0;
   background: none;
   color: inherit;
   font: inherit;
   text-align: left;
   white-space: nowrap;
+}
+
+/* Room for the focus ring: padding inside it (the negative margin keeps the text where it was) and a
+   gap before the N hint. */
+.waiting h2 .inbox-toggle + kbd {
+  margin-left: var(--s-2h);
 }
 
 .waiting h2 .inbox-toggle:hover {

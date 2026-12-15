@@ -1149,9 +1149,14 @@ export class World {
     const free = this.fitView()?.rect ?? { x: 0, y: 0, w: this.cssW, h: this.cssH - BARS.top - BARS.bottom };
     // (Judged at the fit itself, so easing between two fits doesn't drop out of it for a frame.)
     const fitPer = (this.fitScale() / this.dpr) * TILE;
-    const fits = l.w * fitPer <= free.w + 0.5 && l.h * fitPer <= free.h + 0.5;
+    // Whether it fits the window between the bars: at the smallest scale it may overlap a panel a
+    // little when the free space is narrow, and it still sits centred in the largest free space.
+    const fits = l.w * fitPer <= this.cssW + 0.5 && l.h * fitPer <= this.cssH - BARS.top - BARS.bottom + 0.5;
     if (this.zoom < 0 && fits) {
-      const [cx, cy] = [free.x + free.w / 2, BARS.top + free.y + free.h / 2];
+      // Centred in the free space, but kept inside the window when the map is wider than that space.
+      const [mw, mh, areaH] = [l.w * per, l.h * per, this.cssH - BARS.top - BARS.bottom];
+      const clamp = (v: number, half: number, max: number) => (half * 2 >= max ? max / 2 : Math.min(max - half, Math.max(half, v)));
+      const [cx, cy] = [clamp(free.x + free.w / 2, mw / 2, this.cssW), BARS.top + clamp(free.y + free.h / 2, mh / 2, areaH)];
       const mid = { x: l.ox + l.w / 2 + (this.cssW / 2 - cx) / per, y: l.h / 2 + (this.cssH / 2 - cy) / per };
       if (this.hold) Object.assign(this.hold, mid);
       this.pan = { x: mid.x - this.player.x, y: mid.y - this.player.y };

@@ -351,8 +351,8 @@ export function fitScale(w: number, h: number, areaW: number, areaH: number, dpr
  * The fit, clear of every panel: the scale, and the free rectangle (in the area's CSS px) to centre
  * the map in. The free space is cut round each panel into what's left beside it (left or right) and
  * above or below it; the rectangle that gives the biggest scale wins (then the biggest one). With
- * no panels, or when no free rectangle can hold the map at its scale, it's the whole area, as before
- * panels counted.
+ * no panels, or no free space at all, it's the whole area, as before panels counted. When no free
+ * rectangle can hold the map even at the smallest scale, it's that scale in the largest one.
  */
 export function fitView(w: number, h: number, areaW: number, areaH: number, dpr: number, panels: Rect[] = []): { scale: number; rect: Rect } {
   const raw = (r: Rect) => Math.min((r.w * dpr) / ((w + 2) * ART_TILE), (r.h * dpr) / ((h + 2) * ART_TILE));
@@ -360,6 +360,8 @@ export function fitView(w: number, h: number, areaW: number, areaH: number, dpr:
   const whole: Rect = { x: 0, y: 0, w: areaW, h: areaH };
   let free = [whole];
   for (const p of panels) {
+    // An empty panel takes no room (and mustn't cut the space it sits in).
+    if (!(p.w > 0 && p.h > 0)) continue;
     const next: Rect[] = [];
     for (const r of free) {
       const [px1, py1, rx1, ry1] = [p.x + p.w, p.y + p.h, r.x + r.w, r.y + r.h];
@@ -379,11 +381,16 @@ export function fitView(w: number, h: number, areaW: number, areaH: number, dpr:
     if (r.w <= 0 || r.h <= 0) continue;
     if (!best || step(raw(r)) > step(raw(best)) || (step(raw(r)) === step(raw(best)) && r.w * r.h > best.w * best.h)) best = r;
   }
-  // The map must fit its rectangle at the scale given (the smallest scale can be too big for a sliver
-  // of free space): if not, Fit centres it in the whole area, as with no panels.
+  // No free space at all: the whole area, as with no panels.
+  if (!best) return { scale: step(raw(whole)), rect: whole };
+  // Even the smallest scale can be too big for what's free (a narrow window with two panels open):
+  // then the map keeps that smallest scale, centred in the largest free rectangle, and overlaps the
+  // panels as little as it can, rather than growing to the whole window's fit and sliding under them.
   const holds = (r: Rect, s: number) => (w + 2) * ART_TILE * s <= r.w * dpr + 1e-6 && (h + 2) * ART_TILE * s <= r.h * dpr + 1e-6;
-  const rect = best && holds(best, step(raw(best))) ? best : whole;
-  return { scale: step(raw(rect)), rect };
+  if (!holds(best, step(raw(best)))) {
+    for (const r of free) if (r.w > 0 && r.h > 0 && r.w * r.h > best.w * best.h) best = r;
+  }
+  return { scale: step(raw(best)), rect: best };
 }
 
 /** Device pixels per art pixel at a zoom, given the current fit. Fitted follows the fit. */
