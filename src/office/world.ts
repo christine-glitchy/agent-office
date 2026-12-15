@@ -128,6 +128,19 @@ let furnished = currentTheme();
 /** The top and bottom bars over the world, in CSS px: the map fits between them. */
 const BARS = { top: 40, bottom: 64 };
 const FONT = "'Archivo Variable', -apple-system, sans-serif";
+/** A box in CSS px. */
+type Box = { x0: number; y0: number; x1: number; y1: number };
+
+/** The top for a label w × h at (x, top), hung over a doorway whose row starts at `door` (CSS px,
+ * `tile` px a tile), that clears anyone standing in that doorway by sitting on the wall just above
+ * their head. People elsewhere (at a desk behind the wall) don't move it. */
+function liftOver(x: number, top: number, w: number, h: number, bodies: Box[], door: number, tile: number): number {
+  let t = top;
+  for (const b of bodies)
+    if (b.y1 > door - 2 && b.y1 < door + 1.5 * tile && x < b.x1 && b.x0 < x + w && t < b.y1 && b.y0 < t + h) t = Math.min(t, b.y0 - h - 2);
+  return t;
+}
+
 /** Names of the buildings' own spaces (Vocal Booths and the like), which hang on plates. */
 const AMENITY_NAMES = new Set(Object.values(AMENITY).map((a) => a.name));
 
@@ -215,7 +228,11 @@ export class World {
   /** Each string-light bulb, in art pixels, and its index along its string (for the twinkle). */
   private bulbs: { x: number; y: number; k: number }[] = [];
   /** A garland of stars between the photo arch and the stage (C6): the string's pixels and each star's centre. */
-  private garland: { string: number[]; stars: { x: number; y: number }[] } | null = null;
+  private garland: { img: HTMLCanvasElement; x: number; y: number } | null = null;
+  /** Plate text cut to fit, and its width, by size, room and text: measured once, not every frame. */
+  private plateFit = new Map<string, { t: string; w: number }>();
+  /** Compact name tags' widths, by name. */
+  private tagW = new Map<string, number>();
   /** The agency game, as the last snapshot had it. */
   private game: GameView | null = null;
   /** Where to perform at each tour stop, and the lobby's trophy cases (Firsts, then Tour). */
@@ -280,7 +297,11 @@ export class World {
     ro.observe(host);
     this.disposers.push(() => ro.disconnect());
     this.resize();
-    document.fonts?.ready.then(() => (this.dirty = true));
+    document.fonts?.ready.then(() => {
+      this.plateFit.clear();
+      this.tagW.clear();
+      this.dirty = true;
+    });
     this.raf = requestAnimationFrame(this.tick);
   }
 
@@ -472,6 +493,7 @@ export class World {
     this.zoom = zoomStep(this.zoom, d, this.fitScale());
     // Zooming in from the whole map starts where you are.
     if (was < 0 && this.zoom >= 0) this.pan = { x: 0, y: 0 };
+    this.plateFit.clear();
     this.dirty = true;
   }
 
@@ -495,6 +517,7 @@ export class World {
   }
 
   private resize() {
+    this.plateFit.clear();
     const dpr = Math.min(devicePixelRatio || 1, 2);
     // A new screen density (or the first look) shows the whole map again.
     if (dpr !== this.dpr) this.zoom = FIT;
@@ -708,15 +731,26 @@ export class World {
       if (x1 - x0 > 24) {
         const sag = Math.min(12, (x1 - x0) / 8);
         const at = (t: number) => ({ x: Math.round(x0 + (x1 - x0) * t), y: Math.round(y0 + (y1 - y0) * t + Math.sin(Math.PI * t) * sag) });
-        const string: number[] = [];
+        // Drawn once here into its own canvas, then blitted each frame.
+        const star = garlandStar();
+        const [hw, hh] = [star.width >> 1, star.height >> 1];
+        const left = x0 - hw;
+        const top = Math.min(y0, y1) - hh;
+        const img = document.createElement("canvas");
+        img.width = x1 - x0 + star.width + 1;
+        img.height = Math.abs(y1 - y0) + Math.ceil(sag) + star.height + 2;
+        const gg = img.getContext("2d")!;
+        gg.fillStyle = "#3a3446";
         for (let x = 0; x <= x1 - x0; x++) {
           const p = at(x / (x1 - x0));
-          string.push(p.x, p.y);
+          gg.fillRect(p.x - left, p.y - top, 1, 1);
         }
         const n = Math.max(2, Math.round((x1 - x0) / 14));
-        const stars = [];
-        for (let k = 1; k < n; k++) stars.push(at(k / n));
-        this.garland = { string, stars };
+        for (let k = 1; k < n; k++) {
+          const p = at(k / n);
+          gg.drawImage(star, p.x - hw - left, p.y - hh + 1 - top);
+        }
+        this.garland = { img, x: left, y: top };
       }
     }
     for (const r of this.residents.values()) this.settle(r, true);
@@ -1119,6 +1153,9 @@ export class World {
     }
 
     const wx = (x: number) => (x - l.ox) * TILE;
+    // Screen space (CSS px) for labels.
+    const sx = (x: number) => (wx(x) * s + tx) / this.dpr;
+    const sy = (y: number) => (y * TILE * s + ty) / this.dpr;
     type D = { y: number; f: () => void };
     const list: D[] = [];
     // Tour marks on the floor in front of the stops not yet played in this city.
@@ -1236,34 +1273,45 @@ export class World {
     // String lights overhead, over everyone.
     for (const ln of l.lights ?? []) this.stringLights(g, wx(ln.x0) + 8, wx(ln.x1) + 8, (ln.y + 1) * TILE - 41, now);
     // The star garland: still, whatever the motion setting.
-    if (this.garland) {
-      const { string, stars } = this.garland;
-      g.fillStyle = "#3a3446";
-      for (let k = 0; k < string.length; k += 2) g.fillRect(string[k], string[k + 1], 1, 1);
-      const star = garlandStar();
-      const hw = star.width >> 1;
-      const hh = star.height >> 1;
-      for (const p of stars) g.drawImage(star, p.x - hw, p.y - hh + 1);
-    }
+    if (this.garland) g.drawImage(this.garland.img, this.garland.x, this.garland.y);
     if (this.show) this.showLights(g, Math.round(wx(this.player.x)), Math.round(this.player.y * TILE), now);
 
     // Screen-space labels on top, at full resolution.
     g.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
-    const sx = (x: number) => (wx(x) * s + tx) / this.dpr;
-    const sy = (y: number) => (y * TILE * s + ty) / this.dpr;
-    // Each room's name hangs on the wall beside its door, where you walk past it.
-    // On the campus a studio's name is on a plate over its doorway, unless it needs you: then it
-    // keeps its red tag, since plates never carry status.
-    for (const rb of l.rooms) {
-      const flag = this.waitingRooms.has(rb.room.id);
-      if (l.campus && !rb.vacant && !flag) this.plate(g, sx(rb.sign.x), sy(rb.sign.y), rb.room.name);
-      else this.plaque(g, sx(rb.sign.x), sy(rb.sign.y), rb.vacant ? (l.campus ? rb.room.name : "+ Add a room") : rb.room.name, flag, rb.vacant, rb.sign.align);
+    // On the campus, names hang over doorways. A studio's name is on a plate unless it needs you:
+    // then it keeps its red tag (plates never carry status). Someone standing in a doorway stays in
+    // view: the label lifts onto the wall above their head. Compact, the buildings' own rooms drop
+    // their plates, studio plates shorten, and a plate that would touch a name tag gives way to it.
+    if (l.campus) {
+      const compact = this.compact();
+      const tags = compact ? this.tagBoxes(people, sx, sy) : [];
+      const bodies = people.map((p) => {
+        const img = p.r ? p.w.image(p.w.walking) : this.playerImage(playerMoving);
+        const x = sx(p.w.x);
+        const feet = sy(p.w.y);
+        const hw = (img.width * z) / 3;
+        return { x0: x - hw, y0: feet - (img.height - 2 - frameTop(img)) * z, x1: x + hw, y1: feet };
+      });
+      for (const rb of l.rooms) {
+        if (rb.vacant) continue;
+        if (!this.waitingRooms.has(rb.room.id)) this.plate(g, sx(rb.sign.x), sy(rb.sign.y), rb.room.name, tags, bodies);
+        else {
+          const [x, y] = [sx(rb.sign.x), sy(rb.sign.y)];
+          const size = Math.round(Math.min(19, Math.max(compact ? 9 : 13, 6.5 * z)));
+          g.font = `700 ${size}px ${FONT}`;
+          const w = g.measureText(rb.room.name).width + size * 1.3;
+          this.plaque(g, x, liftOver(x - w / 2, y, w, size + 11, bodies, y, TILE * z), rb.room.name, true, false, rb.sign.align);
+        }
+      }
+      if (!compact) for (const sg of this.signs) if (AMENITY_NAMES.has(sg.text)) this.plate(g, sx(sg.x), sy(sg.y), sg.text, tags, bodies);
     }
-    // Each building's own space has a plate over its door too; buildings and the open spaces wear
-    // their names on pills in the theme's colour.
+    // Each room's name hangs on the wall beside its door, where you walk past it.
+    for (const rb of l.rooms)
+      if (!l.campus || rb.vacant)
+        this.plaque(g, sx(rb.sign.x), sy(rb.sign.y), rb.vacant ? (l.campus ? rb.room.name : "+ Add a room") : rb.room.name, this.waitingRooms.has(rb.room.id), rb.vacant, rb.sign.align);
+    // Buildings and the open spaces wear their names on pills in the theme's colour.
     for (const sg of this.signs)
-      if (l.campus && AMENITY_NAMES.has(sg.text)) this.plate(g, sx(sg.x), sy(sg.y), sg.text);
-      else this.plaque(g, sx(sg.x), sy(sg.y), sg.text, false, false, sg.align ?? "center", scene().cosTag);
+      if (!(l.campus && AMENITY_NAMES.has(sg.text))) this.plaque(g, sx(sg.x), sy(sg.y), sg.text, false, false, sg.align ?? "center", scene().cosTag);
     // Helpers' and staff's tags first, so an agent's own tag is drawn over a neighbour's.
     // (Not in Summer's dream house, whose helpers stay the untagged dogs they always were.)
     if (!this.compact() && l.campus) for (const t of helperTags) this.nameTag(g, sx(t.x), t.above ? sy(t.y) - t.above * z - 15 : sy(t.y) + 3, t.text, "rgba(28,26,36,0.55)", null, true);
@@ -1415,21 +1463,29 @@ export class World {
 
   /** A name plate mounted over a doorway (C4): pearl or brass by theme, centred on (x, y) at the
    * top of the door row. Compact, it shortens to fit the doorway's bay. */
-  private plate(g: CanvasRenderingContext2D, x: number, y: number, text: string) {
+  private plate(g: CanvasRenderingContext2D, x: number, y: number, text: string, tags: Box[] = [], bodies: Box[] = []) {
     const z = this.scale() / this.dpr;
     const compact = this.compact();
-    const size = compact ? 8.5 : Math.round(Math.min(14, Math.max(11, 5.5 * z)));
+    const size = compact ? 9 : Math.round(Math.min(14, Math.max(11, 5.5 * z)));
     g.font = `650 ${size}px ${FONT}`;
-    let t = text;
-    const max = compact ? 4.5 * TILE * z : Infinity;
-    if (g.measureText(t).width > max) {
-      while (t.length > 3 && g.measureText(t + "…").width > max) t = t.slice(0, -1);
-      t = t.trimEnd() + "…";
+    const max = compact ? Math.round(4.5 * TILE * z) : 0;
+    const key = `${size}|${max}|${text}`;
+    let fit = this.plateFit.get(key);
+    if (!fit) {
+      let t = text;
+      if (max && g.measureText(t).width > max) {
+        while (t.length > 3 && g.measureText(t + "…").width > max) t = t.slice(0, -1);
+        t = t.trimEnd() + "…";
+      }
+      fit = { t, w: Math.round(g.measureText(t).width + size * 1.1) };
+      this.plateFit.set(key, fit);
     }
-    const w = Math.round(g.measureText(t).width + size * 1.1);
+    const { t, w } = fit;
     const h = Math.round(size + (compact ? 5 : 7));
     const left = Math.round(x - w / 2);
-    const top = Math.round(y - h * 0.35);
+    const top = Math.round(liftOver(left, compact ? y : y - h * 0.35, w, h + 1, bodies, y, TILE * z));
+    // A name tag wins over a plate.
+    if (tags.some((b) => left < b.x1 && b.x0 < left + w && top < b.y1 && b.y0 < top + h + 1)) return;
     const { plate, plateEdge, plateInk } = plateColours();
     g.fillStyle = plateEdge;
     this.round(g, left, top, w, h + 1, 3);
@@ -1442,6 +1498,22 @@ export class World {
     g.textBaseline = "middle";
     g.fillText(t, left + w / 2, top + h / 2 + 0.5);
     g.textAlign = "left";
+  }
+
+  /** Where the people's compact name tags will be, in CSS px (as nameTag draws them small), so plates can give way. */
+  private tagBoxes(people: { r: Resident | null; w: Walker }[], sx: (x: number) => number, sy: (y: number) => number): Box[] {
+    const g = this.g;
+    return people.map(({ r, w }) => {
+      const name = r ? r.agent.name : "You";
+      let tw = this.tagW.get(name);
+      if (tw === undefined) {
+        g.font = `600 9px ${FONT}`;
+        this.tagW.set(name, (tw = g.measureText(name).width + 8));
+      }
+      const x = sx(w.x);
+      const y = sy(w.y) + 3;
+      return { x0: x - tw / 2, y0: y, x1: x + tw / 2, y1: y + 12 };
+    });
   }
 
   /** A small sign beside a door. */

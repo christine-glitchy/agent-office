@@ -1,6 +1,6 @@
 import { ReactNode, useEffect, useRef } from "react";
 import { portraitFor } from "../characters/looks";
-import { type OrnamentKind, ornamentUrl } from "./pixelArt";
+import { type OrnamentKind, ornamentArt } from "./pixelArt";
 
 export function Portrait({ who, size = 28, tone }: { who: { name: string; role: string }; size?: number; tone?: string }) {
   return (
@@ -18,8 +18,9 @@ export function Scrim() {
 
 /** The theme's small pixel ornament (or the one asked for), for a dialog's head. */
 export function Ornament({ kind }: { kind?: OrnamentKind }) {
-  const src = ornamentUrl(kind);
-  return src ? <img className="dialog-ornament" src={src} alt="" width={22} height={22} draggable={false} /> : null;
+  // At 2× its natural size, whatever its shape (the heart is shorter than the star).
+  const { src, w, h } = ornamentArt(kind);
+  return src ? <img className="dialog-ornament" src={src} alt="" width={w * 2} height={h * 2} draggable={false} /> : null;
 }
 
 /** The card you get when you talk to someone: a game-style dialog, every one in the same place. */
@@ -33,6 +34,7 @@ export function Dialog({
   children,
   footer,
   ornament,
+  bottom,
 }: {
   label: string;
   /** Room for a screen: nearly the whole window. */
@@ -45,6 +47,8 @@ export function Dialog({
   footer?: ReactNode;
   /** The head's ornament; the theme's own by default. */
   ornament?: OrnamentKind;
+  /** Sit at the bottom of the window, clear of a centred notice (the quit question). */
+  bottom?: boolean;
 }) {
   const ref = useRef<HTMLElement>(null);
   useEffect(() => {
@@ -63,7 +67,7 @@ export function Dialog({
   return (
     <>
       <Scrim />
-      <section className={wide ? "dialog wide" : "dialog"} role="dialog" aria-label={label} ref={ref}>
+      <section className={`dialog${wide ? " wide" : ""}${bottom ? " at-bottom" : ""}`} role="dialog" aria-label={label} ref={ref}>
       <header className="dialog-head">
         {head}
         <div className="dialog-title">

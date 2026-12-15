@@ -41,6 +41,29 @@
   height: calc(100% - 84px);
 }
 
+/* Dialogs may use the height under the top bar (the anchoring above still leaves a margin). */
+.dialog {
+  max-height: calc(100% - 112px);
+}
+
+/* A wide dialog covers nearly the whole window: the Needs you inbox steps out of the way rather
+   than peeking out at the edge. (It's back as soon as the dialog closes.) */
+.app:has(.dialog.wide, .screens-view) .waiting {
+  visibility: hidden;
+}
+
+/* The quit question keeps its old place at the bottom, clear of a centred notice. */
+.dialog.at-bottom {
+  top: auto;
+  bottom: 18px;
+  transform: translateX(-50%);
+}
+
+/* Toasts stay crisp above the scrim. */
+.toasts {
+  z-index: 7;
+}
+
 /* The head: paper washed with a faint accent from the top, the ornament beside the close button. */
 .dialog-head,
 .screens-head {
@@ -54,10 +77,6 @@
   margin-top: var(--s-2);
   image-rendering: pixelated;
   pointer-events: none;
-}
-
-.dialog-ornament + .close {
-  margin-left: calc(var(--s-3) * -1);
 }
 
 /* Titles in Archivo's wide width, like the wordmark. */
@@ -129,7 +148,7 @@
   background: var(--card);
   border-radius: var(--r-lg);
   box-shadow:
-    inset 0 0 0 1.5px var(--accent-strong),
+    inset 0 0 0 1.5px color-mix(in srgb, var(--accent) 55%, var(--card)),
     0 var(--press) 0 var(--depth);
 }
 

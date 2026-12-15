@@ -207,7 +207,7 @@
 }
 
 .handoff-btn:hover {
-  background: var(--glass-hover);
+  background-color: var(--glass-hover);
 }
 
 .zoom {

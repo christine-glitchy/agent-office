@@ -514,15 +514,16 @@ const ORNAMENTS: Record<"star" | "moon" | "heart", string[]> = {
 
 /**
  * A small pixel ornament for a dialog's head (P5): a star, a crescent moon or a heart, 9 × 9 art
- * px (the heart 9 × 8) in the theme's colours with a lit edge and a glint, outlined like every
- * sprite (so 11 × 11 or 11 × 10 in all). Show it at 2× or 3× with `image-rendering: pixelated`.
+ * px in the theme's colours with a lit edge and a glint, outlined like every
+ * sprite (so 11 × 11 in all, every kind). Show it at 2× or 3× with `image-rendering: pixelated`.
  * Cached per theme; `toDataURL()` it once per theme for CSS.
  */
 export function ornament(kind: "star" | "moon" | "heart"): HTMLCanvasElement {
   const k = kind === "moon" || kind === "heart" ? kind : "star";
   return cached(`ornament:${k}`, () => {
     const rows = ORNAMENTS[k];
-    const [c, g] = canvas(9, rows.length);
+    // Always 9 × 9, so every ornament is 11 × 11 outlined; the 8-row heart sits in the top 8 rows.
+    const [c, g] = canvas(9, 9);
     const body = k === "moon" ? skyColours().moon : k === "heart" ? accent() : accentHi();
     const lit = shade(body, 0.45);
     const lo = shade(body, k === "moon" ? -0.16 : -0.18);
@@ -752,13 +753,13 @@ function vocalBooth(): Sprite {
   rect(g, 0, 0, 32, 42, P.steel);
   rect(g, 2, 2, 28, 36, "#3a3446");
   for (let y = 4; y < 36; y += 6) for (let x = 4; x < 28; x += 6) rect(g, x, y, 4, 4, "#463f54");
-  // The mic on its stand, the pop filter, a red recording light above the door.
+  // The mic on its stand, the pop filter, an amber recording light above the door (red is for status).
   rect(g, 15, 14, 2, 22, "#9aa1ab");
   rect(g, 14, 10, 4, 5, "#cfd4db");
   rect(g, 19, 10, 5, 5, "rgba(20,20,20,0.6)");
   rect(g, 20, 11, 3, 3, "#2b2735");
   rect(g, 11, 36, 10, 2, "#9aa1ab");
-  rect(g, 13, 0, 6, 2, "#ff5a6e");
+  rect(g, 13, 0, 6, 2, "#ffc96a");
   g.fillStyle = "rgba(220,240,255,0.28)";
   g.fillRect(2, 2, 28, 36);
   g.fillStyle = "rgba(255,255,255,0.45)";
@@ -1120,13 +1121,16 @@ function moonBench(): Sprite {
     rect(g, x, yb - 1, 1, 2, x === 6 || x === 25 ? shade(accent(), -0.15) : accent());
     if (x > 7 && x < 24 && x % 3 === 0) rect(g, x, yb - 1, 1, 1, accentHi());
   }
-  // Two craters on its face and a star on the left tip. It rests on its curve, no legs.
+  // Two craters on its face and a star on the left tip.
   rect(g, 10, 12, 2, 1, lo);
   rect(g, 21, 13, 3, 1, lo);
   rect(g, 18, 11, 1, 1, lo);
   rect(g, 1, 0, 1, 3, P.lampShade[0]);
   rect(g, 0, 1, 3, 1, P.lampShade[0]);
   rect(g, 1, 1, 1, 1, shade(P.lampShade[0], 0.6));
+  // Two short legs, so it reads as a bench.
+  rect(g, 9, 16, 2, 2, P.outline);
+  rect(g, 21, 16, 2, 2, P.outline);
   return { img: c, up: 2 };
 }
 
@@ -1324,10 +1328,10 @@ function facadeTile(g: Ctx, l: Layout, i: number, j: number, x: number, y: numbe
     rect(g, x + 4, y + 6, 8, 1, "#e9f6fb");
     rect(g, x + 8, y + 6, 1, 5, f.trim);
   }
-  // Sound Lab's on-air light, over its door.
+  // Sound Lab's on-air light, over its door, in lamp amber (red is for status).
   if (zone === 3 && byDoor && t(i + 1, j) === 4) {
     rect(g, x + 6, y + 6, 8, 4, "#1c1923");
-    rect(g, x + 7, y + 7, 6, 2, "#ff5a6e");
+    rect(g, x + 7, y + 7, 6, 2, "#ffc96a");
   }
   // The café's awning hangs over its front.
   if (zone === 6) {
@@ -1415,8 +1419,9 @@ function doorFrame(g: Ctx, x: number, y: number, wallLeft: boolean, wallRight: b
  * A wall inside a department building (C5). The office draws it as before, plus: one-pixel
  * skirting where its face meets the corridor, and on the corridor side a wall detail by the
  * building (a poster, a gold record, a mirror, or a sconce with a stepped glow). Details go only on
- * the corridor face of the rooms across from it, two tiles left of each doorway (the room's name
- * plate goes to the right of it) and every fourth tile along long blank stretches, never on a tile
+ * the corridor face of the rooms across from it, two tiles left of each doorway (clear of the room's
+ * name plate, which is centred over the doorway, unless a plate is wider than about 4 tiles) and
+ * every fourth tile along long blank stretches, never on a tile
  * where a side wall meets it. Says whether it drew the tile; walls away from the corridor are left
  * to the office.
  */

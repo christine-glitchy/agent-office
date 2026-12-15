@@ -1,23 +1,28 @@
 // The interface's small pixel art (P5): dialog ornaments and empty-state vignettes, drawn by
-// campus/art in the theme's palette and handed to <img> as data URLs. One URL per theme and kind,
-// re-taken when the theme changes (the art is drawn for whichever theme is current).
+// campus/art in the theme's palette and handed to <img> as data URLs with their size in art
+// pixels. One per theme and kind, re-taken when the theme changes (the art is drawn for whichever
+// theme is current).
 import { emptyArt, ornament } from "../campus/art";
 import { currentTheme } from "../office/art";
 
 export type OrnamentKind = "star" | "moon" | "heart";
 export type EmptyKind = "inbox" | "team" | "screens" | "book";
 
-const urls = new Map<string, string>();
+/** A picture as a data URL, and its natural size in art pixels (show it at a whole multiple). */
+export type PixelArt = { src: string; w: number; h: number };
 
-function url(key: string, draw: () => HTMLCanvasElement): string {
+const urls = new Map<string, PixelArt>();
+
+function url(key: string, draw: () => HTMLCanvasElement): PixelArt {
   const k = `${currentTheme() ?? ""}:${key}`;
   let u = urls.get(k);
   if (u === undefined) {
     try {
-      u = draw().toDataURL();
+      const c = draw();
+      u = { src: c.toDataURL(), w: c.width, h: c.height };
     } catch {
       // No canvas (tests): no picture, nothing else changes.
-      u = "";
+      u = { src: "", w: 0, h: 0 };
     }
     urls.set(k, u);
   }
@@ -31,5 +36,8 @@ export function themeOrnament(): OrnamentKind {
   return t === "pink-venom" || t === "euphoria" ? "heart" : t === "midnight" ? "moon" : "star";
 }
 
-export const ornamentUrl = (kind: OrnamentKind = themeOrnament()) => url(`ornament:${kind}`, () => ornament(kind));
-export const emptyArtUrl = (kind: EmptyKind) => url(`empty:${kind}`, () => emptyArt(kind));
+export const ornamentArt = (kind: OrnamentKind = themeOrnament()) => url(`ornament:${kind}`, () => ornament(kind));
+export const emptyArtPic = (kind: EmptyKind) => url(`empty:${kind}`, () => emptyArt(kind));
+/** Just the data URLs (kept for callers that only need the picture). */
+export const ornamentUrl = (kind: OrnamentKind = themeOrnament()) => ornamentArt(kind).src;
+export const emptyArtUrl = (kind: EmptyKind) => emptyArtPic(kind).src;

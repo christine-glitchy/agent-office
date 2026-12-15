@@ -195,7 +195,7 @@
 .ask-opt.on {
   border-color: var(--ink);
   box-shadow: 0 var(--press) 0 var(--ink);
-  background: var(--card)6e4;
+  background: var(--chosen-fill);
 }
 
 .ask-own,

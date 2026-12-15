@@ -30,7 +30,7 @@ const PINK_VENOM: ThemePalette = {
   woodSeam: "#c4bdca",
   carpet: "#f6b3d0",
   carpetAlt: "#f3a9c9",
-  hallRug: "#25202a",
+  hallRug: "#3f2b3a",
   wallCap: "#1e1a22",
   wallCapHi: "#ff4fa3",
   wallFace: "#f4f1f6",

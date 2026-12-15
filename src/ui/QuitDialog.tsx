@@ -9,6 +9,7 @@ export function QuitDialog({ names, onClose }: { names: string[]; onClose: () =>
   return (
     <Dialog
       label="Quit IDOLVERSE"
+      bottom
       onClose={onClose}
       head={
         <span className="portrait t-empty" style={{ width: 52, height: 52 }} aria-hidden="true">
