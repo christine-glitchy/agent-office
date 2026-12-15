@@ -13,6 +13,11 @@ after the previous phase is reviewed. Later phases may be researched, not built.
 
 ## Phase 2: Dreamy K-pop visual transformation (started 2026-12-15, D33; scope: refine, D24)
 
+- [x] Batch 1 (D34): P1 readable everywhere, P2 calmer top bar, P3 sky and soft light. Built,
+  reviewed (Agents 07 and 01), installed 2026-12-15.
+- [ ] Batch 2, awaiting approval: P4 design tokens, P5 dreamy dialogs (one place + scrim, D34),
+  P6 campus art (`docs/DESIGN-SYSTEM.md`, `docs/CAMPUS-ENVIRONMENT.md` C3–C7).
+
 Already built before this team was set up (2026-12-14/15, see `DECISION-LOG.md`): the five themes,
 the campus with seven areas, the lobby and activity wall, building interiors, café and terrace,
 exteriors, the whole-campus zoom, and the usage bar.
