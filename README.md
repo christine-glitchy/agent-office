@@ -1,4 +1,11 @@
-# Agent Office
+# IDOLVERSE
+
+A dreamy, K-pop-inspired pixel campus for your Claude Code agents, built on
+[Agent Office](https://github.com/RaghavR3/agent-office) by RaghavR3 (MIT). Four campus themes (PINK
+VENOM, DREAM, EUPHORIA, MIDNIGHT) plus Summer in the original dream house; each department is a
+building and each repo a studio inside it. Design and project docs are in [`docs/`](docs/).
+
+Below is the original Agent Office guide, which still applies.
 
 A walkable pixel office for your Claude Code agents. It runs them in its own terminals, or shows the
 ones you run in [Orca](https://github.com/stablyai/orca) or [cmux](https://cmux.com). Each repo or

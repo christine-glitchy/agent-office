@@ -27,6 +27,8 @@ replacing assets, or releasing. Don't start a roadmap phase until it's explicitl
 - Specialists never commit, push, install dependencies, build releases, or touch the real
   `~/.claude`, `~/.agent-office` or app data folder. The Lead Developer commits, pushes, builds and
   installs, after verifying the work.
+- These limits are enforced by `.claude/settings.json` and `.claude/hooks/team-guard.py`; assign a
+  shared file to an agent in `.claude/assignments.local.json` for the task, then remove it.
 - Review by `architect-reviewer`, then testing by `qa-engineer`, before presenting a feature.
 
 ## Hard constraints

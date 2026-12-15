@@ -26,3 +26,7 @@ dist-ssr
 # Character packs cut from your own sprite sheets (scripts/import-characters.py). Kept on this
 # machine only: the app falls back to its drawn characters without one.
 src/characters/pack/
+
+# Lead Developer task assignments for the team guard (local)
+.claude/assignments.local.json
+.claude/settings.local.json

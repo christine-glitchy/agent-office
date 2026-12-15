@@ -8,9 +8,10 @@ after the previous phase is reviewed. Later phases may be researched, not built.
 - [x] Repository audited; stack, functionality, agents, integrations and constraints recorded.
 - [x] Seven specialist subagents in `.claude/agents/`.
 - [x] Shared documentation in `docs/`; orchestration rules in `CLAUDE.md`.
-- [ ] Product Owner review and approval of the setup and the open decisions below.
+- [x] Product Owner reviewed the setup and decided gaps 1, 2, 3, 4, 5 and 7 (D23–D28).
+- [ ] Game mechanics proposals (Agent 05) reviewed by the Product Owner.
 
-## Phase 2: Dreamy K-pop visual transformation (not started; awaiting approval)
+## Phase 2: Dreamy K-pop visual transformation (not started; awaiting approval; scope: refine, D24)
 
 Already built before this team was set up (2026-12-14/15, see `DECISION-LOG.md`): the five themes,
 the campus with seven areas, the lobby and activity wall, building interiors, café and terrace,
@@ -60,11 +61,11 @@ Releasing needs approval; signing and notarisation would need an Apple Developer
    be cosmetic. Agents walking around was parked by the Product Owner on 2026-12-14.
 4. **Gamification in a work tool.** Mechanics must not reward usage or pressure the user (principles
    in `GAME-MECHANICS.md`). Needs the Product Owner's agreement to those principles.
-5. **Permissions are partly by instruction.** Claude Code enforces each agent's tools, not which files
-   it edits; file ownership is enforced by review. Optional: hard limits through project settings.
+5. ~~Permissions are partly by instruction.~~ Resolved (D27): enforced by project settings and the
+   team guard hook.
 6. **Release.** The app is unsigned; distribution beyond this Mac needs signing and notarisation.
-7. **Documentation and naming.** The README still describes Agent Office; the package is
-   `agent-office`. Renaming them is a decision (the bundle identifier must stay).
+7. ~~Documentation and naming.~~ Resolved (D28): README and npm package renamed; bundle identifier
+   and Rust crate name kept.
 8. **Flaky test.** One Vitest run on 2026-12-15 had 4 failures that didn't recur. To investigate.
 9. **Large modules.** `styles.css`, `world.ts` and `art.ts` are large; splitting them would ease
    parallel work by different agents.

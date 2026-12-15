@@ -27,3 +27,9 @@ change a decision, add a new entry that supersedes it and says so. Maintained by
 | D20 | 2026-12-15 | Approval-based team: the Lead Developer orchestrates seven specialist subagents; PROPOSE → REVIEW → APPROVE → IMPLEMENT → TEST → PRESENT. | Product Owner | Master team setup brief. |
 | D21 | 2026-12-15 | Character collections may feature SKZOO and BT21 only from official assets the Product Owner supplies or licenses; no scraping or redistribution; original art clearly distinguished. | Product Owner | Open: source, licence, and keeping them out of the public repo (roadmap gap 1). |
 | D22 | 2026-12-15 | Phase 2 doesn't start until the Product Owner explicitly approves it. | Product Owner | |
+| D23 | 2026-12-15 | SKZOO and BT21 assets (official, supplied or licensed by the Product Owner) stay local only: never committed or pushed to the public fork. | Product Owner | Resolves roadmap gap 1. |
+| D24 | 2026-12-15 | Phase 2 refines the existing campus and themes rather than starting a new visual direction. | Product Owner | Phase 2 itself still awaits explicit approval to start. |
+| D25 | 2026-12-15 | Agent behaviours in the world are cosmetic only: they never change what the Claude session does, its prompt or contract, or routing. | Product Owner | |
+| D26 | 2026-12-15 | Add game mechanics, under the principles in `GAME-MECHANICS.md`. Agent 05 proposes a first set; each mechanic still needs approval before it is built. | Product Owner | |
+| D27 | 2026-12-15 | Enforce subagent permissions with project settings and hooks, not by instruction alone. | Product Owner | |
+| D28 | 2026-12-15 | Rename the README and npm package to IDOLVERSE. The bundle identifier and the Rust crate name (`agent-office`, the process name) stay. | Product Owner / Lead Developer | |

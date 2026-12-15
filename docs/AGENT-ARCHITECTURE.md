@@ -79,8 +79,13 @@ builds the app and installs it.
 4. Every specialist report ends with: work completed, files affected, decisions (flagging those
    needing approval), assumptions, outstanding issues, recommendations.
 5. The Lead Developer verifies claims (re-runs the tests, looks at the change) before presenting them.
-6. Tool limits are enforced by each agent's `tools` list; path limits are enforced by instruction
-   and by the Lead Developer's review of every diff.
+6. Enforced, not just instructed (D27): each agent's `tools` list; `.claude/settings.json` denies
+   everyone edits to `src/characters/pack/` and `git add -f`; and `.claude/hooks/team-guard.py`
+   (a PreToolUse hook keyed on the subagent's `agent_type`) limits each team member's writes to the
+   files it owns above, and refuses every subagent git changes, installs, release builds and the
+   user's real `~/.claude`, `~/.agent-office` and app data. To give an agent a shared file for a
+   task, the Lead Developer lists it in `.claude/assignments.local.json`
+   (`{"frontend-developer": ["src/campus/layout.ts"]}`) and removes it afterwards.
 
 ### Workflow for every feature
 
