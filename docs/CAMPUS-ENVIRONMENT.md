@@ -71,3 +71,90 @@ the paths without crossing the lawn.
 A new building type means: a department in `src/campus/departments.ts`, its floor tile and
 furnishing in `layout.ts`, its art and facade in `art.ts`, and the tests extended. A new decoration
 means a sprite in `CAMPUS_ART` and a placement that keeps the invariants.
+
+## Phase 2 proposals (awaiting approval)
+
+**Proposals only (Agent 01, 2026-12-15); nothing here is built or decided.** They belong to
+workstreams P3 (sky and light) and P6 (campus art) in `DESIGN-SYSTEM.md`, "Phase 2 proposal",
+which also has the audit evidence, risks and the Product Owner's decisions. Screenshots referenced:
+`/private/tmp/claude-501/-Users-Christine/ab1e0ec0-7001-4e5b-8ddd-b59da426ef61/scratchpad/p2/`
+(`*-fit.png`, `dream-zoom.png`, `euphoria-zoom.png`).
+
+Rules for all of them: drawn in code from the palette, so every campus theme repaints them;
+one-pixel outlines; whole-pixel scale; no smooth gradients inside sprites (glows are stepped bands);
+static things go into the pre-rendered floor or a cached canvas, never rebuilt per frame; anything
+that twinkles uses the existing 4 fps quiet tick and stops under `calm`; name tags, status badges and
+the activity wall are drawn after (over) every new layer; the reachability invariants above still
+hold.
+
+### C1. Sky round the campus (P3, small)
+
+Today the window outside the map is a flat `--void` (about a third of the window at the fit zoom).
+Proposed: a per-theme sky, pre-rendered once per theme and window size and drawn with one
+`drawImage` in place of the `fillRect` in `world.ts`'s `draw`:
+
+| Theme | Sky, top to bottom | Stars and moon |
+| --- | --- | --- |
+| PINK VENOM | black lacquer to deep plum | sparse pink and silver stars, a thin silver moon |
+| DREAM | lavender to blush | pearl stars, a pale crescent |
+| EUPHORIA | powder blue to cream | few, rose-gold stars; a sun-washed haze at the bottom |
+| MIDNIGHT | navy to violet | the densest field, electric-blue and white stars, a full moon |
+| Summer | sunset pink to warm peach | a few early stars; it applies to the dream house's void too |
+
+Stars are 1–2 art-pixel dots and four-point sparkles placed deterministically (seeded, like the
+trees), on whole art pixels. New palette fields: `sky`, `skyHi`, `star`.
+
+### C2. Soft light (P3, small)
+
+- **Lamp and string-light glows**: a stepped pixel halo (three bands, falling from about 25% to 8%
+  alpha) under each lamp-post head and each string-light bulb, pre-rendered as one sprite per theme.
+  Drawn under people and tags.
+- **Window light**: building windows on the facades get a warm or cool inner pane (palette `glow`),
+  so the buildings look lit from inside.
+- **Time-of-day tint** (decision 8 in `DESIGN-SYSTEM.md`): one translucent `fillRect` over the floor
+  and props, at most 10%, before people and tags are drawn; it changes only when the hour band does.
+  Default proposal: a fixed mood per theme (MIDNIGHT night, the others golden hour), not the clock.
+
+### C3. Facade variant for the short end walls (P6, medium)
+
+The short end walls of the department buildings, the café and the lounge reuse the long-wall facade
+and read as flat strips. Proposed: an end-wall facade with a corner pilaster in the roofline colour,
+one narrow window per three tiles in the building's material, and a drainpipe or ivy accent
+(Performance timber, Sound Lab charcoal panel, Styling blush, Lounge lavender, café cream brick).
+In `facadeTile` (`art.ts`), chosen when the wall runs vertically.
+
+### C4. Wall sign plates for corridor room names (P6, medium)
+
+Today a building's own space (REHEARSAL ROOM, VOCAL BOOTHS, COSTUME STORAGE, KARAOKE & GAMES) is named
+with the same accent pill as the building itself, and studio names (api, web-app) are dark tags
+like people's name tags, floating over the corridor wall. Proposed: a small pixel plate mounted on the wall above
+each room's doorway (pearl or brass by theme, ink lettering in the 3×5 pixel font at whole
+pixels, or Archivo at close zoom), so building names (pills, outside) and room names (plates, inside)
+have different weights. At the fit zoom the plates can drop to a short label or hide (the building
+names stay), to avoid collisions. A studio's **needs-you** tag keeps its red pill: plates never carry
+status.
+
+### C5. Corridors that read as hallways (P6, medium)
+
+Today: a flecked runner on a light strip (`corridorTile`). Proposed: a runner with a bordered edge in the
+building's accent; one-pixel skirting where the corridor meets a room wall; door frames at each
+room's doorway; and every few tiles a wall detail chosen by department (a framed poster, a wall
+sconce with a small stepped glow, a gold-record frame in the Sound Lab, a mirror in the Styling
+Room). Wall details sit on wall tiles only, so no walkable tile changes.
+
+### C6. Celestial touches (P6, small each, pick any)
+
+- Lamp posts with a small star or crescent finial (DREAM, MIDNIGHT) or a heart (PINK VENOM,
+  EUPHORIA).
+- On the Dreamscape terrace: a crescent-moon bench, and a star garland between the arch and the stage.
+- The lobby's star medallion gets a faint stepped glow.
+- A few still four-point sparkles on the lawn by the paths, in palette colours, more of them in MIDNIGHT.
+- All original shapes: generic stars, moons and hearts only, nothing derived from SKZOO, BT21 or any
+  other character.
+
+### C7. Status colours out of the decoration (P6, small)
+
+`art.ts` paints decoration with the status colours (`#7cb9e0`, `#f07b6b`, `#8fd6a0`, `#e5b567`:
+the vending machines' cans, the café's macarons, screen bars, at about lines 281, 566, 611, 664,
+731, 750, 759, 762, 795). Proposed: the palette's `rugs` and accent colours instead, so red, blue
+and green on the map mean status and nothing else.

@@ -38,33 +38,41 @@ export function UsageButton({ usage, open, onToggle }: { usage: Usage; open: boo
         <span className="dim">Usage</span>
       </button>
     );
+  // The full wording (D18) is always in the tooltip and the panel; below 1600 px wide the chip
+  // itself shortens to "47% · 37m" (the CSS swaps .usage-full for .usage-short).
+  const full = [
+    usage.accounts.length > 1 && active ? active.name : "",
+    l.session
+      ? `Session ${Math.round(l.session.used)}% · resets ${clockTime(l.session.resetsAt, now)} (in ${until(l.session.resetsAt, now)})`
+      : l.error
+        ? "Usage unavailable"
+        : "Claude usage and accounts",
+    l.week ? `${Math.round(l.week.used)}% this week` : "",
+    l.fable ? `${Math.round(l.fable.used)}% Fable this week` : "",
+  ]
+    .filter(Boolean)
+    .join(" · ");
   return (
-    <button
-      className={`bar-btn usage-btn${open ? " on" : ""}`}
-      onClick={onToggle}
-      aria-expanded={open}
-      title={
-        l.session
-          ? `This Claude session: ${Math.round(l.session.used)}% used, resets at ${clockTime(l.session.resetsAt, now)} (in ${until(l.session.resetsAt, now)})`
-          : "Claude usage and accounts"
-      }
-    >
+    <button className={`bar-btn usage-btn${open ? " on" : ""}`} onClick={onToggle} aria-expanded={open} title={full}>
       {usage.accounts.length > 1 && active && <span className="usage-acct">{active.name}</span>}
       {l.session ? (
         <>
           <Meter w={l.session} />
-          <span>
+          <span className="usage-full">
             <span className="dim">Session</span> {Math.round(l.session.used)}%{" "}
             <span className="dim">
               · resets {clockTime(l.session.resetsAt, now)} (in {until(l.session.resetsAt, now)})
             </span>
           </span>
+          <span className="usage-short">
+            {Math.round(l.session.used)}% <span className="dim">· {until(l.session.resetsAt, now)}</span>
+          </span>
         </>
       ) : (
         <span className="dim">{l.error ? "Usage unavailable" : "Usage"}</span>
       )}
-      {l.week && <span className="dim">{Math.round(l.week.used)}% week</span>}
-      {l.fable && <span className="dim">{Math.round(l.fable.used)}% Fable</span>}
+      {l.week && <span className="dim usage-full">{Math.round(l.week.used)}% week</span>}
+      {l.fable && <span className="dim usage-full">{Math.round(l.fable.used)}% Fable</span>}
     </button>
   );
 }
@@ -83,7 +91,10 @@ function Rows({ limits, now }: { limits: Limits; now: number }) {
             <span className="row-label">{label}</span>
             <Meter w={w} />
             <span className="row-val">
-              {Math.round(w.used)}% <span className="dim">· resets in {until(w.resetsAt, now)}</span>
+              {Math.round(w.used)}%{" "}
+              <span className="dim">
+                · resets {clockTime(w.resetsAt, now)} (in {until(w.resetsAt, now)})
+              </span>
             </span>
           </li>
         ) : null,

@@ -11,7 +11,7 @@ after the previous phase is reviewed. Later phases may be researched, not built.
 - [x] Product Owner reviewed the setup and decided gaps 1, 2, 3, 4, 5 and 7 (D23–D28).
 - [ ] Game mechanics proposals (Agent 05) reviewed by the Product Owner.
 
-## Phase 2: Dreamy K-pop visual transformation (not started; awaiting approval; scope: refine, D24)
+## Phase 2: Dreamy K-pop visual transformation (started 2026-12-15, D33; scope: refine, D24)
 
 Already built before this team was set up (2026-12-14/15, see `DECISION-LOG.md`): the five themes,
 the campus with seven areas, the lobby and activity wall, building interiors, café and terrace,

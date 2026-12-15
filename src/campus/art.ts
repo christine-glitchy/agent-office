@@ -4,6 +4,7 @@
 
 import { type Sprite, P, TILE, canvas, chairSprite, currentTheme, leaves, outlined, rect, rng, rug, shade, tinyHeart } from "../office/art";
 import { pixelText, textWidth } from "./font";
+import type { SkyColours } from "../themes/palettes";
 import type { Layout } from "../office/layout";
 
 type Ctx = CanvasRenderingContext2D;
@@ -1400,6 +1401,232 @@ export function campusFloor(g: Ctx, kind: string, x: number, y: number, w: numbe
   else if (kind === "flower-patch") flowerPatch(g, x, y, w, h);
   else return false;
   return true;
+}
+
+// ---- the sky and soft light (P3) --------------------------------------------------------------
+
+/** The theme's sky colours. Every theme palette has them (setTheme copies them onto P); before a
+ * theme is picked they fall back to the void. */
+function skyColours(): SkyColours {
+  const q = P as typeof P & Partial<SkyColours>;
+  return {
+    sky: q.sky ?? P.void,
+    skyHi: q.skyHi ?? shade(P.void, 0.15),
+    star: q.star ?? "#ffffff",
+    moon: q.moon ?? "#fff6dc",
+  };
+}
+
+/** `#rrggbb` or `rgb(…)` as [r, g, b]. */
+function rgbOf(col: string): [number, number, number] {
+  const m = col.match(/^rgb\((\d+),(\d+),(\d+)\)$/);
+  const n = m ? (+m[1] << 16) | (+m[2] << 8) | +m[3] : parseInt(col.slice(1), 16);
+  return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+}
+
+/** The colour `t` of the way from `a` to `b`. */
+function mix(a: string, b: string, t: number): string {
+  const x = rgbOf(a);
+  const y = rgbOf(b);
+  const c = (k: number) => Math.round(x[k] + (y[k] - x[k]) * t);
+  return `rgb(${c(0)},${c(1)},${c(2)})`;
+}
+
+/** A fixed hash of a cell and a channel, in [0, 1): the same stars every time, at every size. */
+function hash01(x: number, y: number, k: number): number {
+  let h = Math.imul(x, 374761393) ^ Math.imul(y, 668265263) ^ Math.imul(k + 1, 2246822519);
+  h = Math.imul(h ^ (h >>> 13), 1274126177);
+  h ^= h >>> 16;
+  return (h >>> 0) / 4294967296;
+}
+
+/** Stars sit one to a cell at most, CELL × CELL art pixels, so they keep their places from the
+ * top-left corner when the window is resized. */
+const CELL = 12;
+const MOON_R = 6;
+
+type Star = { x: number; y: number; big: boolean; silver: boolean; group: number; bg: string };
+
+/** Everything that depends on the theme and the size but not the twinkle: the bands and the stars. */
+type SkyPlan = {
+  w: number;
+  h: number;
+  bands: { y: number; h: number; col: string }[];
+  stars: Star[];
+  mx: number;
+  my: number;
+  ink: StarInk;
+};
+
+/** The star colours, worked out once per plan rather than once per star. */
+type StarInk = Record<"main" | "silver", { dot: string; bright: string; dim: string; arm: string; armBright: string }>;
+
+function starInk(star: string): StarInk {
+  const one = (col: string) => ({
+    dot: col,
+    bright: shade(col, 0.5),
+    dim: rgba(col, 0.4),
+    arm: rgba(col, 0.32),
+    armBright: rgba(col, 0.6),
+  });
+  return { main: one(star), silver: one(shade(star, 0.55)) };
+}
+
+function planSky(w: number, h: number): SkyPlan {
+  const S = skyColours();
+  // A stepped gradient: a band every 14 art pixels or so, between 4 and 12 bands.
+  const n = Math.max(2, Math.min(12, Math.round(h / 14)));
+  const [r, g, b] = rgbOf(S.sky);
+  const lum = (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255;
+  const bands: SkyPlan["bands"] = [];
+  for (let i = 0; i < n; i++) {
+    const y0 = Math.round((h * i) / n);
+    const y1 = Math.round((h * (i + 1)) / n);
+    // A light sky is lifted a little through the middle, so two far-apart hues (EUPHORIA's blue and
+    // cream) don't pass through grey; a dark one stays dark.
+    const t = i / (n - 1);
+    const lift = lum > 0.4 ? 0.1 * Math.sin(Math.PI * t) : 0;
+    bands.push({ y: y0, h: y1 - y0, col: shade(mix(S.sky, S.skyHi, t), lift) });
+  }
+  const bandAt = (y: number) => bands.find((b) => y < b.y + b.h) ?? bands[n - 1];
+  // The crescent near the top-right corner.
+  const mx = w >= 64 ? w - 24 : Math.round(w * 0.7);
+  const my = Math.min(16, Math.max(MOON_R + 2, Math.round(h * 0.15)));
+  // Darker skies show more stars: MIDNIGHT and PINK VENOM the most, EUPHORIA and DREAM the fewest.
+  const density = Math.max(0.14, Math.min(0.6, 0.62 - lum * 0.8));
+  const stars: Star[] = [];
+  for (let cy = 0; cy * CELL < h; cy++)
+    for (let cx = 0; cx * CELL < w; cx++) {
+      const x = cx * CELL + 1 + Math.floor(hash01(cx, cy, 1) * (CELL - 2));
+      const y = cy * CELL + 1 + Math.floor(hash01(cx, cy, 2) * (CELL - 2));
+      if (x > w - 2 || y > h - 2) continue;
+      // Thinning toward the horizon, and none round the moon.
+      const fall = 1 - 0.75 * (y / h);
+      if (hash01(cx, cy, 0) > density * fall) continue;
+      if (Math.abs(x - mx) <= MOON_R + 5 && Math.abs(y - my) <= MOON_R + 5) continue;
+      // A twinkling star keeps clear of a band edge and the checker row above the next band, so
+      // repainting it repaints one flat colour.
+      const t = hash01(cx, cy, 4);
+      let group = t < 0.12 ? 1 : t < 0.24 ? 2 : t < 0.36 ? 3 : 0;
+      const band = bandAt(y);
+      if (group && (y - 1 < band.y || y + 1 >= band.y + band.h - 1)) group = 0;
+      stars.push({ x, y, big: hash01(cx, cy, 3) < 0.16, silver: hash01(cx, cy, 5) < 0.3, group, bg: band.col });
+    }
+  return { w, h, bands, stars, mx, my, ink: starInk(S.star) };
+}
+
+/** A star: a 1-px dot, or for a big one a dot with four soft 1-px arms (3 × 3 at most). */
+function drawStar(g: Ctx, ink: StarInk, s: Star, mode: "normal" | "bright" | "dim") {
+  const k = s.silver ? ink.silver : ink.main;
+  if (mode === "dim") {
+    rect(g, s.x, s.y, 1, 1, k.dim);
+    return;
+  }
+  rect(g, s.x, s.y, 1, 1, mode === "bright" ? k.bright : k.dot);
+  if (mode === "bright" || s.big) {
+    const a = mode === "bright" ? k.armBright : k.arm;
+    rect(g, s.x - 1, s.y, 1, 1, a);
+    rect(g, s.x + 1, s.y, 1, 1, a);
+    rect(g, s.x, s.y - 1, 1, 1, a);
+    rect(g, s.x, s.y + 1, 1, 1, a);
+  }
+}
+
+/** The crescent moon: a disc with a second disc taken out of its upper right, and a faint
+ * one-band halo round it. */
+function drawMoon(g: Ctx, cx: number, cy: number) {
+  const S = skyColours();
+  const halo = rgba(S.moon, 0.1);
+  const R = MOON_R;
+  for (let y = -R - 3; y <= R + 3; y++)
+    for (let x = -R - 3; x <= R + 3; x++) {
+      const d = Math.hypot(x + 0.5, y + 0.5);
+      const bite = Math.hypot(x + 0.5 - 3, y + 0.5 + 2);
+      if (d <= R && bite > R - 0.5) rect(g, cx + x, cy + y, 1, 1, bite <= R + 0.8 ? shade(S.moon, -0.06) : S.moon);
+      else if (d <= R + 3 && d > R) rect(g, cx + x, cy + y, 1, 1, halo);
+    }
+}
+
+/** Phase 0: the bands (with a one-row checker where they meet), the moon and every star at rest. */
+function paintSky(p: SkyPlan): HTMLCanvasElement {
+  const [c, g] = canvas(p.w, p.h);
+  for (const b of p.bands) rect(g, 0, b.y, p.w, b.h, b.col);
+  for (let i = 1; i < p.bands.length; i++) {
+    const { y, col } = p.bands[i];
+    g.fillStyle = col;
+    for (let x = i & 1; x < p.w; x += 2) g.fillRect(x, y - 1, 1, 1);
+  }
+  drawMoon(g, p.mx, p.my);
+  for (const s of p.stars) drawStar(g, p.ink, s, "normal");
+  return c;
+}
+
+/** Phases 1–3: phase 0, with one group of twinkling stars brighter and another dimmer. */
+function twinkle(p: SkyPlan, still: HTMLCanvasElement, phase: number): HTMLCanvasElement {
+  const [c, g] = canvas(p.w, p.h);
+  g.drawImage(still, 0, 0);
+  const dimGroup = (phase % 3) + 1; // 1 brightens 1 and dims 2; 2 brightens 2, dims 3; 3: 3 and 1
+  for (const s of p.stars) {
+    if (s.group !== phase && s.group !== dimGroup) continue;
+    rect(g, s.x - 1, s.y - 1, 3, 3, s.bg);
+    drawStar(g, p.ink, s, s.group === phase ? "bright" : "dim");
+  }
+  return c;
+}
+
+// One size at a time: four frames at most, dropped when the theme or the size changes.
+let skyKey = "";
+let skyPlan: SkyPlan | null = null;
+let skyFrames: HTMLCanvasElement[] = [];
+
+/**
+ * The sky behind the campus, `w` × `h` art pixels: a banded gradient from the palette's `sky` at
+ * the top to `skyHi` at the bottom, a fixed field of 1–2 px stars and a crescent moon near the top
+ * right. `phase` 0–3 picks a twinkle frame; 0 is the still frame (Reduce Motion). Cached per theme,
+ * size and phase.
+ */
+export function skyArt(w: number, h: number, phase: number): HTMLCanvasElement {
+  w = Math.max(1, Math.round(w));
+  h = Math.max(1, Math.round(h));
+  const key = `${currentTheme()}:${w}x${h}`;
+  if (key !== skyKey || !skyPlan) {
+    skyKey = key;
+    skyPlan = planSky(w, h);
+    skyFrames = [];
+  }
+  const ph = (((Math.floor(phase) || 0) % 4) + 4) % 4;
+  if (!skyFrames[0]) skyFrames[0] = paintSky(skyPlan);
+  if (!skyFrames[ph]) skyFrames[ph] = twinkle(skyPlan, skyFrames[0], ph);
+  return skyFrames[ph];
+}
+
+/** Warm lamplight tinted by the theme's lamp shade. */
+const lampLight = () => mix("#ffc96a", P.lampShade[0], 0.3);
+
+/** Stepped elliptical bands, from `alphas[0]` in the middle out to the last at the rim. */
+function glow(w: number, h: number, col: string, alphas: number[], rims: number[]): HTMLCanvasElement {
+  const [c, g] = canvas(w, h);
+  const fills = alphas.map((a) => rgba(col, a));
+  for (let y = 0; y < h; y++)
+    for (let x = 0; x < w; x++) {
+      const dx = (x + 0.5 - w / 2) / (w / 2);
+      const dy = (y + 0.5 - h / 2) / (h / 2);
+      const d = Math.sqrt(dx * dx + dy * dy);
+      const k = rims.findIndex((r) => d <= r);
+      if (k >= 0) rect(g, x, y, 1, 1, fills[k]);
+    }
+  return c;
+}
+
+/** A pool of lamplight on the ground under a lamp post, 48 × 32 (3 × 2 tiles): three translucent
+ * bands, about 24%, 15% and 8%. Centre it under the lamp's head. */
+export function lampGlow(): HTMLCanvasElement {
+  return cached("lamp-glow", () => glow(3 * TILE, 2 * TILE, lampLight(), [0.24, 0.15, 0.08], [0.4, 0.7, 1]));
+}
+
+/** A tiny halo round a string-light bulb, 7 × 7: two bands. Centre it on the bulb. */
+export function bulbGlow(): HTMLCanvasElement {
+  return cached("bulb-glow", () => glow(7, 7, shade(lampLight(), 0.2), [0.3, 0.12], [0.55, 1]));
 }
 
 export { TILE };

@@ -4,8 +4,18 @@
 
 import type { Palette } from "../office/art";
 
+/** The sky round the campus (P3): `sky` at the top of the window, `skyHi` at the horizon, the stars
+ * and the crescent moon. Kept soft and low in contrast so the campus and its status marks lead. */
+export type SkyColours = { sky: string; skyHi: string; star: string; moon: string };
+type ThemePalette = Palette & SkyColours;
+
 /** PINK VENOM: bubblegum pink, black, silver and neon pink. Black lacquer and chrome, pink neon. */
-const PINK_VENOM: Palette = {
+const PINK_VENOM: ThemePalette = {
+  // Sky: black lacquer to deep plum, pink stars, a silver moon.
+  sky: "#141018",
+  skyHi: "#2c1828",
+  star: "#ff8cc0",
+  moon: "#d9d4de",
   outline: "#1d1720",
   void: "#141018",
   wood: ["#e3dfe6", "#dcd7e0", "#e9e5ec", "#dfdae3"],
@@ -50,7 +60,12 @@ const PINK_VENOM: Palette = {
 };
 
 /** DREAM: lavender, pearl, blush and icy blue. Soft, airy and pearly. */
-const DREAM: Palette = {
+const DREAM: ThemePalette = {
+  // Sky: lavender to blush, pearl stars, a pale moon.
+  sky: "#8579ad",
+  skyHi: "#cfa7bf",
+  star: "#f7f2fc",
+  moon: "#fbf7ff",
   outline: "#3b3354",
   void: "#4d4766",
   wood: ["#ece6f6", "#e6dff2", "#f1ecf9", "#e9e2f4"],
@@ -95,7 +110,12 @@ const DREAM: Palette = {
 };
 
 /** EUPHORIA: soft pink, cream, pastel blue and rose gold. Warm and glowing. */
-const EUPHORIA: Palette = {
+const EUPHORIA: ThemePalette = {
+  // Sky: powder blue to a cream haze, rose-gold stars.
+  sky: "#a3bdd6",
+  skyHi: "#ead6c8",
+  star: "#fbe3d6",
+  moon: "#fffaf2",
   outline: "#4f3238",
   void: "#5e4a4e",
   wood: ["#f2e1cc", "#eedac3", "#f6e8d6", "#efdcc7"],
@@ -140,7 +160,12 @@ const EUPHORIA: Palette = {
 };
 
 /** MIDNIGHT: deep navy, violet, silver and electric blue. A night-time studio under neon. */
-const MIDNIGHT: Palette = {
+const MIDNIGHT: ThemePalette = {
+  // Sky: navy to violet, the brightest and densest stars.
+  sky: "#060716",
+  skyHi: "#1c1846",
+  star: "#d6e4ff",
+  moon: "#eef2ff",
   outline: "#0b0c1f",
   void: "#0a0b1c",
   wood: ["#5a5d96", "#54578f", "#5f629c", "#575a92"],
@@ -185,7 +210,12 @@ const MIDNIGHT: Palette = {
 };
 
 /** SUMMER: the original pink dream house of golden retrievers, unchanged. */
-const SUMMER: Palette = {
+const SUMMER: ThemePalette = {
+  // Sky: warm sunset pink to peach, a few early stars.
+  sky: "#b8789a",
+  skyHi: "#efb6a6",
+  star: "#fff3f7",
+  moon: "#fff6e2",
   outline: "#6a3a57",
   void: "#7a5a6e",
   wood: ["#f9dbe8", "#f7d3e2", "#fbe2ec", "#f8d7e5"],

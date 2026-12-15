@@ -5,24 +5,39 @@
 :root {
   --ink: #2a2433;
   --ink-2: #5d5667;
-  --ink-3: #8b8494;
+  --ink-3: #6f6878;
   --paper: #fffbf3;
   --paper-2: #f5eee2;
   --line: rgba(42, 36, 51, 0.13);
-  --red: #c4463a;
-  --green: #2f7350;
+  /* Status: one set everywhere (HUD dots, meters, dialogs and the world, which reads the same
+     values from src/themes/status.ts). The -ink shades are for text on paper. */
+  --needs: #f07b6b;
+  --working: #7cb9e0;
+  --done: #8fd6a0;
+  --needs-tag: #bf3a2c;
+  --usage-mid: #e5b567;
+  --needs-ink: #b23a2e;
+  --working-ink: #2b6d93;
+  --done-ink: #2f7350;
+  --error-on-glass: #ffb4a8;
+  --red: var(--needs-ink);
+  --green: var(--done-ink);
   --blue: #2b6d93;
   --glass: rgba(24, 22, 31, 0.8);
   --glass-hi: rgba(255, 255, 255, 0.07);
   --on-glass: #f7f3ec;
-  --on-glass-2: rgba(247, 243, 236, 0.62);
+  --on-glass-2: rgba(247, 243, 236, 0.8);
   --void: #2b2d38;
   --pop: 0 4px 0 var(--ink), 0 18px 40px rgba(10, 8, 16, 0.35);
   /* The primary button, the focus ring and the 3D buttons' edge: each theme sets its own. */
   --accent: var(--ink);
   --accent-hi: #3b3446;
   --accent-ink: var(--paper);
-  --focus: #7fb6d8;
+  --accent-strong: var(--ink);
+  --accent-strong-hi: #3b3446;
+  --accent-on-glass: var(--on-glass);
+  --btn-line: #8b8494;
+  --focus: #2f78b0;
   --btn-edge: #1c1823;
   color-scheme: light;
 }
@@ -177,7 +192,7 @@ kbd {
 }
 
 .dot.blue {
-  background: #6fb5e0;
+  background: var(--working);
   box-shadow: 0 0 0 3px rgba(111, 181, 224, 0.18);
 }
 
@@ -425,7 +440,7 @@ kbd {
 }
 
 .toast.failed span {
-  color: #ffb4a8;
+  color: var(--error-on-glass);
 }
 
 .toast .go {
@@ -447,7 +462,7 @@ kbd {
   border-radius: 8px;
   font: inherit;
   font-size: 12px;
-  color: #ffb4a8;
+  color: var(--error-on-glass);
   border: 0;
   cursor: pointer;
 }
@@ -522,7 +537,7 @@ kbd {
   font-weight: 600;
 }
 .state.t-blue {
-  color: var(--blue);
+  color: var(--working-ink);
   font-weight: 600;
 }
 .state.t-green {
@@ -656,7 +671,7 @@ kbd {
   inset: 0 auto 0 0;
   width: 30%;
   border-radius: 3px;
-  background: var(--blue);
+  background: var(--working);
   animation: screen-busy 1.6s ease-in-out infinite;
 }
 
@@ -676,7 +691,7 @@ kbd {
   gap: 7px;
   font-size: 12.5px;
   font-weight: 600;
-  color: var(--blue);
+  color: var(--working-ink);
 }
 
 .view-bar .screen-working em {
@@ -732,12 +747,12 @@ kbd {
 }
 
 .btn.primary {
-  background: var(--accent);
+  background: var(--accent-strong);
   color: var(--accent-ink);
 }
 
 .btn.primary:hover:not(:disabled) {
-  background: var(--accent-hi);
+  background: var(--accent-strong-hi);
 }
 
 .btn.primary:disabled {
@@ -1129,11 +1144,11 @@ blockquote {
 /* ---- team list, finished, status dots ------------------------------------------------- */
 
 .dot.red {
-  background: #f07b6b;
+  background: var(--needs);
   box-shadow: 0 0 0 3px rgba(240, 123, 107, 0.2);
 }
 .dot.green {
-  background: #7cc596;
+  background: var(--done);
 }
 .dot.grey {
   background: rgba(247, 243, 236, 0.3);
@@ -1990,7 +2005,7 @@ blockquote {
   width: 7px;
   height: 7px;
   border-radius: 50%;
-  background: var(--blue);
+  background: var(--working-ink);
   animation: pulse 1.2s ease-in-out infinite;
 }
 
@@ -2115,7 +2130,7 @@ blockquote {
 
 .password-row input:focus-visible,
 .name-row input:focus-visible {
-  outline: 2px solid var(--blue);
+  outline: 2px solid var(--focus);
   outline-offset: 1px;
 }
 
@@ -2229,15 +2244,15 @@ blockquote .link-more {
   display: block;
   height: 100%;
   border-radius: 3px;
-  background: #7cb9e0;
+  background: var(--working);
 }
 
 .meter.mid i {
-  background: #e5b567;
+  background: var(--usage-mid);
 }
 
 .meter.high i {
-  background: #f07b6b;
+  background: var(--needs);
 }
 
 .usage-panel {
@@ -2396,7 +2411,7 @@ blockquote .link-more {
 }
 
 .usage-error {
-  color: #ffb4a8;
+  color: var(--error-on-glass);
   font-size: 12px;
 }
 
@@ -2503,14 +2518,14 @@ blockquote .link-more {
 
 .ask-own:focus-visible,
 .ask-opt:focus-visible {
-  outline: 2px solid var(--blue);
+  outline: 2px solid var(--focus);
   outline-offset: 1px;
 }
 
 /* ---- MCP connections ------------------------------------------------------------------- */
 
 .dot.amber {
-  background: #e5b567;
+  background: var(--usage-mid);
 }
 
 .conn-btn {
@@ -2644,7 +2659,7 @@ blockquote .link-more {
 }
 
 .conn-custom input:focus-visible {
-  outline: 2px solid #7cb9e0;
+  outline: 2px solid var(--focus);
   outline-offset: 0;
 }
 
@@ -3051,14 +3066,14 @@ blockquote .link-more {
 .btn.ghost {
   background: #fff;
   color: var(--ink-2);
-  border-color: var(--edge);
+  border-color: var(--btn-line);
   box-shadow: 0 2px 0 var(--depth);
 }
 
 .btn.ghost:hover:not(:disabled) {
   background: #fff;
   color: var(--ink);
-  border-color: var(--edge-hi);
+  border-color: var(--ink-3);
 }
 
 .btn.ghost.danger {
@@ -3666,11 +3681,11 @@ blockquote .link-more {
 
 .book-item.earned {
   color: var(--ink);
-  box-shadow: inset 0 0 0 1.5px var(--accent);
+  box-shadow: inset 0 0 0 1.5px var(--accent-strong);
 }
 
 .book-item.earned .book-mark {
-  color: var(--accent);
+  color: var(--accent-strong);
 }
 
 .tour-wrap {
@@ -3706,7 +3721,7 @@ blockquote .link-more {
 }
 
 .tour-grid td.played {
-  background: var(--accent);
+  background: var(--accent-strong);
   color: var(--accent-ink);
   font-weight: 700;
 }
@@ -3730,4 +3745,116 @@ blockquote .link-more {
   font-size: 12.5px;
   font-weight: 680;
   color: var(--ink-2);
+}
+
+/* ---- the top bar: one line, status first, navigation quiet ---------------------------------- */
+
+/* Nothing in the bar wraps or shrinks; the spacer takes up the slack. */
+.hud-top > * {
+  flex: none;
+  white-space: nowrap;
+}
+.hud-top > .spacer {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+/* A small pixel star and the name in Archivo's wide width. */
+.wordmark {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  margin-right: 6px;
+  font-size: 13px;
+  font-weight: 760;
+  font-stretch: 125%;
+  letter-spacing: 0.06em;
+}
+.wordmark-star {
+  fill: var(--accent-on-glass);
+}
+
+/* Status counts: the strongest text in the bar. */
+.chip.status {
+  color: var(--on-glass);
+  font-size: 12.5px;
+  font-weight: 650;
+}
+.chip.status.needs {
+  background: rgba(240, 123, 107, 0.16);
+  border-color: rgba(240, 123, 107, 0.45);
+}
+
+/* Navigation: quieter pills, no bevel until you point at them. */
+.bar-btn {
+  min-height: 26px;
+}
+.bar-btn.nav {
+  position: relative;
+  padding: 4px 10px;
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
+  color: var(--on-glass-2);
+  font-weight: 560;
+}
+.bar-btn.nav.icon:not(.square) {
+  padding-right: 10px;
+}
+.bar-btn.nav:hover,
+.bar-btn.nav:focus-visible,
+.bar-btn.nav.on {
+  color: var(--on-glass);
+  background: rgba(255, 255, 255, 0.1);
+  border-color: var(--g-edge);
+}
+.bar-btn.nav .count {
+  background: rgba(255, 255, 255, 0.1);
+}
+
+/* Keyboard badges appear under the button on hover and focus, so the bar doesn't shift. The
+   shortcut is also in each button's title. */
+.bar-btn.nav kbd {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 3px 5px;
+  background: var(--glass);
+  color: var(--on-glass);
+  box-shadow: inset 0 0 0 1px var(--g-edge);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.12s;
+}
+.bar-btn.nav:hover kbd,
+.bar-btn.nav:focus-visible kbd {
+  opacity: 1;
+}
+
+/* The usage chip: shortened below 1600 px; the full wording is in its tooltip and panel. */
+.usage-short {
+  display: none;
+}
+.usage-acct {
+  max-width: 110px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+@media (max-width: 1599px) {
+  .usage-btn .usage-full {
+    display: none;
+  }
+  .usage-btn .usage-short {
+    display: inline;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bar-btn.nav kbd {
+    transition: none;
+  }
+}
+.bar-btn.nav.square {
+  padding: 0;
 }

@@ -5,7 +5,7 @@
 .app.theme-pink-venom {
   --ink: #1d1720;
   --ink-2: #5a4f60;
-  --ink-3: #8d8394;
+  --ink-3: #726878;
   --paper: #fdfbfd;
   --paper-2: #f4eff5;
   --line: rgba(29, 23, 32, 0.13);
@@ -21,19 +21,26 @@
   --accent: #ff3d9a;
   --accent-hi: #ff62ad;
   --accent-ink: #ffffff;
-  --focus: #ff8cc0;
+  /* Filled buttons and selected states: white labels pass 4.5:1. --accent stays for decoration. */
+  --accent-strong: #cc0062;
+  --accent-strong-hi: #b80058;
+  /* Accent as text on the glass panels (the Team list's building heads). */
+  --accent-on-glass: #ff66af;
+  /* Ghost-button outlines (3:1 on paper). */
+  --btn-line: #827e83;
+  --focus: #e60068;
   --btn-edge: #1d1720;
 }
 
 .app.theme-dream {
   --ink: #3b3354;
   --ink-2: #665d80;
-  --ink-3: #958daa;
+  --ink-3: #71678b;
   --paper: #fdfcff;
   --paper-2: #f3effa;
   --line: rgba(59, 51, 84, 0.12);
   --blue: #7d66c2;
-  --glass: rgba(70, 62, 102, 0.82);
+  --glass: rgba(60, 53, 87, 0.86);
   --glass-hi: rgba(214, 200, 246, 0.16);
   --void: #4d4766;
   --pop: 0 4px 0 var(--ink), 0 18px 40px rgba(59, 51, 84, 0.25);
@@ -44,19 +51,26 @@
   --accent: #8c74d0;
   --accent-hi: #9d88d8;
   --accent-ink: #ffffff;
-  --focus: #a9c6e8;
+  /* Filled buttons and selected states: white labels pass 4.5:1. --accent stays for decoration. */
+  --accent-strong: #7153c5;
+  --accent-strong-hi: #6248b4;
+  /* Accent as text on the glass panels (the Team list's building heads). */
+  --accent-on-glass: #d1c8ec;
+  /* Ghost-button outlines (3:1 on paper). */
+  --btn-line: #898398;
+  --focus: #3a8ae6;
   --btn-edge: #3b3354;
 }
 
 .app.theme-euphoria {
   --ink: #4f3238;
   --ink-2: #7c5d62;
-  --ink-3: #a88d90;
+  --ink-3: #846468;
   --paper: #fffbf5;
   --paper-2: #f9efe4;
   --line: rgba(79, 50, 56, 0.12);
   --blue: #b8786a;
-  --glass: rgba(94, 70, 74, 0.82);
+  --glass: rgba(72, 54, 57, 0.88);
   --glass-hi: rgba(255, 214, 200, 0.16);
   --void: #5e4a4e;
   --pop: 0 4px 0 var(--ink), 0 18px 40px rgba(79, 50, 56, 0.25);
@@ -67,14 +81,21 @@
   --accent: #c48d7e;
   --accent-hi: #d09d8e;
   --accent-ink: #ffffff;
-  --focus: #9cc1e0;
+  /* Filled buttons and selected states: white labels pass 4.5:1. --accent stays for decoration. */
+  --accent-strong: #965645;
+  --accent-strong-hi: #844b3c;
+  /* Accent as text on the glass panels (the Team list's building heads). */
+  --accent-on-glass: #e0c3bb;
+  /* Ghost-button outlines (3:1 on paper). */
+  --btn-line: #958284;
+  --focus: #2d8dde;
   --btn-edge: #4f3238;
 }
 
 .app.theme-midnight {
   --ink: #15173a;
   --ink-2: #474a75;
-  --ink-3: #7c80a8;
+  --ink-3: #626693;
   --paper: #f6f7fd;
   --paper-2: #e9ebf7;
   --line: rgba(21, 23, 58, 0.14);
@@ -90,20 +111,27 @@
   --accent: #3e74ff;
   --accent-hi: #5c8aff;
   --accent-ink: #ffffff;
-  --focus: #58d0ff;
+  /* Filled buttons and selected states: white labels pass 4.5:1. --accent stays for decoration. */
+  --accent-strong: #0a4fff;
+  --accent-strong-hi: #0042e0;
+  /* Accent as text on the glass panels (the Team list's building heads). */
+  --accent-on-glass: #7098ff;
+  /* Ghost-button outlines (3:1 on paper). */
+  --btn-line: #7a7c92;
+  --focus: #007bab;
   --btn-edge: #15173a;
 }
 
-/* Summer: the original dream house, unchanged. */
+/* Summer: the original dream house; its glass is a shade deeper so status dots and text read on it. */
 .app.theme-summer {
   --ink: #5a2c47;
   --ink-2: #8a5a76;
-  --ink-3: #b08aa0;
+  --ink-3: #8c5f79;
   --paper: #fff9fb;
   --paper-2: #fdeef4;
   --line: rgba(90, 44, 71, 0.12);
   --blue: #c95b8f;
-  --glass: rgba(122, 78, 104, 0.8);
+  --glass: rgba(80, 50, 68, 0.9);
   --glass-hi: rgba(255, 220, 236, 0.16);
   --void: #7a5a6e;
   --pop: 0 4px 0 var(--ink), 0 18px 40px rgba(90, 44, 71, 0.25);
@@ -114,6 +142,14 @@
   --accent: #c95b8f;
   --accent-hi: #d46f9e;
   --accent-ink: #ffffff;
+  /* Filled buttons and selected states: white labels pass 4.5:1. --accent stays for decoration. */
+  --accent-strong: #b23b73;
+  --accent-strong-hi: #9e3366;
+  /* Accent as text on the glass panels (the Team list's building heads). */
+  --accent-on-glass: #e7b6cd;
+  /* Ghost-button outlines (3:1 on paper). */
+  --btn-line: #9c7e8f;
+  --focus: #0090e8;
   --btn-edge: #5a2c47;
 }
 
@@ -142,8 +178,8 @@
 }
 
 .theme-choice[aria-checked="true"] {
-  border-color: var(--accent);
-  box-shadow: 0 0 0 2px var(--accent);
+  border-color: var(--accent-strong);
+  box-shadow: 0 0 0 2px var(--accent-strong);
 }
 
 .theme-choice b {
@@ -206,7 +242,7 @@
   font-weight: 750;
   letter-spacing: 0.08em;
   text-transform: uppercase;
-  color: var(--accent);
+  color: var(--accent-on-glass);
 }
 .team section:first-child .building-head {
   margin-top: 0;

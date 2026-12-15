@@ -281,18 +281,21 @@ export function Hud({
     <>
       <div className="hud-top" data-tauri-drag-region>
         <span className="wordmark" data-tauri-drag-region>
+          <svg className="wordmark-star" viewBox="0 0 7 7" width="14" height="14" aria-hidden="true" shapeRendering="crispEdges">
+            <path d="M3 0h1v2h-1zM0 2h7v1h-7zM1 3h5v1h-5zM1 4h2v1h-2zM4 4h2v1h-2zM0 5h2v1h-2zM5 5h2v1h-2z" />
+          </svg>
           IDOLVERSE
         </span>
-        <span className="chip" data-tauri-drag-region>
-          <i className="dot blue" />
-          {working} working
-        </span>
         {needs.length > 0 && (
-          <span className="chip" data-tauri-drag-region>
+          <span className="chip status needs" data-tauri-drag-region>
             <i className="dot red" />
             {needs.length} {needs.length === 1 ? "needs" : "need"} you
           </span>
         )}
+        <span className="chip status" data-tauri-drag-region>
+          <i className="dot blue" />
+          {working} working
+        </span>
         {snap.setup.elsewhere.length > 0 && (
           <button
             className="bar-btn setup"
@@ -313,7 +316,7 @@ export function Hud({
           </button>
         )}
         <button
-          className={`bar-btn icon${snap.notifications ? " on" : ""}`}
+          className={`bar-btn nav icon${snap.notifications ? " on" : ""}`}
           onClick={() => api.setNotifications(!snap.notifications)}
           aria-pressed={snap.notifications}
           title={snap.notifications ? "Notifications are on: click to mute" : "Notifications are off: click to turn on"}
@@ -325,21 +328,21 @@ export function Hud({
           </svg>
           {snap.notifications ? "On" : "Off"}
         </button>
-        <button className="bar-btn" onClick={onScreens} title="Every agent's screen, the ones that need you first">
+        <button className="bar-btn nav" onClick={onScreens} title="Every agent's screen, the ones that need you first (V)">
           Screens {shown > 0 && <span className="count">{shown}</span>} <kbd>V</kbd>
         </button>
-        <button className={`bar-btn${team ? " on" : ""}`} onClick={onToggleTeam} aria-pressed={team}>
+        <button className={`bar-btn nav${team ? " on" : ""}`} onClick={onToggleTeam} aria-pressed={team} title="The team, room by room (T)">
           Team <kbd>T</kbd>
         </button>
-        <button className="bar-btn" onClick={onCharacters} title="Who everyone looks like">
+        <button className="bar-btn nav" onClick={onCharacters} title="Who everyone looks like (C)">
           Characters <kbd>C</kbd>
         </button>
         {onBook && (
-          <button className="bar-btn" onClick={onBook} title="The Agency Book: your Agency Firsts and the Concert Tour">
+          <button className="bar-btn nav" onClick={onBook} title="The Agency Book: your Agency Firsts and the Concert Tour (J)">
             Achievements <span className="count">{earnedCount(snap.game, ACHIEVEMENTS)}/{ACHIEVEMENTS.length}</span> <kbd>J</kbd>
           </button>
         )}
-        <button className="bar-btn icon square" onClick={onSettings} title="Settings" aria-label="Settings">
+        <button className="bar-btn nav icon square" onClick={onSettings} title="Settings" aria-label="Settings">
           <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
             <path d="M3 4.5h10M3 8h10M3 11.5h10" />
             <circle cx="6" cy="4.5" r="1.4" />

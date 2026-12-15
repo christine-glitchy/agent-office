@@ -4,6 +4,7 @@
 import { type Agent, type GameView, type Room, areaColor } from "../api";
 import { FIT, Layout, PITCH, RoomBox, ZOOM_LEVELS, fitScale, layoutOffice, zoomScale, zoomStep } from "./layout";
 import { themeDef } from "../themes";
+import { STATUS } from "../themes/status";
 import { type Dept, deptDef, deptsFor } from "../campus/departments";
 import { campusLayout } from "../campus/layout";
 import { pixelText } from "../campus/font";
@@ -11,7 +12,7 @@ import { characterOf, framesFor, helperFrames as dressHelper, helperLookId, look
 import { STAFF, HELPERS_SHOWN, type StaffId, type StaffPlacement, isStaff, kindLabel, staffAtDesks, staffDef, staffSpots, staffWho } from "../game/staff";
 import { frameTop } from "../characters/registry";
 import { NavGrid, navFor } from "./nav";
-import { musicNote, spotlightBeam, tourMark, trophyCaseArt } from "../campus/art";
+import { bulbGlow, lampGlow, musicNote, skyArt, spotlightBeam, tourMark, trophyCaseArt } from "../campus/art";
 import { type AreaId, FIRSTS, STOP_INFO, type StopId, TOUR, earnedCount, isCity, stopsDone } from "../game/achievements";
 import { type PerformSpot, areaAt, caseSpot, performSpots, trophyCases } from "../game/stops";
 import { Dir, Frames, SCREEN, TILE, chairSprite, currentTheme, deskSprite, floorLayer, outlined, propSprite, scene } from "./art";
@@ -128,6 +129,13 @@ let furnished = currentTheme();
 const BARS = { top: 40, bottom: 64 };
 const FONT = "'Archivo Variable', -apple-system, sans-serif";
 
+/** The activity wall's three counts, in the shared status colours. */
+const WALL_KINDS = [
+  { color: STATUS.working, is: (s: string) => s === "working" || s === "starting" },
+  { color: STATUS.needs, is: (s: string) => s === "needs_you" || s === "waiting" },
+  { color: STATUS.done, is: (s: string) => s === "done" },
+];
+
 type Dressed = { frames: Frames; sprite: boolean };
 /** Helpers' and staff's frames, by who they are and what they look like now; pruned in setData. */
 const helperFrames = new Map<string, Dressed>();
@@ -200,6 +208,10 @@ export class World {
   private dpr = 0;
   private disposers: (() => void)[] = [];
   private props: { y: number; img: HTMLCanvasElement; x: number; top: number; trophy: "firsts" | "tour" | null }[] = [];
+  /** Where lamps light the ground (the foot of each lamp post or lamp), in art pixels. */
+  private lampSpots: { x: number; y: number }[] = [];
+  /** Each string-light bulb, in art pixels, and its index along its string (for the twinkle). */
+  private bulbs: { x: number; y: number; k: number }[] = [];
   /** The agency game, as the last snapshot had it. */
   private game: GameView | null = null;
   /** Where to perform at each tour stop, and the lobby's trophy cases (Firsts, then Tour). */
@@ -411,11 +423,7 @@ export class World {
     const h = 42;
     const top = bottom - h;
     const workers = [...this.residents.values()].filter((r) => !r.leaving && r.agent.role === "worker").map((r) => r.agent);
-    const kinds = [
-      { color: "#7cb9e0", is: (s: string) => s === "working" || s === "starting" },
-      { color: "#f07b6b", is: (s: string) => s === "needs_you" || s === "waiting" },
-      { color: "#8fd6a0", is: (s: string) => s === "done" },
-    ];
+    const kinds = WALL_KINDS;
     // Legs, the bezel, and the dark screen inside it.
     g.fillStyle = "#1c1923";
     g.fillRect(x + 6, bottom - 6, 2, 6);
@@ -671,6 +679,19 @@ export class World {
       const bottom = (p.y + p.h) * TILE;
       const k = cases.indexOf(p);
       this.props.push({ y: p.y + p.h, img: s.img, x: (p.x - l.ox) * TILE - 1, top: bottom - s.img.height + 1, trophy: k === 0 ? "firsts" : k === 1 ? "tour" : null });
+    }
+    // Soft light: a pool on the ground at each lamp's foot, and a halo behind each string-light bulb.
+    this.lampSpots = look.props
+      .filter((p) => p.kind === "lamp-post" || p.kind === "lamp")
+      .map((p) => ({ x: (p.x - l.ox) * TILE + 8, y: (p.y + p.h) * TILE - 2 }));
+    this.bulbs = [];
+    for (const ln of l.lights ?? []) {
+      const x0 = (ln.x0 - l.ox) * TILE + 8;
+      const x1 = (ln.x1 - l.ox) * TILE + 8;
+      const y = (ln.y + 1) * TILE - 41;
+      const sag = Math.min(10, (x1 - x0) / 10);
+      const n = Math.max(2, Math.floor((x1 - x0) / 9));
+      for (let k = 1; k < n; k++) this.bulbs.push({ x: Math.round(x0 + ((x1 - x0) * k) / n), y: Math.round(y + Math.sin((Math.PI * k) / n) * sag) + 2, k });
     }
     for (const r of this.residents.values()) this.settle(r, true);
     if (this.first || !nav.walkable(this.player.x, this.player.y)) {
@@ -1031,11 +1052,18 @@ export class World {
     const l = this.layout;
     const g = this.g;
     g.setTransform(1, 0, 0, 1, 0, 0);
-    g.fillStyle = scene().void;
-    g.fillRect(0, 0, this.cv.width, this.cv.height);
-    if (!l || !this.floor) return;
+    if (!l || !this.floor) {
+      g.fillStyle = scene().void;
+      g.fillRect(0, 0, this.cv.width, this.cv.height);
+      return;
+    }
 
     const s = this.scale();
+    // The sky behind the map, in screen space at whole art pixels: cached per theme, size and
+    // twinkle frame, which steps about once a second on the idle tick (still when calm).
+    g.imageSmoothingEnabled = false;
+    g.setTransform(s, 0, 0, s, 0, 0);
+    g.drawImage(skyArt(Math.ceil(this.cv.width / s), Math.ceil(this.cv.height / s), this.calm ? 0 : Math.floor(now / 1000) % 4), 0, 0);
     const z = s / this.dpr;
     // Snap the camera to whole art pixels so nothing shimmers.
     const camX = Math.round((this.cam.x - l.ox) * TILE * s) / s;
@@ -1045,6 +1073,19 @@ export class World {
     g.setTransform(s, 0, 0, s, tx, ty);
     g.imageSmoothingEnabled = false;
     g.drawImage(this.floor, 0, 0);
+    // Lamp and bulb glows on the ground, under the props, people, tags and the activity wall.
+    if (this.lampSpots.length) {
+      const lg = lampGlow();
+      const hw = lg.width >> 1;
+      const hh = lg.height >> 1;
+      for (const p of this.lampSpots) g.drawImage(lg, p.x - hw, p.y - hh);
+    }
+    if (this.bulbs.length) {
+      const bg = bulbGlow();
+      const hw = bg.width >> 1;
+      const hh = bg.height >> 1;
+      for (const b of this.bulbs) if (this.calm || Math.floor(now / 500 + b.k * 1.7) % 5 !== 0) g.drawImage(bg, b.x - hw, b.y - hh);
+    }
 
     const wx = (x: number) => (x - l.ox) * TILE;
     type D = { y: number; f: () => void };
@@ -1194,7 +1235,7 @@ export class World {
       const isFocus = this.focus && ((this.focus.kind === "agent" && this.focus.id === a.id) || (this.focus.kind === "cos" && a.role === "cos"));
       const cos = a.role === "cos";
       const flag = needs || (cos && this.cosState === "asking");
-      this.nameTag(g, x, feet + 3, a.name, flag ? "#bf3a2c" : cos ? scene().cosTag : "rgba(28,26,36,0.72)", a.area);
+      this.nameTag(g, x, feet + 3, a.name, flag ? STATUS.needsTag : cos ? scene().cosTag : "rgba(28,26,36,0.72)", a.area);
       // What they're on, so you can tell your agents apart at a glance.
       const helping = a.helpers?.length ?? 0;
       const caption = cos
@@ -1334,7 +1375,7 @@ export class World {
     const w = g.measureText(text).width + size * 1.3;
     if (align === "right") x -= w;
     if (align === "center") x -= w / 2;
-    g.fillStyle = flag ? "#bf3a2c" : quiet ? "rgba(42,36,51,0.5)" : color;
+    g.fillStyle = flag ? STATUS.needsTag : quiet ? "rgba(42,36,51,0.5)" : color;
     this.round(g, x, y, w, h, 6);
     g.fill();
     if (quiet) {
@@ -1429,7 +1470,7 @@ export class World {
       }
       return;
     }
-    g.fillStyle = mark === "✓" ? "#2f7350" : "#bf3a2c";
+    g.fillStyle = mark === "✓" ? STATUS.doneInk : STATUS.needsTag;
     g.font = `800 12px ${FONT}`;
     g.textAlign = "center";
     g.textBaseline = "middle";
@@ -1459,7 +1500,7 @@ export class World {
     const h = lines.length * 17 + 14;
     const top = y - h - 8;
     g.fillStyle = "#fffdf8";
-    g.strokeStyle = needs ? "#bf3a2c" : "#2a2433";
+    g.strokeStyle = needs ? STATUS.needsTag : "#2a2433";
     g.lineWidth = 2;
     this.round(g, x - w / 2, top, w, h, 8);
     g.fill();
