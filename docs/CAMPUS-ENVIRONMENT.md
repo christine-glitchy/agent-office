@@ -7,25 +7,27 @@ MIDNIGHT; Summer uses the original office (`src/office/layout.ts`).
 ## Map
 
 ```
- hedge ───────────────────────────────────────────────────────────────
-  PERFORMANCE CENTRE     SOUND LAB         THE STYLING ROOM     (doors face down)
- ══════════════════ main path, lamp posts both sides ═════════════════
-  COMEBACK CAFÉ ═══ STARSHIP LOBBY ═══ ARTIST LOUNGE              (doors face up and sideways)
- ══════════════════ plaza, lamp posts ════════════════════════════════
-  DREAMSCAPE terrace: flower beds · parasol tables · arch · stage · frame · flower beds
- hedge ───────────────────────────────────────────────────────────────
+ hedge ─────────────────────────────────────────────────────────────────
+  PERFORMANCE CENTRE      SOUND LAB         THE STYLING ROOM   (doors face down)
+ ════════════════ main path, lamp posts both sides ══════════════════════
+  COMEBACK CAFÉ ══ STARSHIP LOBBY ══ ARTIST LOUNGE           (doors face up and sideways)
+  DREAMSCAPE terrace, behind the lobby: beds · tables · arch · stage · frame · beds
+ hedge ─────────────────────────────────────────────────────────────────
 ```
 
-- Tiles are 16 px. Fixed width (71 tiles); height grows with the tallest building.
+- Tiles are 16 px. Compact and landscape (D32, `docs/specs/compact-campus.md`): 38 tiles tall
+  whatever the number of studios; buildings grow sideways, so the width grows (64 tiles with one
+  studio, 73 with one per department). The world opens fitted to the window.
 - Outdoors: lawn, paved paths (three wide), the timber terrace. Trees, shrubs and wildflowers are
   placed deterministically, only on lawn with lawn all round, so no path is narrowed.
 
 ## Buildings
 
 **Department buildings** (Performance Centre, Sound Lab, The Styling Room, Artist Lounge). Each
-department is a building; each repo or folder in that department is a **studio** in it, off a
-two-tile corridor from the front door. Each building has, from the door: its studios (three desks
-across, one row per three agents, always a free desk), a **+ New studio** plot (adds a folder
+department is a building; each repo or folder in that department is a **studio** in it: two
+rows of rooms either side of a two-tile corridor, entered through a small hall behind the front
+door. More studios make a building longer, never taller. Each building has, from the door: its studios (a row of desks, one per agent plus
+a free one; a busier studio is wider, never deeper), a **+ New studio** plot (adds a folder
 straight into that department), and its own space:
 
 | Building | Studio touches | Its own space |

@@ -146,59 +146,31 @@ interface Piece {
 const studioWidth = (desks: number) => (Math.max(COLS, desks) - 1) * PITCH + 6;
 
 /**
- * A department building's rooms, in its two rows: its own space, its studios and the plot for a new
- * studio, split between the rows to keep the building as short as can be (the front row starts
- * past the entrance hall). In each row its own space comes first, then the studios in order, then
- * the plot; the last room in each row reaches the building's far wall. Returns the building's width.
+ * A department building's rooms, in its two rows. Its own space comes first in the front row, by
+ * the entrance hall; the first two studios go in the back row, then they alternate front and back,
+ * which keeps the rows about even. Which row a studio is in depends only on its place in the order,
+ * so a studio that grows only pushes along the rooms after it in its own row. The plot for a new
+ * studio ends the shorter row; the last room in each row reaches the building's far wall. Returns
+ * the building's width.
  */
 function arrange(rooms: Room[], counts: Map<string, number>): { pieces: Piece[]; w: number } {
-  const pieces: Piece[] = [
-    { kind: "amenity", desks: 0, w: AMENITY_W },
-    ...rooms.map((room): Piece => {
-      const desks = (counts.get(room.id) ?? 0) + 1;
-      return { kind: "studio", room, desks, w: studioWidth(desks) };
-    }),
-    { kind: "vacant", desks: 0, w: PLOT_W },
-  ];
-  // Where each row's last room has its right wall (rooms share walls), given which are in front.
-  const ends = (front: (i: number) => boolean) => {
-    let f = HALL;
-    let b = 0;
-    pieces.forEach((p, i) => (front(i) ? (f += p.w - 1) : (b += p.w - 1)));
-    return [f, b];
-  };
-  // Every split, while there are few enough rooms to try them all; otherwise each to the shorter row.
-  let split: (i: number) => boolean;
-  const n = pieces.length;
-  if (n <= 12) {
-    let best = { mask: 0, w: Infinity, diff: Infinity };
-    for (let mask = 1; mask < (1 << n) - 1; mask++) {
-      const [f, b] = ends((i) => !!(mask & (1 << i)));
-      const w = Math.max(f, b);
-      const diff = Math.abs(f - b);
-      // Shortest, then evenest, then with its own space by the entrance hall.
-      const better = w < best.w || (w === best.w && (diff < best.diff || (diff === best.diff && mask & 1 && !(best.mask & 1))));
-      if (better) best = { mask, w, diff };
-    }
-    split = (i) => !!(best.mask & (1 << i));
-  } else {
-    const fronts = new Set<number>();
-    let [f, b] = [HALL, 0];
-    pieces.forEach((p, i) => {
-      if (i === 0 || f < b) {
-        fronts.add(i);
-        f += p.w - 1;
-      } else b += p.w - 1;
-    });
-    split = (i) => fronts.has(i);
-  }
+  // Where each row's last room has its right wall (rooms share walls).
   const end = { front: HALL, back: 0 };
-  pieces.forEach((p, i) => {
-    p.front = split(i);
-    p.x = p.front ? end.front : end.back;
-    if (p.front) end.front += p.w - 1;
+  const pieces: Piece[] = [];
+  const put = (p: Piece, front: boolean) => {
+    p.front = front;
+    p.x = front ? end.front : end.back;
+    if (front) end.front += p.w - 1;
     else end.back += p.w - 1;
+    pieces.push(p);
+  };
+  put({ kind: "amenity", desks: 0, w: AMENITY_W }, true);
+  rooms.forEach((room, i) => {
+    const desks = (counts.get(room.id) ?? 0) + 1;
+    put({ kind: "studio", room, desks, w: studioWidth(desks) }, i >= 2 && i % 2 === 0);
   });
+  const front = end.front < end.back;
+  put({ kind: "vacant", desks: 0, w: Math.max(PLOT_W, Math.abs(end.front - end.back) + 1) }, front);
   const right = Math.max(end.front, end.back);
   for (const row of [true, false]) {
     const last = pieces.filter((p) => p.front === row).pop()!;

@@ -346,16 +346,20 @@ export function fitScale(w: number, h: number, areaW: number, areaH: number, dpr
 export const zoomScale = (zoom: number, fit: number) => (zoom < 0 ? fit : ZOOM_LEVELS[Math.min(zoom, ZOOM_LEVELS.length - 1)]);
 
 /**
- * The zoom after a step: `d` = 1 in, −1 out, 0 back to fitted. Zooming in from fitted goes to the
- * smallest level bigger than the fit; zooming out to a level no bigger than the fit fits again.
+ * The zoom after a step: `d` = 1 in, −1 out, 0 back to fitted. Each step changes the scale one way
+ * only: in goes to the smallest level bigger than the scale now; out goes to the largest level
+ * smaller than it, or to fitted if the fit lies between the two. Where there's nowhere to go, it
+ * stays put.
  */
 export function zoomStep(zoom: number, d: number, fit: number): number {
   if (d === 0) return FIT;
-  if (zoom < 0) {
-    if (d < 0) return FIT;
-    const i = ZOOM_LEVELS.findIndex((s) => s > fit);
-    return i < 0 ? FIT : i;
+  const now = zoomScale(zoom, fit);
+  if (d > 0) {
+    const i = ZOOM_LEVELS.findIndex((s) => s > now);
+    return i < 0 ? zoom : i;
   }
-  const next = Math.min(ZOOM_LEVELS.length - 1, zoom + d);
-  return next < 0 || ZOOM_LEVELS[next] <= fit ? FIT : next;
+  let i = -1;
+  ZOOM_LEVELS.forEach((s, k) => s < now && (i = k));
+  if (fit < now && (i < 0 || fit > ZOOM_LEVELS[i])) return FIT;
+  return i < 0 ? zoom : i;
 }

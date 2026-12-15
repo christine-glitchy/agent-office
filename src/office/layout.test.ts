@@ -275,6 +275,23 @@ describe("a campus that fits the screen", () => {
     for (const agents of [0, 1, 2]) expect(fitted(campusOf(2, agents))).toBeGreaterThanOrEqual(1);
   });
 
+  it("keeps every other studio where it is when one studio grows", () => {
+    const rooms = Array.from({ length: 12 }, (_, i) => room(i));
+    const depts = new Map(rooms.map((r, i) => [r.id, DEPTS[i % DEPTS.length].id]));
+    for (const base of [0, 2])
+      for (const grow of rooms) {
+        const before = campusLayout(rooms, new Map(rooms.map((r) => [r.id, base])), depts);
+        const after = campusLayout(rooms, new Map(rooms.map((r) => [r.id, r === grow ? base + 6 : base])), depts);
+        const box = (l: Layout, id: string) => l.rooms.find((r) => r.room.id === id)!;
+        for (const r of rooms) {
+          if (r === grow) continue;
+          // The same building, and the same row in it (the rows are at fixed heights).
+          expect(after.zones![box(after, r.id).y0 * after.w + box(after, r.id).x0], r.id).toBe(before.zones![box(before, r.id).y0 * before.w + box(before, r.id).x0]);
+          expect(box(after, r.id).y0, r.id).toBe(box(before, r.id).y0);
+        }
+      }
+  });
+
   it("keeps the landscape shape", () => {
     for (const per of [0, 1, 2]) {
       const l = campusOf(per);
@@ -302,9 +319,8 @@ describe("fitting the map to the window", () => {
     // A smaller window, or a bigger map: still fitted, at the new fit.
     expect(zoomScale(zoom, fitScale(73, 38, 1200, 700, 2))).toBe(fitScale(73, 38, 1200, 700, 2));
     expect(zoomScale(zoom, fitScale(110, 38, 1512, 800, 2))).toBe(fitScale(110, 38, 1512, 800, 2));
-    // Zooming out while fitted stays fitted.
-    zoom = zoomStep(zoom, -1, 2.5);
-    expect(zoom).toBe(FIT);
+    // Zooming out while fitted, with no level smaller than the fit, stays fitted.
+    expect(zoomStep(zoom, -1, 1.75)).toBe(FIT);
   });
 
   it("leaves fit mode on zooming in, and comes back on zooming out past the fit or on Fit", () => {
@@ -323,6 +339,16 @@ describe("fitting the map to the window", () => {
     expect(zoomStep(1, -1, 0.75)).toBe(0);
     // The Fit button, from anywhere.
     expect(zoomStep(4, 0, 2.5)).toBe(FIT);
+    // Each step goes one way only: out from fitted at 2.5 goes to 2, and in from there to 3.
+    expect(ZOOM_LEVELS[zoomStep(FIT, -1, 2.5)]).toBe(2);
+    expect(ZOOM_LEVELS[zoomStep(0, 1, 2.5)]).toBe(3);
+    expect(zoomStep(0, -1, 2.5)).toBe(0);
+    for (const fit of [0.75, 1.5, 2, 2.5, 3.25, 4])
+      for (const z of [FIT, 0, 1, 2, 3, 4, 5]) {
+        const now = zoomScale(z, fit);
+        expect(zoomScale(zoomStep(z, 1, fit), fit)).toBeGreaterThanOrEqual(now);
+        expect(zoomScale(zoomStep(z, -1, fit), fit)).toBeLessThanOrEqual(now);
+      }
     // Zoomed in as far as it goes, in does nothing.
     expect(zoomStep(ZOOM_LEVELS.length - 1, 1, 2.5)).toBe(ZOOM_LEVELS.length - 1);
   });

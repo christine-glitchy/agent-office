@@ -118,7 +118,7 @@ below is that app's; the IDOLVERSE additions are marked **(IDOLVERSE)**.
 | J **(IDOLVERSE)** | Agency Book (also E at a lobby trophy case) |
 | E at a tour stop **(IDOLVERSE)** | Perform (Concert Tour); walk or Esc ends the show |
 | E or click beside a staff member **(IDOLVERSE)** | Their staff card |
-| Scroll, pinch, + and − | Look around and zoom (− reaches the whole-campus view) |
+| Scroll, pinch, + and − | Look around and zoom; the world opens fitted to the window (**IDOLVERSE**), + zooms in, − past the fit or the Fit button fits again |
 | Esc | Close a dialog |
 
 ## 8. Data and files

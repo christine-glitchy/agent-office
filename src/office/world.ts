@@ -467,6 +467,13 @@ export class World {
     return zoomScale(this.zoom, this.fitScale());
   }
 
+  /** Under 1 CSS px per art px, labels go compact and helpers' and staff's tags hide, so they don't
+   * crowd each other; from 1.25 up they're full size. */
+  private compact(): boolean {
+    // Below 1.25 CSS px per art px full-size tags crowd each other (helpers at a desk, lobby signs).
+    return this.scale() / this.dpr < 1.25;
+  }
+
   /** The scale that fits the whole map in the window, clear of the top and bottom bars. */
   private fitScale(): number {
     const l = this.layout;
@@ -991,26 +998,29 @@ export class World {
     const per = (this.scale() / this.dpr) * TILE;
     const hw = this.cssW / 2 / per;
     const hh = this.cssH / 2 / per;
-    // Fitted, the whole map sits still in the middle of the space between the bars.
-    if (this.zoom < 0) {
+    // Fitted, the whole map sits still in the middle of the space between the bars, if it fits
+    // there (a very big map can't, even at the smallest fit: then it follows you like any zoom).
+    const fits = l.w * per <= this.cssW && l.h * per <= this.cssH - BARS.top - BARS.bottom;
+    if (this.zoom < 0 && fits) {
       const mid = { x: l.ox + l.w / 2, y: l.h / 2 + (BARS.bottom - BARS.top) / 2 / per };
       if (this.hold) Object.assign(this.hold, mid);
       this.pan = { x: mid.x - this.player.x, y: mid.y - this.player.y };
       return mid;
     }
-    // A little margin around the building, plus room for the top bar.
+    // A little margin around the building, plus room for the top and bottom bars.
     const pad = 1.5;
     const top = BARS.top / per;
+    const bottom = BARS.bottom / per;
     const fit = (v: number, min: number, max: number, half: number) =>
       max - min <= half * 2 ? (min + max) / 2 : Math.min(max - half, Math.max(min + half, v));
     // With a card open the office holds still under it instead of following you.
     if (this.hold) {
       this.hold.x = fit(this.hold.x, l.ox - pad, l.ox + l.w + pad, hw);
-      this.hold.y = fit(this.hold.y, -pad - top, l.h + pad, hh);
+      this.hold.y = fit(this.hold.y, -pad - top, l.h + pad + bottom, hh);
       return { ...this.hold };
     }
     const x = fit(this.player.x + this.pan.x, l.ox - pad, l.ox + l.w + pad, hw);
-    const y = fit(this.player.y + this.pan.y, -pad - top, l.h + pad, hh);
+    const y = fit(this.player.y + this.pan.y, -pad - top, l.h + pad + bottom, hh);
     // Keep the pan inside what the camera can actually show, so scrolling back responds at once.
     this.pan.x = x - this.player.x;
     this.pan.y = y - this.player.y;
@@ -1166,9 +1176,9 @@ export class World {
     for (const sg of this.signs) this.plaque(g, sx(sg.x), sy(sg.y), sg.text, false, false, sg.align ?? "center", scene().cosTag);
     // Helpers' and staff's tags first, so an agent's own tag is drawn over a neighbour's.
     // (Not in Summer's dream house, whose helpers stay the untagged dogs they always were.)
-    if (this.zoom >= 0 && l.campus) for (const t of helperTags) this.nameTag(g, sx(t.x), t.above ? sy(t.y) - t.above * z - 15 : sy(t.y) + 3, t.text, "rgba(28,26,36,0.55)", null, true);
+    if (!this.compact() && l.campus) for (const t of helperTags) this.nameTag(g, sx(t.x), t.above ? sy(t.y) - t.above * z - 15 : sy(t.y) + 3, t.text, "rgba(28,26,36,0.55)", null, true);
     // At the whole-campus zoom staff tags crowd each other (two stand close in the lounge): hidden, like helpers'.
-    if (this.zoom >= 0) for (const st of staffHere) this.nameTag(g, sx(st.w.x), sy(st.w.y) + 3, staffDef(st.id)!.role, scene().cosTag);
+    if (!this.compact()) for (const st of staffHere) this.nameTag(g, sx(st.w.x), sy(st.w.y) + 3, staffDef(st.id)!.role, scene().cosTag);
     for (const p of people) {
       const x = sx(p.w.x);
       const feet = sy(p.w.y);
@@ -1318,7 +1328,7 @@ export class World {
     // Room names are signage: big enough to read across the office, growing as you zoom in.
     const z = this.scale() / this.dpr;
     // Zoomed out to the whole office, signs shrink with it so they don't crowd each other.
-    const size = Math.round(Math.min(19, Math.max(this.zoom < 0 ? 9 : 13, 6.5 * z)));
+    const size = Math.round(Math.min(19, Math.max(this.compact() ? 9 : 13, 6.5 * z)));
     const h = size + 11;
     g.font = `700 ${size}px ${FONT}`;
     const w = g.measureText(text).width + size * 1.3;
@@ -1358,7 +1368,7 @@ export class World {
   }
 
   /** Name, plus the area in its own colour when the agent works in a named area. */
-  private nameTag(g: CanvasRenderingContext2D, x: number, y: number, text: string, bg: string, area?: string | null, small = this.zoom < 0) {
+  private nameTag(g: CanvasRenderingContext2D, x: number, y: number, text: string, bg: string, area?: string | null, small = this.compact()) {
     // Zoomed out to the whole office: just the name, small, so neighbours' tags don't collide.
     if (small) {
       g.font = `600 9px ${FONT}`;
