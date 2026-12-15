@@ -382,7 +382,7 @@ mockIPC(
   if (cmd === "set_character_name") {
     const { id, name } = args as { id: string; name: string | null };
     const names = { ...snap.wardrobe.names };
-    const n = (name ?? "").trim().slice(0, 40);
+    const n = Array.from((name ?? "").trim()).slice(0, 40).join("");
     if (n) names[id] = n;
     else delete names[id];
     snap.wardrobe = { ...snap.wardrobe, names };

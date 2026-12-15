@@ -87,9 +87,7 @@ fn load(real_root: &Path, id: &str, budget: u64) -> Result<(Pack, u64), String> 
     let mut used = 0u64;
     for file in sheet_names {
         let bytes = read_capped(&dir, &file, MAX_SHEET)?;
-        if !bytes.starts_with(PNG_MAGIC) {
-            return Err(format!("{file} isn't a PNG"));
-        }
+        check_png(&file, &bytes)?;
         used += bytes.len() as u64;
         if used > budget {
             return Err(format!("over the {} MB limit for all collections together", MAX_TOTAL / 1024 / 1024));
@@ -148,13 +146,23 @@ fn check_manifest(m: &mut Value, id: &str) -> Result<Vec<String>, String> {
     Ok(names)
 }
 
-/// Reads a plain file in `dir`, refusing links, anything that resolves outside `dir`, and files
-/// over `cap` bytes (checked before and while reading).
+/// Reads a plain file in `dir`, refusing links (the file is opened with `O_NOFOLLOW`, and a file
+/// with more than one hard link is refused), anything that resolves outside `dir`, and files over
+/// `cap` bytes (checked on the open file and while reading).
 fn read_capped(dir: &Path, file: &str, cap: u64) -> Result<Vec<u8>, String> {
+    use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
     let path = dir.join(file);
-    let meta = std::fs::symlink_metadata(&path).map_err(|e| format!("{file}: {e}"))?;
-    if meta.file_type().is_symlink() || !meta.is_file() {
-        return Err(format!("{file} isn't a plain file (links aren't followed)"));
+    let f = std::fs::OpenOptions::new()
+        .read(true)
+        .custom_flags(libc::O_NOFOLLOW)
+        .open(&path)
+        .map_err(|e| format!("{file}: {e} (links aren't followed)"))?;
+    let meta = f.metadata().map_err(|e| format!("{file}: {e}"))?;
+    if !meta.is_file() {
+        return Err(format!("{file} isn't a plain file"));
+    }
+    if meta.nlink() != 1 {
+        return Err(format!("{file} has other hard links"));
     }
     let real = path.canonicalize().map_err(|e| format!("{file}: {e}"))?;
     if real.parent() != Some(dir) {
@@ -164,13 +172,32 @@ fn read_capped(dir: &Path, file: &str, cap: u64) -> Result<Vec<u8>, String> {
         return Err(format!("{file} is over {} MB", cap / 1024 / 1024));
     }
     let mut bytes = Vec::with_capacity(meta.len() as usize);
-    std::fs::File::open(&real)
-        .and_then(|f| f.take(cap + 1).read_to_end(&mut bytes))
-        .map_err(|e| format!("{file}: {e}"))?;
+    f.take(cap + 1).read_to_end(&mut bytes).map_err(|e| format!("{file}: {e}"))?;
     if bytes.len() as u64 > cap {
         return Err(format!("{file} is over {} MB", cap / 1024 / 1024));
     }
     Ok(bytes)
+}
+
+/// The largest sheet side, in pixels.
+pub const MAX_SIDE: u32 = 4096;
+
+/// A PNG's width and height from its IHDR chunk, which must come first, right after the signature.
+fn png_size(bytes: &[u8]) -> Option<(u32, u32)> {
+    if bytes.len() < 24 || !bytes.starts_with(PNG_MAGIC) || &bytes[12..16] != b"IHDR" {
+        return None;
+    }
+    let be = |i: usize| u32::from_be_bytes([bytes[i], bytes[i + 1], bytes[i + 2], bytes[i + 3]]);
+    Some((be(16), be(20)))
+}
+
+/// Checks a sheet is a PNG of 1 to `MAX_SIDE` pixels each way.
+fn check_png(file: &str, bytes: &[u8]) -> Result<(), String> {
+    let (w, h) = png_size(bytes).ok_or_else(|| format!("{file} isn't a PNG"))?;
+    if w == 0 || h == 0 || w > MAX_SIDE || h > MAX_SIDE {
+        return Err(format!("{file} is {w}x{h}; sheets are at most {MAX_SIDE}x{MAX_SIDE}"));
+    }
+    Ok(())
 }
 
 #[cfg(test)]
@@ -184,11 +211,22 @@ mod tests {
         d
     }
 
-    /// A tiny generated PNG-signature file; the backend only checks the signature.
-    fn png(extra: usize) -> Vec<u8> {
+    /// A generated PNG header (signature and IHDR) of the given size, padded; the backend reads
+    /// only the header.
+    fn png_of(w: u32, h: u32, extra: usize) -> Vec<u8> {
         let mut b = PNG_MAGIC.to_vec();
+        b.extend(13u32.to_be_bytes());
+        b.extend(b"IHDR");
+        b.extend(w.to_be_bytes());
+        b.extend(h.to_be_bytes());
+        b.extend([8, 6, 0, 0, 0]);
+        b.extend([0u8; 4]); // CRC, not checked
         b.extend(std::iter::repeat(7u8).take(extra));
         b
+    }
+
+    fn png(extra: usize) -> Vec<u8> {
+        png_of(64, 40, extra)
     }
 
     fn collection(data: &Path, id: &str, manifest: Value, files: &[(&str, Vec<u8>)]) -> PathBuf {
@@ -302,6 +340,48 @@ mod tests {
     }
 
     #[test]
+    fn sheet_dimensions_are_checked() {
+        let d = temp();
+        collection(&d, "max", manifest("max", "sheet.png"), &[("sheet.png", png_of(4096, 4096, 0))]);
+        collection(&d, "wide", manifest("wide", "sheet.png"), &[("sheet.png", png_of(4097, 10, 0))]);
+        collection(&d, "tall", manifest("tall", "sheet.png"), &[("sheet.png", png_of(10, 4097, 0))]);
+        collection(&d, "huge", manifest("huge", "sheet.png"), &[("sheet.png", png_of(u32::MAX, u32::MAX, 0))]);
+        collection(&d, "zero", manifest("zero", "sheet.png"), &[("sheet.png", png_of(0, 10, 0))]);
+        let mut no_ihdr = png_of(10, 10, 0);
+        no_ihdr[12..16].copy_from_slice(b"tEXt");
+        collection(&d, "no-ihdr", manifest("no-ihdr", "sheet.png"), &[("sheet.png", no_ihdr)]);
+        collection(&d, "short", manifest("short", "sheet.png"), &[("sheet.png", PNG_MAGIC.to_vec())]);
+        let ids: Vec<String> = list(&d).iter().map(|p| p.manifest["id"].as_str().unwrap().to_string()).collect();
+        assert_eq!(ids, ["max"]);
+        assert_eq!(png_size(&png_of(300, 200, 0)), Some((300, 200)));
+        std::fs::remove_dir_all(d).ok();
+    }
+
+    #[test]
+    fn hard_links_are_refused() {
+        let d = temp();
+        let outside = std::env::temp_dir().join(format!("ao-packs-out-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&outside).unwrap();
+        std::fs::write(outside.join("secret.png"), png(2)).unwrap();
+        let dir = collection(&d, "hard", manifest("hard", "sheet.png"), &[]);
+        std::fs::hard_link(outside.join("secret.png"), dir.join("sheet.png")).unwrap();
+        let mut m = manifest("hard-manifest", "sheet.png");
+        m["name"] = json!("x");
+        std::fs::write(outside.join("m.json"), serde_json::to_vec(&m).unwrap()).unwrap();
+        let dir = root(&d).join("hard-manifest");
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("sheet.png"), png(1)).unwrap();
+        std::fs::hard_link(outside.join("m.json"), dir.join(MANIFEST)).unwrap();
+        assert!(list(&d).is_empty());
+        // The same files, copied rather than linked, load.
+        std::fs::remove_file(root(&d).join("hard").join("sheet.png")).unwrap();
+        std::fs::copy(outside.join("secret.png"), root(&d).join("hard").join("sheet.png")).unwrap();
+        assert_eq!(list(&d).len(), 1);
+        std::fs::remove_dir_all(d).ok();
+        std::fs::remove_dir_all(outside).ok();
+    }
+
+    #[test]
     fn oversize_files_are_refused() {
         let d = temp();
         // A manifest over 1 MB (valid JSON padded with a long string).
@@ -337,6 +417,23 @@ mod tests {
         collection(&d, "multi", m, &[("a.png", png(1)), ("b.png", png(2))]);
         let packs = list(&d);
         assert_eq!(packs[0].sheets.keys().collect::<Vec<_>>(), ["a.png", "b.png"]);
+        std::fs::remove_dir_all(d).ok();
+    }
+
+    #[test]
+    fn hashed_sheet_names_load_and_backups_are_ignored() {
+        let d = temp();
+        let m = manifest("hashed", "sheet-3f9a1c0b7e.png");
+        collection(&d, "hashed", m.clone(), &[
+            ("sheet-3f9a1c0b7e.png", png(3)),
+            ("collection.json.bak", b"{not json".to_vec()),
+            ("sheet-0000.png.bak", b"junk".to_vec()),
+            ("sheet-old.png", png(1)),
+        ]);
+        let packs = list(&d);
+        assert_eq!(packs.len(), 1);
+        assert_eq!(packs[0].sheets.keys().collect::<Vec<_>>(), ["sheet-3f9a1c0b7e.png"]);
+        assert_eq!(packs[0].manifest["characters"], m["characters"]);
         std::fs::remove_dir_all(d).ok();
     }
 

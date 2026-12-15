@@ -13,6 +13,7 @@ import os
 import shutil
 import struct
 import subprocess
+import sys
 import tempfile
 import unittest
 import zlib
@@ -297,6 +298,143 @@ class RulesTest(Base):
         self.out.mkdir()
         os.symlink(self.tmp / "elsewhere", self.out / "x")
         self.assertIn("symlink", self.refused(self.tmp / "a.png", "--collection", "x", "--out", self.out, "--licence", "t"))
+
+
+
+class ReviewFixesTest(Base):
+    """Architect review of batch 1: app limits, backups, near-match safety, the empty-state command."""
+
+    def test_height_limit(self):
+        write_png(self.tmp / "a.png", sheet([0]))
+        with self.assertRaises(SystemExit):
+            self.imp(self.tmp / "a.png", "--height", "129")
+        m = self.imp(self.tmp / "a.png", "--height", "128")
+        self.assertEqual(m["characters"][0]["body"][3], 128)
+
+    def test_entry_limit_counts_retired(self):
+        old = ic.MAX_ENTRIES
+        ic.MAX_ENTRIES = 5
+        try:
+            write_png(self.tmp / "a.png", sheet([0, 1, 2, 3, 4]))
+            self.imp(self.tmp / "a.png")
+            write_png(self.tmp / "b.png", sheet([0, 1, 2, 3, 5]))  # 5 active + 1 retired = 6
+            msg = self.refused(self.tmp / "b.png", "--collection", "test", "--out", self.out, "--licence", "t")
+            self.assertIn("6 characters (1 of them retired)", msg)
+            self.assertIn("at most 5", msg)
+            self.assertEqual(len(self.manifest()["characters"]), 5)  # untouched
+        finally:
+            ic.MAX_ENTRIES = old
+        self.assertEqual(ic.MAX_ENTRIES, 300)
+
+    def test_atlas_wraps_and_refuses_past_the_limit(self):
+        old = ic.MAX_ATLAS
+        try:
+            ic.MAX_ATLAS = 360  # cells of 32 x 72: at most 5 rows and 11 columns
+            cells = [ic.make_cell(ic.trim(figure(i % 8)), 40) for i in range(50)]
+            atlas, rects = ic.build_atlas(cells, 40)
+            self.assertEqual((atlas.w, atlas.h), (10 * 32, 5 * 72))  # wrapped to 10 columns
+            self.assertEqual(len({tuple(b) for b, _ in rects}), 50)
+            with self.assertRaises(ic.ImportError_):
+                ic.build_atlas(cells + cells[:10], 40)  # 60 cells would need 12 columns: too wide
+        finally:
+            ic.MAX_ATLAS = old
+        self.assertEqual(ic.MAX_ATLAS, 4096)
+
+    def test_backups_survive_a_failed_write(self):
+        write_png(self.tmp / "a.png", sheet([0, 1]))
+        self.imp(self.tmp / "a.png")
+        write_png(self.tmp / "b.png", sheet([0, 1, 2]))
+        second = self.imp(self.tmp / "b.png")
+        folder = self.out / "test"
+        baks = sorted(p.name for p in folder.glob("*.bak"))
+        self.assertEqual(len(baks), 2)
+        write_png(self.tmp / "c.png", sheet([0, 1, 2, 3]))
+        real_replace = os.replace
+
+        def failing(a, b):
+            if Path(b).name == "collection.json":
+                raise OSError("disk full")
+            return real_replace(a, b)
+        ic.os.replace = failing
+        try:
+            with self.assertRaises(OSError):
+                self.imp(self.tmp / "c.png")
+        finally:
+            ic.os.replace = real_replace
+        self.assertEqual(sorted(p.name for p in folder.glob("*.bak")), baks)
+        self.assertEqual(self.manifest(), second)
+
+    def test_restore_message_names_both_files(self):
+        write_png(self.tmp / "a.png", sheet([0, 1]))
+        first = self.imp(self.tmp / "a.png")
+        write_png(self.tmp / "b.png", sheet([0, 1, 2]))
+        self.imp(self.tmp / "b.png")
+        hint = [l for l in self.logs if "previous import kept as" in l][-1]
+        self.assertIn(f"collection.json.bak and {first['sheet']}.bak", hint)
+        self.assertIn(f"rename collection.json.bak to collection.json and {first['sheet']}.bak to {first['sheet']}", hint)
+        (self.out / "test" / "collection.json").write_text("{broken")
+        msg = self.refused(self.tmp / "b.png", "--collection", "test", "--out", self.out, "--licence", "t")
+        self.assertIn(f"{first['sheet']}.bak to {first['sheet']}", msg)
+        # Following the instructions really restores the first import.
+        folder = self.out / "test"
+        os.replace(folder / "collection.json.bak", folder / "collection.json")
+        os.replace(folder / (first["sheet"] + ".bak"), folder / first["sheet"])
+        self.assertEqual(self.manifest(), first)
+
+    def test_near_match_needs_same_size(self):
+        a = ic.shrink(figure(2, w=60, h=140), 17, 40)
+        b = ic.shrink(figure(2, w=60, h=140), 18, 40)
+        self.assertEqual(ic.sig_distance(ic.signature(a), ic.signature(b)), float("inf"))
+
+    def test_near_matches_are_reported(self):
+        def slightly(i):
+            f = figure(i)
+            o = (30 * f.w + 10) * 4
+            f.px[o : o + 4] = b"\xff\xff\xff\xff"  # one pixel touched up
+            return f
+        write_png(self.tmp / "a.png", sheet([0, 1, 2]))
+        first = self.imp(self.tmp / "a.png")
+        src = ic.Img(3 * 30 + 6, 62)
+        for k, f in enumerate([slightly(0), figure(1), figure(2)]):
+            src.paste(f, 6 + k * 30, 6)
+        write_png(self.tmp / "b.png", src)
+        for extra in (("--dry-run",), ()):
+            self.logs.clear()
+            m = self.imp(self.tmp / "b.png", *extra)
+            near = [l for l in self.logs if "near match" in l]
+            self.assertEqual(len(near), 1, self.logs)
+            self.assertRegex(near[0], r"01 \(distance 0\.\d\d\)")
+            self.assertEqual([c["id"] for c in m["characters"]], [c["id"] for c in first["characters"]])
+
+    def test_folder_matches_by_file_name_first(self):
+        d = self.tmp / "in"
+        d.mkdir()
+        write_png(d / "alpha.png", figure(1))
+        write_png(d / "beta.png", figure(2))
+        first = {c["file"]: c["id"] for c in self.imp(d)["characters"]}
+        write_png(d / "alpha.png", figure(6))  # alpha redrawn completely
+        second = {c["file"]: c["id"] for c in self.imp(d)["characters"]}
+        self.assertEqual(second, first)
+
+    def test_empty_state_command(self):
+        """The exact command the app's empty state shows, run with a temporary HOME and folder."""
+        home = self.tmp / "home"
+        home.mkdir()
+        env = dict(os.environ, HOME=str(home))
+        probe = subprocess.run([sys.executable, "-c", "from pathlib import Path; print(Path.home())"],
+                               env=env, capture_output=True, text=True).stdout.strip()
+        if Path(probe).resolve() != home.resolve():
+            self.skipTest("can't redirect HOME safely")
+        work = self.tmp / "work"
+        work.mkdir()
+        write_png(work / "sheet.png", sheet([0, 1, 2]))
+        r = subprocess.run([sys.executable, str(HERE / "import-characters.py"), "sheet.png",
+                            "--collection", "my-crew", "--licence", "\u2026"],
+                           cwd=work, env=env, capture_output=True, text=True)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        folder = home / "Library" / "Application Support" / "com.raghav.agentoffice" / "characters" / "my-crew"
+        m = json.loads((folder / "collection.json").read_text())
+        self.assertEqual((m["id"], m["licence"], len(m["characters"])), ("my-crew", "\u2026", 3))
 
 
 def legacy_pack(folder, order):

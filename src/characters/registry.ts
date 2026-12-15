@@ -7,7 +7,7 @@
 
 import { api } from "../api";
 import { type Frames, P, canvas, currentTheme, outlined } from "../office/art";
-import { type Character, type Collection, type Index, type RawPack, buildIndex, clipRect, handOutIds } from "./manifest";
+import { type Character, type Collection, type Index, MAX_SHEET, type ParsedPack, type RawPack, clipRect, handOutIds, indexCollections, parseAll } from "./manifest";
 
 export type { Character, Collection } from "./manifest";
 
@@ -17,12 +17,15 @@ export const DRAWN = "drawn";
 /** Saves (or, with null, removes) the name you gave a character, by its full id. */
 export const saveCharacterName = (fullId: string, name: string | null) => api.setCharacterName(fullId, name);
 
-const EMPTY: Index = { collections: [], byId: new Map(), sheets: new Map(), errors: [], warnings: [] };
+const EMPTY: Index = { collections: [], byId: new Map(), errors: [], warnings: [] };
 let index: Index = EMPTY;
-/** Sheet images by collection id, then file name. */
-let images = new Map<string, Map<string, HTMLImageElement>>();
-/** Bumped whenever the collections are read again, so everything drawn from them is redrawn. */
+/** Sheets by collection id, then file name, copied into canvases once decoded so the data URLs
+ * they came in can go (Reload fetches them again). */
+let images = new Map<string, Map<string, HTMLCanvasElement>>();
+/** Bumped whenever a new set of collections is swapped in, so everything drawn from them is redrawn. */
 let generation = 0;
+/** Bumped on any change the gallery shows (a new set, or a failed Reload's message). */
+let version = 0;
 const listeners = new Set<() => void>();
 
 /** The collections, in id order. */
@@ -39,6 +42,7 @@ export const autoAssignIds = () => handOutIds(index);
 export const loadProblems = () => ({ errors: index.errors, warnings: index.warnings });
 export const hasPack = () => index.collections.length > 0;
 export const charactersGeneration = () => generation;
+export const charactersVersion = () => version;
 
 /** Calls `f` whenever the collections are read again. */
 export function onCharacters(f: () => void) {
@@ -69,88 +73,116 @@ const loadImage = (url: string) =>
     img.src = url;
   });
 
-/** Reads the collections, decodes their sheets, and only then swaps them in, so nobody changes
- * looks halfway. A collection whose sheet won't load is left out with a reason; nothing here ever
- * stops the office from opening. */
-async function load(): Promise<void> {
-  let raw: RawPack[] = [];
-  const errors: string[] = [];
-  try {
-    raw = (await api.characterPacks()) ?? [];
-  } catch (e) {
-    errors.push(`Couldn't read the character collections: ${String(e)}`);
+async function decode(p: ParsedPack): Promise<{ collection: Collection; sheets: Map<string, HTMLCanvasElement>; warnings: string[] }> {
+  const c = p.collection;
+  const warnings: string[] = [];
+  const files = [...new Set(c.characters.map((ch) => ch.sheet))];
+  const sheets = new Map<string, HTMLCanvasElement>();
+  for (const f of files) {
+    const img = await loadImage(p.sheets[f]);
+    const w = img.naturalWidth;
+    const h = img.naturalHeight;
+    if (w < 1 || h < 1 || w > MAX_SHEET || h > MAX_SHEET) throw new Error(`${f} is ${w}×${h}; sheets can be at most ${MAX_SHEET}×${MAX_SHEET}`);
+    const [cv, g] = canvas(w, h);
+    g.drawImage(img, 0, 0);
+    sheets.set(f, cv);
   }
-  const next = buildIndex(raw);
-  next.errors.unshift(...errors);
-  const imgs = new Map<string, Map<string, HTMLImageElement>>();
-  // No canvas in the tests: the index alone is enough there.
-  if (typeof Image !== "undefined") {
-    const kept: Collection[] = [];
-    await Promise.all(
-      next.collections.map(async (c) => {
-        const files = [...new Set(c.characters.map((ch) => ch.sheet))];
-        const urls = next.sheets.get(c.id) ?? {};
-        try {
-          const loaded = await Promise.all(files.map(async (f) => [f, await loadImage(urls[f])] as const));
-          const m = new Map(loaded);
-          const characters = c.characters.flatMap((ch) => {
-            const img = m.get(ch.sheet)!;
-            const body = clipRect(ch.body, img.naturalWidth, img.naturalHeight);
-            const portrait = clipRect(ch.portrait, img.naturalWidth, img.naturalHeight);
-            if (!body || !portrait) {
-              next.warnings.push(`${c.id}: ${ch.local} is outside its sheet`);
-              return [];
-            }
-            return [{ ...ch, body, portrait }];
-          });
-          if (!characters.length) throw new Error("has no characters inside its sheet");
-          imgs.set(c.id, m);
-          kept.push({ ...c, characters });
-        } catch (e) {
-          next.errors.push(`${c.name}: its sheet ${e instanceof Error ? e.message : String(e)}`);
-        }
-      }),
-    );
-    // Rebuild the index from what loaded, keeping the id order.
-    const order = new Map(next.collections.map((c, i) => [c.id, i]));
-    kept.sort((a, b) => order.get(a.id)! - order.get(b.id)!);
-    next.collections = kept;
-    next.byId = new Map();
-    for (const c of kept)
-      for (const ch of c.characters) {
-        next.byId.set(ch.fullId, ch);
-        if (c.legacyIds) next.byId.set(ch.local, ch);
-      }
+  const characters = c.characters.flatMap((ch) => {
+    const sh = sheets.get(ch.sheet)!;
+    const body = clipRect(ch.body, sh.width, sh.height);
+    const portrait = clipRect(ch.portrait, sh.width, sh.height);
+    if (!body || !portrait) {
+      warnings.push(`${c.id}: ${ch.local} is outside its sheet`);
+      return [];
+    }
+    return [{ ...ch, body, portrait }];
+  });
+  if (!characters.length) throw new Error("has no characters inside its sheet");
+  return { collection: { ...c, characters }, sheets, warnings };
+}
+
+function changed(redraw: boolean) {
+  if (redraw) {
+    generation++;
+    cache.clear();
+    fulls.clear();
+    portraits.clear();
   }
-  for (const e of next.errors) console.warn("characters:", e);
-  for (const w of next.warnings) console.warn("characters:", w);
-  index = next;
-  images = imgs;
-  generation++;
-  cache.clear();
-  fulls.clear();
-  portraits.clear();
+  version++;
   for (const f of listeners) f();
 }
 
-// Never wait forever: an old backend without the command, or a stuck read, leaves everyone drawn.
+/** Which read is the latest: an older one finishing late never overwrites a newer one. */
+let seq = 0;
+
+/** Reads the collections, decodes their sheets, and only then swaps them in, so nobody changes
+ * looks halfway. A collection whose sheet won't load is left out with a reason. If reading fails on
+ * a Reload, what's showing stays and the gallery says why. Nothing here ever stops the office from
+ * opening. */
+async function load(reload: boolean): Promise<void> {
+  const mine = ++seq;
+  let raw: RawPack[];
+  try {
+    raw = (await api.characterPacks()) ?? [];
+  } catch (e) {
+    if (mine !== seq) return;
+    const error = `Couldn't read the character collections: ${String(e)}`;
+    console.warn("characters:", error);
+    if (reload) {
+      index = { ...index, errors: [error] };
+      changed(false);
+    } else {
+      index = { ...EMPTY, errors: [error] };
+      images = new Map();
+      changed(true);
+    }
+    return;
+  }
+  const parsed = parseAll(raw);
+  const errors = [...parsed.errors];
+  const warnings = [...parsed.warnings];
+  const imgs = new Map<string, Map<string, HTMLCanvasElement>>();
+  const kept: Collection[] = [];
+  if (typeof Image !== "undefined") {
+    const results = await Promise.allSettled(parsed.packs.map(decode));
+    results.forEach((r, i) => {
+      const c = parsed.packs[i].collection;
+      if (r.status === "rejected") errors.push(`${c.name}: its sheet ${r.reason instanceof Error ? r.reason.message : String(r.reason)}`);
+      else {
+        kept.push(r.value.collection);
+        imgs.set(c.id, r.value.sheets);
+        warnings.push(...r.value.warnings);
+      }
+    });
+  } else kept.push(...parsed.packs.map((p) => p.collection)); // No canvas in the tests: the index alone.
+  if (mine !== seq) return;
+  // Indexed only now, so a legacy collection whose sheet failed doesn't decide who answers to bare ids.
+  const next = indexCollections(kept);
+  index = { ...next, errors: [...errors, ...next.errors], warnings: [...warnings, ...next.warnings] };
+  for (const e of index.errors) console.warn("characters:", e);
+  for (const w of index.warnings) console.warn("characters:", w);
+  images = imgs;
+  changed(true);
+}
+
+// Never wait forever: an old backend without the command, or a stuck read, leaves everyone drawn
+// (and a stuck Reload stops spinning). A read that finishes later still applies if it's the latest.
 const TIMEOUT = 10_000;
-const withTimeout = (p: Promise<void>) => Promise.race([p, new Promise<void>((done) => setTimeout(done, TIMEOUT))]);
+function withTimeout(p: Promise<void>) {
+  let t: ReturnType<typeof setTimeout> | undefined;
+  return Promise.race([p, new Promise<void>((done) => (t = setTimeout(done, TIMEOUT)))]).finally(() => clearTimeout(t));
+}
 
 let first: Promise<void> | null = null;
 /** The collections, read once at start (on first call, so the browser preview can install its mock
  * backend first). The office waits for them so nobody changes looks as they arrive. */
 export function charactersReady(): Promise<void> {
-  first ??= withTimeout(load().catch((e) => console.warn("characters:", e)));
+  first ??= withTimeout(load(false).catch((e) => console.warn("characters:", e)));
   return first;
 }
 
-let reloading: Promise<void> | null = null;
 /** Reads the collections again (the gallery's Reload button). */
-export function reloadCharacters(): Promise<void> {
-  reloading ??= load().finally(() => (reloading = null));
-  return reloading;
-}
+export const reloadCharacters = (): Promise<void> => withTimeout(load(true));
 
 // --- Drawing ---
 
@@ -160,7 +192,7 @@ const sheetOf = (c: Character) => images.get(c.collection)?.get(c.sheet) ?? null
 const tops = new WeakMap<HTMLCanvasElement, number>();
 export const frameTop = (img: HTMLCanvasElement) => tops.get(img) ?? 1;
 
-function cut(c: Character, sheet: HTMLImageElement): HTMLCanvasElement {
+function cut(c: Character, sheet: HTMLCanvasElement): HTMLCanvasElement {
   const [x, y, w, h] = c.body;
   const [cv, g] = canvas(w, h);
   g.drawImage(sheet, x, y, w, h, 0, 0, w, h);

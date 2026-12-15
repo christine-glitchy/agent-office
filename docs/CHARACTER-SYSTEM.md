@@ -74,7 +74,7 @@ python3 scripts/import-characters.py "path/to/sheet.png" --collection skzoo \
   shown in the gallery. The team doesn't judge it. `--provenance original` (art you or the team made)
   doesn't need one.
 - Optional: `--name` (display name; default the file or folder name), `--source` (free text),
-  `--height` (art pixels tall in the office, default 40), `--dry-run` (report only, write nothing),
+  `--height` (art pixels tall in the office, default 40, at most 128), `--dry-run` (report only, write nothing),
   `--out <folder>` (a different characters folder, e.g. to try it somewhere temporary).
 - Each character gets a 32 px portrait. New collections are **not** handed out automatically to
   people without a look; you choose them in the gallery (decision 1).
@@ -82,12 +82,22 @@ python3 scripts/import-characters.py "path/to/sheet.png" --collection skzoo \
 
 **Re-importing** (updated art, more characters): run the same command with the same `--collection`.
 Every character carries a pixel signature, so the importer recognises figures even if the sheet is
-reordered, and they keep their ids and names (and so everyone's looks). New figures get new numbers;
+reordered, and they keep their ids and names (and so everyone's looks). Matching goes: identical
+signature first; then, for folder imports, the **same file name** (so a redrawn `alpha.png` stays
+`alpha`'s id, however much it changed); then a **near match**: a figure of exactly the same width and
+height whose signature differs only slightly (touched-up art). Every near match is printed with its
+distance, in normal runs and in `--dry-run`, so you can check it; use `--dry-run` first if in doubt. New figures get new numbers;
 figures that are gone are marked **retired**: whoever wears one keeps it, but it isn't offered or
 handed out any more; if it comes back in a later import it returns with its old id. Ids are never
 reused. Flags you leave out keep their previous values (name, licence, source, height). The previous
-`collection.json` and sheet are kept as `collection.json.bak` and `sheet-….png.bak`; to undo, delete
-the new files and remove the `.bak` endings. Running the same import twice changes nothing.
+`collection.json` and sheet are kept as `collection.json.bak` and `sheet-<hash>.png.bak` (older backups
+are removed only once a new import has succeeded). The importer prints the exact names; to undo,
+rename **both**: `collection.json.bak` to `collection.json` and `sheet-<hash>.png.bak` to
+`sheet-<hash>.png`. Running the same import twice changes nothing.
+
+**Limits** (the app's): `--height` at most 128; at most 300 characters per collection, retired ones
+included (split bigger sets into a second collection); each sheet at most 4096 × 4096 px (the importer
+adds columns to fit, or refuses with a message).
 
 **Migrating today's pack** (once, done by the Lead Developer with your OK): `python3
 scripts/import-characters.py --migrate` copies `src/characters/pack/` (sheet and `characters.json`)

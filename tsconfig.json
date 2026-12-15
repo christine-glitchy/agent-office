@@ -21,5 +21,7 @@
     "noFallthroughCasesInSwitch": true
   },
   "include": ["src"],
+  // Runs the Python importer through Node APIs; vitest runs it, the type check skips it (no Node types).
+  "exclude": ["src/characters/importer-contract.test.ts"],
   "references": [{ "path": "./tsconfig.node.json" }]
 }

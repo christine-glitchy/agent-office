@@ -137,6 +137,9 @@ pub struct Wardrobe {
     /// Names you gave characters, by character id ("crew:s05", or a bare legacy "s05").
     #[serde(default, deserialize_with = "string_map")]
     pub names: HashMap<String, String>,
+    /// Fields a newer build added, kept as they are so saving here doesn't lose them.
+    #[serde(flatten)]
+    pub extra: serde_json::Map<String, Value>,
 }
 
 /// The longest name you can give a character, in characters.
@@ -1936,6 +1939,32 @@ mod tests {
             assert_eq!(o.p.cos_name, "Raggy", "{bad}");
             assert_eq!(o.p.wardrobe, Wardrobe::default(), "{bad}");
         }
+        std::fs::remove_dir_all(dir).ok();
+    }
+
+    #[test]
+    fn a_wardrobe_keeps_fields_from_a_newer_build() {
+        let dir = std::env::temp_dir().join(format!("ao-office-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let wardrobe = json!({"names": {"crew:s05": "Mina"}, "companions": {"crew:s05": {"pet": "cat", "n": [1, 2]}}, "decor": ["lamp"]});
+        std::fs::write(dir.join("office.json"), serde_json::to_vec(&json!({"cosName": "Raggy", "wardrobe": wardrobe})).unwrap()).unwrap();
+        let mut o = Office::load(dir.clone());
+        assert_eq!(o.p.wardrobe.names["crew:s05"], "Mina");
+        assert_eq!(o.p.wardrobe.extra["decor"], json!(["lamp"]));
+        o.save();
+        let saved: Value = serde_json::from_slice(&std::fs::read(dir.join("office.json")).unwrap()).unwrap();
+        assert_eq!(saved["wardrobe"], wardrobe);
+        // A name change here leaves the newer fields alone.
+        assert_eq!(set_character_name(&mut o.p, "s01", Some("Jo")), Ok(true));
+        o.save();
+        let saved: Value = serde_json::from_slice(&std::fs::read(dir.join("office.json")).unwrap()).unwrap();
+        assert_eq!(saved["wardrobe"]["companions"], wardrobe["companions"]);
+        assert_eq!(saved["wardrobe"]["names"], json!({"crew:s05": "Mina", "s01": "Jo"}));
+        // Lenient names still: a bad entry is dropped, the unknown fields kept.
+        std::fs::write(dir.join("office.json"), r#"{"wardrobe":{"names":{"a":"Ann","b":7},"companions":{}}}"#).unwrap();
+        let o = Office::load(dir.clone());
+        assert_eq!(o.p.wardrobe.names.len(), 1);
+        assert_eq!(o.p.wardrobe.extra["companions"], json!({}));
         std::fs::remove_dir_all(dir).ok();
     }
 

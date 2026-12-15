@@ -20,7 +20,7 @@ Ids are stable: each character carries a pixel signature ("sig"). Re-importing a
 figures to the previous manifest by signature (then by file name for folders) so they keep their
 ids and names; new figures get new numbers; figures no longer present are marked retired and kept
 (people wearing them keep them); ids are never reused. The previous manifest and sheet are kept as
-.bak files. --migrate turns today's format-1 dev pack (src/characters/pack/) into the "crew"
+.bak files (older backups are removed only after a new import succeeds). --migrate turns today's format-1 dev pack (src/characters/pack/) into the "crew"
 collection with its ids and names unchanged.
 
 Standard library only: no Pillow or NumPy needed.
@@ -48,6 +48,9 @@ SIG_GRID = 8
 MATCH_LIMIT = 0.5  # mean difference per signature nibble (0-15) still counted as the same figure
 # (the same art cut by Pillow's Lanczos or by this script's area average differs by about 0.1)
 MAX_PIXELS = 60_000_000
+MAX_HEIGHT = 128     # the app rejects bodies taller than this
+MAX_ENTRIES = 300    # characters per collection the app reads, retired included
+MAX_ATLAS = 4096     # the app's limit on a sheet's width and height, in px
 
 
 class ImportError_(Exception):
@@ -463,7 +466,8 @@ def signature(body):
 
 
 def sig_distance(a, b):
-    """Mean difference per nibble between two signatures; infinity if they can't be the same figure."""
+    """Mean difference per nibble between two signatures; infinity unless both bodies have the same
+    width and height (a near match never pairs figures of different sizes)."""
     try:
         va, sa, ha = a.split(":")
         vb, sb, hb = b.split(":")
@@ -471,7 +475,7 @@ def sig_distance(a, b):
         wb, htb = map(int, sb.split("x"))
     except (ValueError, AttributeError):
         return float("inf")
-    if va != vb or len(ha) != len(hb) or abs(hta - htb) > 1 or abs(wa - wb) > max(2, wa // 10):
+    if va != vb or len(ha) != len(hb) or (wa, hta) != (wb, htb):
         return float("inf")
     return sum(abs(int(x, 16) - int(y, 16)) for x, y in zip(ha, hb)) / len(ha)
 
@@ -483,7 +487,8 @@ def id_number(cid):
 
 def match(new, prev_chars):
     """For each new figure ({"sig", "file"}), the previous character it is, or None: exact signature
-    first, then the same file name (folders), then the closest signature within MATCH_LIMIT."""
+    first, then the same file name (folders), then the closest signature of the same size within
+    MATCH_LIMIT. Returns (result, near), near mapping a figure's index to its near-match distance."""
     result = [None] * len(new)
     used = set()
     for i, n in enumerate(new):
@@ -498,12 +503,13 @@ def match(new, prev_chars):
     pairs = sorted((sig_distance(n["sig"], p.get("sig", "")), i, j)
                    for i, n in enumerate(new) if result[i] is None
                    for j, p in enumerate(prev_chars) if j not in used)
+    near = {}
     for d, i, j in pairs:
         if d > MATCH_LIMIT:
             break
         if result[i] is None and j not in used:
-            result[i] = j; used.add(j)
-    return result
+            result[i] = j; used.add(j); near[i] = d
+    return result, near
 
 
 def pretty(stem):
@@ -565,12 +571,27 @@ def load_manifest(folder):
     try:
         m = json.loads(f.read_text())
     except (OSError, ValueError):
-        fail(f"{f} can't be read; move it away or restore collection.json.bak.")
+        fail(f"{f} can't be read. {restore_hint(folder)}")
     if m.get("format") != 2:
         fail(f"{f} is not a format-2 manifest.")
     if not re.fullmatch(r"[A-Za-z0-9._-]+\.png", str(m.get("sheet", ""))):
         fail(f"{f} names an unexpected sheet file.")
     return m
+
+
+def restore_hint(folder):
+    """How to go back to the previous import, naming the exact backup files present."""
+    bak = folder / "collection.json.bak"
+    if not bak.exists():
+        return "There is no backup; move the collection folder away to start over."
+    try:
+        sheet = json.loads(bak.read_text()).get("sheet", "")
+    except (OSError, ValueError):
+        sheet = ""
+    if sheet and (folder / (sheet + ".bak")).exists():
+        return (f"To go back to the previous import, in {folder} rename collection.json.bak to "
+                f"collection.json and {sheet}.bak to {sheet}.")
+    return f"To go back to the previous import, in {folder} rename collection.json.bak to collection.json."
 
 
 def same(a, b):
@@ -579,15 +600,34 @@ def same(a, b):
 
 
 def save(folder, manifest, sheet_data, prev):
+    """Writes the new sheet, then swaps in the new manifest in one step. Older backups are deleted
+    only after that has succeeded; then the previous manifest and sheet become the .bak files.
+    Returns the backup file names."""
     folder.mkdir(parents=True, exist_ok=True)
+    write_atomic(folder / manifest["sheet"], sheet_data)
+    man_tmp = folder / ".collection.json.tmp"
+    man_tmp.write_bytes((json.dumps(manifest, indent=1) + "\n").encode())
+    bak_tmp = folder / ".collection.json.bak.tmp"
+    if prev:
+        bak_tmp.write_bytes((folder / "collection.json").read_bytes())
+    os.replace(man_tmp, folder / "collection.json")  # the new collection is in place from here
+    if not prev:
+        return []
     for old in folder.glob("*.bak"):
         old.unlink()
-    write_atomic(folder / manifest["sheet"], sheet_data)
-    if prev:
-        (folder / "collection.json.bak").write_bytes((folder / "collection.json").read_bytes())
-    write_atomic(folder / "collection.json", (json.dumps(manifest, indent=1) + "\n").encode())
-    if prev and prev["sheet"] != manifest["sheet"] and (folder / prev["sheet"]).exists():
+    os.replace(bak_tmp, folder / "collection.json.bak")
+    backups = ["collection.json.bak"]
+    if prev["sheet"] != manifest["sheet"] and (folder / prev["sheet"]).exists():
         os.replace(folder / prev["sheet"], folder / (prev["sheet"] + ".bak"))
+        backups.append(prev["sheet"] + ".bak")
+    return backups
+
+
+def check_entries(n, retired):
+    if n > MAX_ENTRIES:
+        fail(f"This collection would hold {n} characters ({retired} of them retired); the app reads at "
+             f"most {MAX_ENTRIES} per collection, retired ones included. Split the art into another "
+             "collection (a new --collection id).")
 
 
 # ---------------------------------------------------------------------------------------------
@@ -595,12 +635,21 @@ def save(folder, manifest, sheet_data, prev):
 
 
 def build_atlas(cells, height):
+    """Lays the cells out in rows of 8 (more columns if that would make the sheet taller than
+    MAX_ATLAS); refuses if they can't fit in MAX_ATLAS x MAX_ATLAS."""
+    n = len(cells)
     cw = max(max(b.w, f.w) for b, f in cells)
     ch = height + max(f.h for _, f in cells)
-    atlas = Img(COLS * cw, ((len(cells) + COLS - 1) // COLS) * ch)
+    max_rows, max_cols = MAX_ATLAS // ch, MAX_ATLAS // cw
+    cols = min(max(COLS, -(-n // max(1, max_rows))), max(1, max_cols))
+    rows = -(-n // cols)
+    if cols * cw > MAX_ATLAS or rows * ch > MAX_ATLAS:
+        fail(f"{n} characters of up to {cw} x {ch} px don't fit on one {MAX_ATLAS} x {MAX_ATLAS} px sheet. "
+             "Use a smaller --height, or split the art into another collection.")
+    atlas = Img(cols * cw, rows * ch)
     rects = []
     for i, (body, face) in enumerate(cells):
-        x, y = (i % COLS) * cw, (i // COLS) * ch
+        x, y = (i % cols) * cw, (i // cols) * ch
         atlas.paste(body, x, y)
         atlas.paste(face, x, y + height)
         rects.append(([x, y, body.w, body.h], [x, y + height, face.w, face.h]))
@@ -640,14 +689,16 @@ def do_import(args, log):
             old_sheet = read_png(folder / prev["sheet"])
         except (OSError, ImportError_):
             old_sheet = None
-    result = match(found, prev_chars)
+    result, near = match(found, prev_chars)
     next_n = max([id_number(c["id"]) for c in prev_chars] + [0]) + 1
-    entries, kept, added, restored = [], [], [], []
-    for f, j in zip(found, result):
+    entries, kept, added, restored, near_log = [], [], [], [], []
+    for i, (f, j) in enumerate(zip(found, result)):
         if j is not None:
             p = prev_chars[j]
             (restored if p.get("retired") else kept).append(p["id"])
             e = {"id": p["id"], "name": p["name"]}
+            if i in near:
+                near_log.append(f"{p['id']} (distance {near[i]:.2f})")
         else:
             n = next_n
             next_n += 1
@@ -666,7 +717,7 @@ def do_import(args, log):
             continue
         if old_sheet is None:
             fail(f"The previous sheet {prev['sheet']} can't be read, so characters that are no longer in "
-                 "the input can't be kept. Restore it, or move the old collection folder away.")
+                 f"the input can't be kept. {restore_hint(folder)}")
         bx, by, bw, bh = p["body"]
         qx, qy, qw, qh = p["portrait"]
         if not p.get("retired"):
@@ -676,6 +727,7 @@ def do_import(args, log):
         e["_cell"] = (old_sheet.crop(bx, by, bw, bh), old_sheet.crop(qx, qy, qw, qh))
         entries.append(e)
     entries.sort(key=lambda e: (id_number(e["id"]), e["id"]))
+    check_entries(len(entries), sum(1 for e in entries if e["retired"]))
 
     atlas, rects = build_atlas([e.pop("_cell") for e in entries], height)
     chars = []
@@ -703,14 +755,18 @@ def do_import(args, log):
         log(f"  back: {' '.join(restored)}")
     if retired:
         log(f"  retired: {' '.join(retired)}")
+    for line in near_log:
+        log(f"  near match (art changed slightly, kept the id): {line}")
     if same(prev, manifest):
         log(f"  unchanged: nothing written to {folder}")
         return manifest
     if args.dry_run:
         log(f"  dry run: nothing written (would write {folder})")
         return manifest
-    save(folder, manifest, png_bytes(atlas), prev)
+    backups = save(folder, manifest, png_bytes(atlas), prev)
     log(f"  written to {folder}")
+    if backups:
+        log(f"  previous import kept as {' and '.join(backups)}. {restore_hint(folder)}")
     return manifest
 
 
@@ -728,6 +784,9 @@ def do_migrate(args, log):
     folder = check_out(Path(args.out).expanduser() / coll, forbidden=[pack])
     sheet_data = src_sheet.read_bytes()
     sheet = read_png(src_sheet)
+    if sheet.w > MAX_ATLAS or sheet.h > MAX_ATLAS:
+        fail(f"{src_sheet} is larger than {MAX_ATLAS} x {MAX_ATLAS} px, which the app can't read.")
+    check_entries(len(legacy["characters"]), 0)
     chars, seen, overrun = [], set(), []
     for c in legacy["characters"]:
         bx, by, bw, bh = c["body"]
@@ -781,13 +840,13 @@ def main(argv=None, log=print):
     ap.add_argument("--provenance", choices=["imported", "original"], help="default: imported")
     ap.add_argument("--licence", "--license", dest="licence", help="required for imported collections")
     ap.add_argument("--source", help="where the art came from (free text)")
-    ap.add_argument("--height", type=int, help="each character's height in the office, in art pixels (default 40)")
+    ap.add_argument("--height", type=int, help="each character's height in the office, in art pixels (default 40, at most 128)")
     ap.add_argument("--migrate", action="store_true", help="turn the format-1 dev pack into the 'crew' collection")
     ap.add_argument("--pack", default=str(LEGACY_PACK), help="the format-1 pack for --migrate")
     ap.add_argument("--dry-run", action="store_true", help="report what would change; write nothing")
     args = ap.parse_args(argv)
-    if args.height is not None and not 8 <= args.height <= 256:
-        ap.error("--height must be between 8 and 256")
+    if args.height is not None and not 8 <= args.height <= MAX_HEIGHT:
+        ap.error(f"--height must be between 8 and {MAX_HEIGHT} (the app's limit)")
     try:
         if args.migrate:
             return do_migrate(args, log)

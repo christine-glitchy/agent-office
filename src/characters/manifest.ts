@@ -58,7 +58,11 @@ export type Parsed = { ok: true; collection: Collection; warnings: string[] } | 
 const ID = /^[a-z0-9-]{1,32}$/;
 const LOCAL = /^[A-Za-z0-9_-]{1,32}$/;
 /** Caps, so a broken or hostile manifest can't make the office build huge canvases. */
+/** Characters a collection may offer (retired ones don't count, so a long-lived collection that has
+ * retired many over re-imports isn't refused)... */
 export const MAX_CHARACTERS = 300;
+/** ...and entries its manifest may list at all, retired included. */
+export const MAX_ENTRIES = 5000;
 export const MAX_FIGURE = 128;
 export const MAX_SHEET = 4096;
 /** The collection a format-1 pack becomes. */
@@ -118,7 +122,7 @@ export function parsePack(raw: RawPack): Parsed {
   } else return { ok: false, error: `format ${String(format)} isn't one this version reads` };
 
   if (!Array.isArray(m.characters)) return { ok: false, error: `${c.id}: no characters list` };
-  if (m.characters.length > MAX_CHARACTERS) return { ok: false, error: `${c.id}: more than ${MAX_CHARACTERS} characters` };
+  if (m.characters.length > MAX_ENTRIES) return { ok: false, error: `${c.id}: more than ${MAX_ENTRIES} characters listed` };
   const seen = new Set<string>();
   const characters: Character[] = [];
   m.characters.forEach((ch: unknown, i: number) => {
@@ -147,6 +151,7 @@ export function parsePack(raw: RawPack): Parsed {
     });
   });
   if (!characters.length) return { ok: false, error: `${c.id}: no usable characters` };
+  if (characters.filter((x) => !x.retired).length > MAX_CHARACTERS) return { ok: false, error: `${c.id}: more than ${MAX_CHARACTERS} characters` };
   return { ok: true, collection: { ...c, characters }, warnings };
 }
 
@@ -162,32 +167,48 @@ export interface Index {
   collections: Collection[];
   /** Every id a character answers to (bare and namespaced for the legacy collection). */
   byId: Map<string, Character>;
-  /** Collection id → its sheets' URLs. */
-  sheets: Map<string, Record<string, string>>;
   errors: string[];
   warnings: string[];
 }
 
-/** Reads every pack and indexes their characters. Collections are ordered by id; a second
- * collection with the same id, or a second legacy one, is set aside with a reason. */
-export function buildIndex(raw: RawPack[]): Index {
-  const out: Index = { collections: [], byId: new Map(), sheets: new Map(), errors: [], warnings: [] };
-  const parsed: { c: Collection; sheets: Record<string, string> }[] = [];
+/** A collection read from its manifest, with its sheets' URLs (dropped once they're decoded). */
+export interface ParsedPack {
+  collection: Collection;
+  sheets: Record<string, string>;
+}
+
+const byId = (a: ParsedPack, b: ParsedPack) => (a.collection.id < b.collection.id ? -1 : a.collection.id > b.collection.id ? 1 : 0);
+
+/** Step 1: reads every pack, in collection id order. A broken one, or a second with the same id, is
+ * set aside with a reason. */
+export function parseAll(raw: RawPack[]): { packs: ParsedPack[]; errors: string[]; warnings: string[] } {
+  const errors: string[] = [];
+  const warnings: string[] = [];
+  const packs: ParsedPack[] = [];
   for (const r of Array.isArray(raw) ? raw : []) {
     const p = parsePack(r);
-    if (!p.ok) out.errors.push(p.error);
+    if (!p.ok) errors.push(p.error);
     else {
-      out.warnings.push(...p.warnings);
-      parsed.push({ c: p.collection, sheets: r.sheets });
+      warnings.push(...p.warnings);
+      packs.push({ collection: p.collection, sheets: r.sheets });
     }
   }
-  parsed.sort((a, b) => (a.c.id < b.c.id ? -1 : a.c.id > b.c.id ? 1 : 0));
+  packs.sort(byId);
+  const seen = new Set<string>();
+  const out = packs.filter(({ collection: c }) => {
+    if (!seen.has(c.id)) return seen.add(c.id);
+    errors.push(`${c.id}: two collections have this id; only the first is used`);
+    return false;
+  });
+  return { packs: out, errors, warnings };
+}
+
+/** Step 2: indexes the collections that made it (in the app, the ones whose sheets decoded), so
+ * which one answers to bare ids is decided only among those. */
+export function indexCollections(cols: Collection[]): Index {
+  const out: Index = { collections: [], byId: new Map(), errors: [], warnings: [] };
   let legacy = false;
-  for (let { c, sheets } of parsed) {
-    if (out.sheets.has(c.id)) {
-      out.errors.push(`${c.id}: two collections have this id; only the first is used`);
-      continue;
-    }
+  for (let c of [...cols].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))) {
     if (c.legacyIds && legacy) {
       // Only one collection may answer to bare ids, or s01 would mean two characters.
       out.warnings.push(`${c.id}: only one collection can use bare ids; its ids are ${c.id}:…`);
@@ -195,13 +216,19 @@ export function buildIndex(raw: RawPack[]): Index {
     }
     legacy ||= c.legacyIds;
     out.collections.push(c);
-    out.sheets.set(c.id, sheets);
     for (const ch of c.characters) {
       out.byId.set(ch.fullId, ch);
       if (c.legacyIds) out.byId.set(ch.local, ch);
     }
   }
   return out;
+}
+
+/** Both steps, without decoding anything. */
+export function buildIndex(raw: RawPack[]): Index {
+  const p = parseAll(raw);
+  const i = indexCollections(p.packs.map((x) => x.collection));
+  return { ...i, errors: [...p.errors, ...i.errors], warnings: [...p.warnings, ...i.warnings] };
 }
 
 /** The characters that may be handed out to people without a look: from `autoAssign` collections,
@@ -211,3 +238,8 @@ export const handOutIds = (index: Pick<Index, "collections">) =>
 
 /** The characters the gallery offers in a collection: not retired, unless someone is wearing one. */
 export const offered = (c: Collection, worn: Set<string>) => c.characters.filter((ch) => !ch.retired || worn.has(ch.id));
+
+/** The longest name you can give a character, in characters (code points), as the backend counts. */
+export const NAME_MAX = 40;
+/** A name cut to NAME_MAX characters, never splitting a surrogate pair (an emoji) in two. */
+export const clipName = (t: string) => Array.from(t).slice(0, NAME_MAX).join("");

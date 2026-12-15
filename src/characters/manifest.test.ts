@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { type RawPack, buildIndex, clipRect, handOutIds, offered, parsePack } from "./manifest";
+import { MAX_CHARACTERS, NAME_MAX, type RawPack, buildIndex, clipName, clipRect, handOutIds, indexCollections, offered, parseAll, parsePack } from "./manifest";
 import { handOut } from "./looks";
 
 // Made-up manifests: rectangles only, no art.
@@ -163,5 +163,32 @@ describe("handing out from collections", () => {
   it("never changes a saved look, even one that can't be found", () => {
     const saved = { Wren: "gone:c01", Otto: "s02", "@you": "pals:c01" };
     expect(handOut(["Wren", "Otto", "@you"], saved, handOutIds(idx))).toEqual({});
+  });
+});
+
+describe("limits", () => {
+  it("doesn't count retired characters towards the cap", () => {
+    const many = (n: number, retired: number) => Array.from({ length: n }, (_, i) => ch(`c${i}`, { retired: i < retired }));
+    expect(parsePack(v2("pals", {}, many(MAX_CHARACTERS + 50, 50))).ok).toBe(true);
+    expect(parsePack(v2("pals", {}, many(MAX_CHARACTERS + 1, 0))).ok).toBe(false);
+  });
+
+  it("cuts names by characters, never splitting an emoji", () => {
+    const name = "🎤".repeat(NAME_MAX + 5);
+    const cut = clipName(name);
+    expect(Array.from(cut)).toHaveLength(NAME_MAX);
+    expect(cut).toBe("🎤".repeat(NAME_MAX));
+    expect(clipName("Night Shift")).toBe("Night Shift");
+  });
+});
+
+describe("indexing after decoding", () => {
+  it("gives bare ids to the next legacy collection if the first one's sheet failed", () => {
+    const { packs } = parseAll([format1, v2("zeta", { legacyIds: true }, [ch("s01")])]);
+    // crew's sheet failed to decode: only zeta is indexed.
+    const i = indexCollections(packs.filter((p) => p.collection.id !== "crew").map((p) => p.collection));
+    expect(i.byId.get("s01")?.collection).toBe("zeta");
+    expect(i.byId.get("s01")?.id).toBe("s01");
+    expect(i.warnings).toEqual([]);
   });
 });

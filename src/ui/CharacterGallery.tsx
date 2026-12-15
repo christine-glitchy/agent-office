@@ -6,7 +6,7 @@ import {
   type Collection,
   DRAWN,
   allCharacters,
-  charactersGeneration,
+  charactersVersion,
   collections,
   customName,
   displayName,
@@ -17,7 +17,7 @@ import {
   saveCharacterName,
   spriteFull,
 } from "../characters/registry";
-import { offered } from "../characters/manifest";
+import { clipName, offered } from "../characters/manifest";
 import { characterOf, portraitFor } from "../characters/looks";
 import { themeDef } from "../themes";
 import { STAFF, staffKey, staffWho } from "../game/staff";
@@ -27,7 +27,7 @@ type Person = { key: string; label: string; who: { name: string; role: string } 
 
 /** Where collections live. The importer writes there; the app only reads. */
 const PACKS_DIR = "~/Library/Application Support/com.raghav.agentoffice/characters/";
-const NAME_MAX = 40;
+
 
 /** Everyone in the office, by the key their look is saved under, then the agency staff. */
 function people(snap: Snapshot) {
@@ -55,7 +55,7 @@ function collectionTitle(c: Collection) {
 /** The character gallery: pick someone, then pick who they look like. */
 export function CharacterGallery({ snap, who, onClose }: { snap: Snapshot; who?: string; onClose: () => void }) {
   // Redraws when the collections are read again.
-  useSyncExternalStore(onCharacters, charactersGeneration);
+  useSyncExternalStore(onCharacters, charactersVersion);
   const list = useMemo(() => people(snap), [snap]);
   const [sel, setSel] = useState(who && list.some((p) => p.key === who) ? who : "@you");
   const [error, setError] = useState<string | null>(null);
@@ -116,7 +116,7 @@ export function CharacterGallery({ snap, who, onClose }: { snap: Snapshot; who?:
 
   const rename = async (c: Character, text: string) => {
     setEditing(null);
-    const name = text.trim().slice(0, NAME_MAX);
+    const name = clipName(text.trim());
     // An empty name, or the file's own, goes back to the file's.
     const next = !name || name === c.name ? null : name;
     if (next === customName(c) && !(c.fullId in named)) return;
@@ -155,10 +155,9 @@ export function CharacterGallery({ snap, who, onClose }: { snap: Snapshot; who?:
             className="chars-rename"
             autoFocus
             value={editing.text}
-            maxLength={NAME_MAX}
             placeholder={c.name}
             aria-label={`New name for ${name}. Enter saves, Escape cancels, empty goes back to ${c.name}.`}
-            onChange={(e) => setEditing({ id: c.fullId, text: e.target.value })}
+            onChange={(e) => setEditing({ id: c.fullId, text: clipName(e.target.value) })}
             onKeyDown={(e) => {
               if (e.key === "Enter") {
                 e.preventDefault();
@@ -268,7 +267,7 @@ export function CharacterGallery({ snap, who, onClose }: { snap: Snapshot; who?:
           <b>No character collections found</b>
           <p className="quiet">
             Collections live on this Mac, in <code>{PACKS_DIR}</code>, one folder each. Cut your own sprite sheet into one with{" "}
-            <code>python3 scripts/import-characters.py "sheet.png" --collection my-crew</code>, then press Reload collections. They never go
+            <code>python3 scripts/import-characters.py "sheet.png" --collection my-crew --licence "…"</code>, then press Reload collections (an imported collection needs a note on its licence). They never go
             into the app or the repo.
           </p>
           <p className="quiet">Everyone keeps the look you picked for them: it comes back as soon as its collection does.</p>
