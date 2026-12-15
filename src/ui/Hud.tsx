@@ -2,6 +2,7 @@ import { useLayoutEffect, useRef, useState } from "react";
 import { ACHIEVEMENTS, earnedCount } from "../game/achievements";
 import { Agent, CosRequest, Room, Snapshot, api, areaColor, isBusy, needsSetup, needsYou } from "../api";
 import { Portrait } from "./Dialog";
+import { EmptyState } from "./EmptyState";
 import { DEPTS, type Dept, deptDef, deptsFor } from "../campus/departments";
 import { themeDef } from "../themes";
 import { UsageButton, UsagePanel } from "./Usage";
@@ -154,6 +155,11 @@ function Team({ snap, onOpenAgent, onAddRoom }: { snap: Snapshot; onOpenAgent: (
   };
   return (
     <aside className="team" aria-label="Team">
+      {rooms.length === 0 && (
+        <EmptyState kind="team" tone="glass">
+          No studios yet. Add a room and hire your first agent there.
+        </EmptyState>
+      )}
       {rooms.map((room, i) => {
         const building = campus && (i === 0 || depts.get(rooms[i - 1].id) !== depts.get(room.id)) ? deptDef(depts.get(room.id)!).name : null;
         const people = snap.agents.filter((a) => a.role === "worker" && a.roomId === room.id);

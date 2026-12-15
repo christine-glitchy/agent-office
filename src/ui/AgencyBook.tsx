@@ -1,6 +1,7 @@
 import { GameView } from "../api";
 import { type Achievement, CITIES, FIRSTS, STOPS, STOP_INFO, TOUR } from "../game/achievements";
 import { Dialog } from "./Dialog";
+import { EmptyState } from "./EmptyState";
 
 const day = (ms: number) => new Date(ms).toLocaleDateString([], { day: "numeric", month: "short", year: "numeric" });
 
@@ -27,6 +28,7 @@ export function AgencyBook({ game, city, onClose }: { game: GameView; city: stri
   return (
     <Dialog
       label="Agency Book"
+      ornament="star"
       onClose={onClose}
       head={
         <span className="portrait t-empty" style={{ width: 52, height: 52 }} aria-hidden="true">
@@ -54,6 +56,7 @@ export function AgencyBook({ game, city, onClose }: { game: GameView; city: stri
     >
       <section className="setting" aria-labelledby="book-firsts">
         <h3 id="book-firsts">Agency Firsts</h3>
+        {firsts === 0 && <EmptyState kind="book">No Firsts yet: they arrive as you and your agents work.</EmptyState>}
         <ul className="book-list">
           {FIRSTS.map((a) => (
             <Item key={a.id} a={a} at={game.milestones[a.id]} />
@@ -93,7 +96,7 @@ export function AgencyBook({ game, city, onClose }: { game: GameView; city: stri
                           <span className="sr-only">Performed</span>
                         </td>
                       ) : (
-                        <td key={s}>
+                        <td key={s} className="open">
                           <span aria-hidden="true">·</span>
                           <span className="sr-only">Not yet</span>
                         </td>

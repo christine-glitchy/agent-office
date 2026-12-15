@@ -311,7 +311,8 @@ export function campusLayout(rooms: Room[], counts: Map<string, number>, depts: 
         fill(rx0 + 1, dy, rx0 + 2, dy, T.DOOR, z);
         FURNISH[d](at, p.w);
         amenities.push({ dept: d, x0: rx0, y0: ry0, x1: rx1, y1: ry1 });
-        signs.push({ x: rx0 + 3.3, y: dy + 0.05, text: AMENITY[d].name, align: "left" });
+        // Its name on a plate over the doorway (C4), drawn by the world.
+        signs.push({ x: rx0 + 2, y: dy, text: AMENITY[d].name, align: "center" });
         continue;
       }
       // A studio's door opens between its first two desks.
@@ -324,8 +325,8 @@ export function campusLayout(rooms: Room[], counts: Map<string, number>, depts: 
       }
       const slots = [];
       for (let k = 0; k < Math.max(COLS, p.desks); k++) slots.push({ x: rx0 + 2 + k * PITCH, y: ry0 + 2 });
-      // Its name on the wall by its door, where you walk past it.
-      out.push({ room: p.room!, side: upper ? "top" : "bottom", x0: rx0, x1: rx1, y0: ry0, y1: ry1, slots, rug: out.length % 8, sign: { x: rx0 + 6.3, y: dy + 0.05, align: "left" } });
+      // Its name on a plate over the doorway (C4), where you walk in.
+      out.push({ room: p.room!, side: upper ? "top" : "bottom", x0: rx0, x1: rx1, y0: ry0, y1: ry1, slots, rug: out.length % 8, sign: { x: rx0 + 5, y: dy, align: "center" } });
       const look = STUDIO[d];
       at(look.wall, 8, 0, 2, 1, false);
       at(look.top, p.w - 2, 1);
@@ -469,7 +470,9 @@ export function campusLayout(rooms: Room[], counts: Map<string, number>, depts: 
     at("spotlight", tc + 5, 1);
     at("speaker", tc - 6, 3);
     at("speaker", tc + 5, 3);
-    for (const x of [tc - 5, tc - 2, tc + 1, tc + 4]) at("bench", x, 4, 2);
+    // A crescent-moon bench at the left end of the front row, the rest plain benches.
+    at("moon-bench", tc - 5, 4, 2, 1);
+    for (const x of [tc - 2, tc + 1, tc + 4]) at("bench", x, 4, 2);
     // Pose under the arch (walk right through it) or inside the frame.
     if (at("photo-arch", tc - 13, 2, 3, 1, false)) {
       at("standee", tc - 13, 2);

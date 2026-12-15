@@ -240,7 +240,7 @@ const snap: Snapshot = {
   briefingBusy: false,
   // A screen left by an agent no longer in the office; a kit example stands in for it.
   game,
-  earlierScreens: [{ path: "examples/dashboard", title: "Dark mode tokens", updatedAt: Date.now() - 26 * 3_600_000, agent: "Hugo", room: "web-app" }],
+  earlierScreens: params.get("empty") !== null ? [] : [{ path: "examples/dashboard", title: "Dark mode tokens", updatedAt: Date.now() - 26 * 3_600_000, agent: "Hugo", room: "web-app" }],
   saved: [
     { id: "0b86e6b1-4542-4adc-a368-bcbfed609610", name: "Ring article edit", roomId: "room-0", savedAt: Date.now() - 3 * 3_600_000, open: false },
   ],

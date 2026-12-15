@@ -6,16 +6,16 @@ import { FIT, Layout, PITCH, RoomBox, ZOOM_LEVELS, fitScale, layoutOffice, zoomS
 import { themeDef } from "../themes";
 import { STATUS } from "../themes/status";
 import { type Dept, deptDef, deptsFor } from "../campus/departments";
-import { campusLayout } from "../campus/layout";
+import { AMENITY, campusLayout } from "../campus/layout";
 import { pixelText } from "../campus/font";
 import { characterOf, framesFor, helperFrames as dressHelper, helperLookId, lookId } from "../characters/looks";
 import { STAFF, HELPERS_SHOWN, type StaffId, type StaffPlacement, isStaff, kindLabel, staffAtDesks, staffDef, staffSpots, staffWho } from "../game/staff";
 import { frameTop } from "../characters/registry";
 import { NavGrid, navFor } from "./nav";
-import { bulbGlow, lampGlow, musicNote, skyArt, spotlightBeam, tourMark, trophyCaseArt } from "../campus/art";
+import { bulbGlow, garlandStar, lampGlow, musicNote, plateColours, skyArt, spotlightBeam, tourMark, trophyCaseArt } from "../campus/art";
 import { type AreaId, FIRSTS, STOP_INFO, type StopId, TOUR, earnedCount, isCity, stopsDone } from "../game/achievements";
 import { type PerformSpot, areaAt, caseSpot, performSpots, trophyCases } from "../game/stops";
-import { Dir, Frames, SCREEN, TILE, chairSprite, currentTheme, deskSprite, floorLayer, outlined, propSprite, scene } from "./art";
+import { Dir, Frames, P, SCREEN, TILE, chairSprite, currentTheme, deskSprite, floorLayer, outlined, propSprite, scene } from "./art";
 
 export type Focus =
   | { kind: "agent"; id: string; name: string }
@@ -128,6 +128,8 @@ let furnished = currentTheme();
 /** The top and bottom bars over the world, in CSS px: the map fits between them. */
 const BARS = { top: 40, bottom: 64 };
 const FONT = "'Archivo Variable', -apple-system, sans-serif";
+/** Names of the buildings' own spaces (Vocal Booths and the like), which hang on plates. */
+const AMENITY_NAMES = new Set(Object.values(AMENITY).map((a) => a.name));
 
 /** The activity wall's three counts, in the shared status colours. */
 const WALL_KINDS = [
@@ -212,6 +214,8 @@ export class World {
   private lampSpots: { x: number; y: number }[] = [];
   /** Each string-light bulb, in art pixels, and its index along its string (for the twinkle). */
   private bulbs: { x: number; y: number; k: number }[] = [];
+  /** A garland of stars between the photo arch and the stage (C6): the string's pixels and each star's centre. */
+  private garland: { string: number[]; stars: { x: number; y: number }[] } | null = null;
   /** The agency game, as the last snapshot had it. */
   private game: GameView | null = null;
   /** Where to perform at each tour stop, and the lobby's trophy cases (Firsts, then Tour). */
@@ -407,7 +411,8 @@ export class World {
       const p = at(t);
       g.fillRect(Math.round(p.x), Math.round(p.y), 1, 1);
     }
-    const colors = ["#fff1b8", "#ffc2de", "#c6def3", "#d9f2c4"];
+    // Warm white, pink and two of the theme's own colours: no status blue or green up here.
+    const colors = ["#fff1b8", "#ffc2de", P.lampShade[1], P.rugs[0]];
     const n = Math.max(2, Math.floor((x1 - x0) / 9));
     for (let k = 1; k < n; k++) {
       const p = at(k / n);
@@ -692,6 +697,27 @@ export class World {
       const sag = Math.min(10, (x1 - x0) / 10);
       const n = Math.max(2, Math.floor((x1 - x0) / 9));
       for (let k = 1; k < n; k++) this.bulbs.push({ x: Math.round(x0 + ((x1 - x0) * k) / n), y: Math.round(y + Math.sin((Math.PI * k) / n) * sag) + 2, k });
+    }
+    this.garland = null;
+    const arch = look.props.find((p) => p.kind === "photo-arch");
+    const stage = look.props.find((p) => p.kind === "stage");
+    if (l.campus && arch && stage) {
+      const top = (p: typeof arch) => (p.y + p.h) * TILE - (propSprite(p.kind)?.img.height ?? TILE) + 1;
+      const [x0, y0] = [(arch.x + arch.w - l.ox) * TILE - 3, top(arch) + 3];
+      const [x1, y1] = [(stage.x - l.ox) * TILE + 3, top(stage) + 3];
+      if (x1 - x0 > 24) {
+        const sag = Math.min(12, (x1 - x0) / 8);
+        const at = (t: number) => ({ x: Math.round(x0 + (x1 - x0) * t), y: Math.round(y0 + (y1 - y0) * t + Math.sin(Math.PI * t) * sag) });
+        const string: number[] = [];
+        for (let x = 0; x <= x1 - x0; x++) {
+          const p = at(x / (x1 - x0));
+          string.push(p.x, p.y);
+        }
+        const n = Math.max(2, Math.round((x1 - x0) / 14));
+        const stars = [];
+        for (let k = 1; k < n; k++) stars.push(at(k / n));
+        this.garland = { string, stars };
+      }
     }
     for (const r of this.residents.values()) this.settle(r, true);
     if (this.first || !nav.walkable(this.player.x, this.player.y)) {
@@ -1209,6 +1235,16 @@ export class World {
     for (const d of list) d.f();
     // String lights overhead, over everyone.
     for (const ln of l.lights ?? []) this.stringLights(g, wx(ln.x0) + 8, wx(ln.x1) + 8, (ln.y + 1) * TILE - 41, now);
+    // The star garland: still, whatever the motion setting.
+    if (this.garland) {
+      const { string, stars } = this.garland;
+      g.fillStyle = "#3a3446";
+      for (let k = 0; k < string.length; k += 2) g.fillRect(string[k], string[k + 1], 1, 1);
+      const star = garlandStar();
+      const hw = star.width >> 1;
+      const hh = star.height >> 1;
+      for (const p of stars) g.drawImage(star, p.x - hw, p.y - hh + 1);
+    }
     if (this.show) this.showLights(g, Math.round(wx(this.player.x)), Math.round(this.player.y * TILE), now);
 
     // Screen-space labels on top, at full resolution.
@@ -1216,10 +1252,18 @@ export class World {
     const sx = (x: number) => (wx(x) * s + tx) / this.dpr;
     const sy = (y: number) => (y * TILE * s + ty) / this.dpr;
     // Each room's name hangs on the wall beside its door, where you walk past it.
-    for (const rb of l.rooms)
-      this.plaque(g, sx(rb.sign.x), sy(rb.sign.y), rb.vacant ? (l.campus ? rb.room.name : "+ Add a room") : rb.room.name, this.waitingRooms.has(rb.room.id), rb.vacant, rb.sign.align);
-    // The campus's open spaces wear their names in the theme's colour.
-    for (const sg of this.signs) this.plaque(g, sx(sg.x), sy(sg.y), sg.text, false, false, sg.align ?? "center", scene().cosTag);
+    // On the campus a studio's name is on a plate over its doorway, unless it needs you: then it
+    // keeps its red tag, since plates never carry status.
+    for (const rb of l.rooms) {
+      const flag = this.waitingRooms.has(rb.room.id);
+      if (l.campus && !rb.vacant && !flag) this.plate(g, sx(rb.sign.x), sy(rb.sign.y), rb.room.name);
+      else this.plaque(g, sx(rb.sign.x), sy(rb.sign.y), rb.vacant ? (l.campus ? rb.room.name : "+ Add a room") : rb.room.name, flag, rb.vacant, rb.sign.align);
+    }
+    // Each building's own space has a plate over its door too; buildings and the open spaces wear
+    // their names on pills in the theme's colour.
+    for (const sg of this.signs)
+      if (l.campus && AMENITY_NAMES.has(sg.text)) this.plate(g, sx(sg.x), sy(sg.y), sg.text);
+      else this.plaque(g, sx(sg.x), sy(sg.y), sg.text, false, false, sg.align ?? "center", scene().cosTag);
     // Helpers' and staff's tags first, so an agent's own tag is drawn over a neighbour's.
     // (Not in Summer's dream house, whose helpers stay the untagged dogs they always were.)
     if (!this.compact() && l.campus) for (const t of helperTags) this.nameTag(g, sx(t.x), t.above ? sy(t.y) - t.above * z - 15 : sy(t.y) + 3, t.text, "rgba(28,26,36,0.55)", null, true);
@@ -1367,6 +1411,37 @@ export class World {
       g.fillStyle = "rgba(255,255,255,0.08)";
       g.fillRect(x + 1, y + 1, 3, 1);
     }
+  }
+
+  /** A name plate mounted over a doorway (C4): pearl or brass by theme, centred on (x, y) at the
+   * top of the door row. Compact, it shortens to fit the doorway's bay. */
+  private plate(g: CanvasRenderingContext2D, x: number, y: number, text: string) {
+    const z = this.scale() / this.dpr;
+    const compact = this.compact();
+    const size = compact ? 8.5 : Math.round(Math.min(14, Math.max(11, 5.5 * z)));
+    g.font = `650 ${size}px ${FONT}`;
+    let t = text;
+    const max = compact ? 4.5 * TILE * z : Infinity;
+    if (g.measureText(t).width > max) {
+      while (t.length > 3 && g.measureText(t + "…").width > max) t = t.slice(0, -1);
+      t = t.trimEnd() + "…";
+    }
+    const w = Math.round(g.measureText(t).width + size * 1.1);
+    const h = Math.round(size + (compact ? 5 : 7));
+    const left = Math.round(x - w / 2);
+    const top = Math.round(y - h * 0.35);
+    const { plate, plateEdge, plateInk } = plateColours();
+    g.fillStyle = plateEdge;
+    this.round(g, left, top, w, h + 1, 3);
+    g.fill();
+    g.fillStyle = plate;
+    this.round(g, left + 1, top + 1, w - 2, h - 2, 2);
+    g.fill();
+    g.fillStyle = plateInk;
+    g.textAlign = "center";
+    g.textBaseline = "middle";
+    g.fillText(t, left + w / 2, top + h / 2 + 0.5);
+    g.textAlign = "left";
   }
 
   /** A small sign beside a door. */

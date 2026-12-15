@@ -145,6 +145,11 @@
   --shadow-float: 0 var(--press) 0 var(--depth), 0 12px 28px color-mix(in srgb, var(--ink) 16%, transparent);
   --shadow-pop: var(--pop);
   --glass-ring: inset 0 0 0 1px var(--glass-hi);
+  /* Dialogs (P5): the light scrim behind them, and the head's wash (paper with a faint accent). */
+  --scrim: color-mix(in srgb, var(--ink) 15%, transparent);
+  --head-wash: color-mix(in srgb, var(--accent) 7%, var(--paper));
+  /* The HUD's glass: a faint sheen from the top. */
+  --glass-sheen: linear-gradient(to bottom, color-mix(in srgb, var(--glass-hi) 50%, transparent), transparent 75%);
 }
 
 * {

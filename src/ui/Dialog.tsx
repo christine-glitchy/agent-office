@@ -1,5 +1,6 @@
 import { ReactNode, useEffect, useRef } from "react";
 import { portraitFor } from "../characters/looks";
+import { type OrnamentKind, ornamentUrl } from "./pixelArt";
 
 export function Portrait({ who, size = 28, tone }: { who: { name: string; role: string }; size?: number; tone?: string }) {
   return (
@@ -9,7 +10,19 @@ export function Portrait({ who, size = 28, tone }: { who: { name: string; role: 
   );
 }
 
-/** The card you get when you talk to someone: a game-style dialog anchored to the bottom. */
+/** The light, theme-tinted scrim behind every dialog, so the HUD steps back. It never takes a
+ * click: the world and the HUD behind it work as before. */
+export function Scrim() {
+  return <div className="scrim" aria-hidden="true" />;
+}
+
+/** The theme's small pixel ornament (or the one asked for), for a dialog's head. */
+export function Ornament({ kind }: { kind?: OrnamentKind }) {
+  const src = ornamentUrl(kind);
+  return src ? <img className="dialog-ornament" src={src} alt="" width={22} height={22} draggable={false} /> : null;
+}
+
+/** The card you get when you talk to someone: a game-style dialog, every one in the same place. */
 export function Dialog({
   label,
   wide,
@@ -19,6 +32,7 @@ export function Dialog({
   onClose,
   children,
   footer,
+  ornament,
 }: {
   label: string;
   /** Room for a screen: nearly the whole window. */
@@ -29,6 +43,8 @@ export function Dialog({
   onClose: () => void;
   children: ReactNode;
   footer?: ReactNode;
+  /** The head's ornament; the theme's own by default. */
+  ornament?: OrnamentKind;
 }) {
   const ref = useRef<HTMLElement>(null);
   useEffect(() => {
@@ -45,13 +61,16 @@ export function Dialog({
   }, [onClose]);
 
   return (
-    <section className={wide ? "dialog wide" : "dialog"} role="dialog" aria-label={label} ref={ref}>
+    <>
+      <Scrim />
+      <section className={wide ? "dialog wide" : "dialog"} role="dialog" aria-label={label} ref={ref}>
       <header className="dialog-head">
         {head}
         <div className="dialog-title">
           <h2>{title}</h2>
           {sub && <p>{sub}</p>}
         </div>
+        <Ornament kind={ornament} />
         <button className="close" onClick={onClose} aria-label="Close">
           <svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true">
             <path d="M2 2l8 8M10 2l-8 8" />
@@ -60,6 +79,7 @@ export function Dialog({
       </header>
       <div className="dialog-body">{children}</div>
       {footer && <footer className="dialog-foot">{footer}</footer>}
-    </section>
+      </section>
+    </>
   );
 }

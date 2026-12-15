@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Agent, Screen, Snapshot, ago, needsYou, screenSrc } from "../api";
-import { Dialog, Portrait } from "./Dialog";
+import { Dialog, Ornament, Portrait, Scrim } from "./Dialog";
+import { EmptyState } from "./EmptyState";
 import { ScreenView } from "./ScreenView";
 
 /** A screen with whoever built it, if they're still in the office. */
@@ -80,12 +81,15 @@ export function ScreensView({
   );
 
   return (
+    <>
+    <Scrim />
     <section className="screens-view" role="dialog" aria-label="Screens">
       <header className="screens-head">
         <div>
           <h2>Screens</h2>
           <p className="quiet">What each agent built for its work, the ones that need you first. Click one to open it.</p>
         </div>
+        <Ornament />
         <button className="close" onClick={onClose} aria-label="Close">
           <svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true">
             <path d="M2 2l8 8M10 2l-8 8" />
@@ -94,9 +98,9 @@ export function ScreensView({
       </header>
       <div className="screens-body">
         {current.length === 0 && earlier.length === 0 ? (
-          <p className="quiet">
+          <EmptyState kind="screens">
             No screens yet. Agents build one when their work is easier to see than to read: a decision, a dashboard, a draft.
-          </p>
+          </EmptyState>
         ) : (
           <>
             {current.length > 0 && (
@@ -120,6 +124,7 @@ export function ScreensView({
         )}
       </div>
     </section>
+    </>
   );
 }
 

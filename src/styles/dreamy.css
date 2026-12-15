@@ -1,0 +1,165 @@
+/* ---- P5: dreamy dialogs and panels ----------------------------------------------------------
+   Paper stays opaque; each dialog wears its theme in the head's wash and a small pixel ornament.
+   Every dialog sits in the same place, over a light theme-tinted scrim that never takes a click. */
+
+.scrim {
+  position: absolute;
+  inset: 0;
+  z-index: 7;
+  background: var(--scrim);
+  pointer-events: none;
+  animation: fade var(--dur) ease-out;
+}
+
+@keyframes fade {
+  from {
+    opacity: 0;
+  }
+}
+
+/* One place for every dialog: centred in the space under the top bar, a little above the middle. */
+.dialog {
+  top: calc(50% + 20px);
+  bottom: auto;
+  transform: translate(-50%, -54%);
+  animation: rise var(--dur) var(--ease-soft);
+}
+
+.screens-view {
+  inset: auto;
+}
+
+.dialog.wide,
+.screens-view {
+  top: calc(50% + 20px);
+  transform: translate(-50%, -50%);
+}
+
+.screens-view {
+  left: 50%;
+  width: min(1180px, calc(100% - 28px));
+  height: calc(100% - 84px);
+}
+
+/* The head: paper washed with a faint accent from the top, the ornament beside the close button. */
+.dialog-head,
+.screens-head {
+  background: linear-gradient(to bottom, var(--head-wash), var(--paper));
+  border-radius: calc(var(--r-lg) - 2px) calc(var(--r-lg) - 2px) 0 0;
+}
+
+.dialog-ornament {
+  flex: none;
+  align-self: flex-start;
+  margin-top: var(--s-2);
+  image-rendering: pixelated;
+  pointer-events: none;
+}
+
+.dialog-ornament + .close {
+  margin-left: calc(var(--s-3) * -1);
+}
+
+/* Titles in Archivo's wide width, like the wordmark. */
+.dialog-title h2,
+.screens-head h2,
+.notice h2 {
+  font-stretch: 125%;
+  font-weight: var(--w-bold);
+  letter-spacing: 0;
+}
+
+/* The HUD's glass: a faint sheen from the top instead of a flat fill. */
+.hud-top,
+.waiting,
+.handoff-btn,
+.zoom,
+.prompt,
+.hint,
+.toast,
+.error-chip,
+.team,
+.usage-panel {
+  background-image: var(--glass-sheen);
+}
+
+.toast {
+  animation: rise var(--dur) var(--ease-soft);
+}
+
+/* ---- empty, loading and error states --------------------------------------------------------- */
+
+.empty-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--s-3);
+  padding: var(--s-5) var(--s-4);
+  text-align: center;
+  color: var(--ink-2);
+}
+
+.empty-state img {
+  image-rendering: pixelated;
+}
+
+.empty-state p {
+  margin: 0;
+  max-width: 44ch;
+  font-size: var(--t-md);
+  line-height: 1.45;
+}
+
+.empty-state.t-glass {
+  color: var(--on-glass-2);
+  padding: var(--s-4) var(--s-3);
+}
+
+.empty-state.t-glass p {
+  font-size: var(--t-sm);
+}
+
+.empty-state.t-error p {
+  color: var(--needs-ink);
+}
+
+/* ---- the Agency Book: earned Firsts as stickers, open tour stops as dotted outlines ---------- */
+
+.book-item.earned {
+  background: var(--card);
+  border-radius: var(--r-lg);
+  box-shadow:
+    inset 0 0 0 1.5px var(--accent-strong),
+    0 var(--press) 0 var(--depth);
+}
+
+.book-item.earned .book-mark {
+  color: var(--accent);
+  font-size: var(--t-xl);
+  line-height: 1;
+  rotate: -8deg;
+  text-shadow:
+    1px 0 0 var(--accent-strong),
+    -1px 0 0 var(--accent-strong),
+    0 1px 0 var(--accent-strong),
+    0 -1px 0 var(--accent-strong);
+}
+
+.tour-grid td.open {
+  background: none;
+  box-shadow: inset 0 0 0 1.5px transparent;
+  outline: 1.5px dotted var(--btn-line);
+  outline-offset: -2px;
+}
+
+/* Under Reduce Motion nothing rises or fades in. (Repeated here because the rules above come later
+   than dialogs.css's.) */
+@media (prefers-reduced-motion: reduce) {
+  .dialog,
+  .toast,
+  .scrim,
+  .screens-view,
+  .term-panel {
+    animation: none;
+  }
+}

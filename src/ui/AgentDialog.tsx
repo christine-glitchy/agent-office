@@ -3,6 +3,7 @@ import { Agent, Helper, Links as LinkSet, Room, WorkEvent, ago, api, needsYou, s
 import { BriefView, Reply } from "../BriefView";
 import { Markdown } from "../Markdown";
 import { Dialog, Portrait } from "./Dialog";
+import { EmptyState } from "./EmptyState";
 import { ScreenView } from "./ScreenView";
 
 type Block =
@@ -743,7 +744,7 @@ export function AgentDialog({
         </section>
       )}
       {agent.ask ? <AskForm agent={agent} host={host} /> : !onScreen && !busy && agent.brief && <BriefView agent={agent} />}
-      {!onScreen && !busy && !agent.brief && !(events ?? []).length && <p className="quiet">Nothing to report yet.</p>}
+      {!onScreen && !busy && !agent.brief && !(events ?? []).length && <EmptyState kind="inbox">Nothing to report yet.</EmptyState>}
       {(agent.state === "waiting" || agent.blocked) && (
         <button className="btn primary" onClick={() => api.openTerminal(agent.id)}>
           Answer in {host}

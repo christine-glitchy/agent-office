@@ -283,7 +283,7 @@ export function floorLayer(l: Layout): HTMLCanvasElement {
       const x = i * TILE;
       const y = j * TILE;
       const r = rng((i + 7) * 7919 + (j + 3) * 104729);
-      if (t > T.DOOR && campusTile(g, t, x, y, i, j, r)) continue;
+      if (t > T.DOOR && campusTile(g, t, x, y, i, j, r, l)) continue;
       // The campus's own walls: hedges, facades and doorways.
       if (l.campus && (t === T.WALL || t === T.DOOR) && campusEdge(g, l, i, j, x, y, r)) continue;
       if (t === T.VOID) rect(g, x, y, TILE, TILE, P.void);

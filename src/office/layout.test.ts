@@ -6,7 +6,7 @@ import { describe, expect, it } from "vitest";
 import type { Room } from "../api";
 import { THEMES } from "../themes";
 import { DEPTS, deptsFor } from "../campus/departments";
-import { CT, ZONE, campusLayout } from "../campus/layout";
+import { AMENITY, CT, ZONE, campusLayout } from "../campus/layout";
 import { FIT, Layout, T, ZOOM_LEVELS, fitScale, layoutOffice, zoomScale, zoomStep } from "./layout";
 import { NavGrid, navFor } from "./nav";
 
@@ -215,6 +215,25 @@ describe("the campus", { timeout: 30_000 }, () => {
     const onWall = (p: { x: number; y: number }) => l.tiles[Math.floor(p.y) * l.w + Math.floor(p.x)] === T.WALL;
     const missed = l.props.filter((p) => !onWall(p) && !near(p.x, p.y, p.x + p.w, p.y + p.h, 1)).map((p) => `${p.kind} at ${p.x},${p.y}`);
     expect(missed).toEqual([]);
+  });
+
+  it.each(campuses())("$name: a crescent-moon bench on the Dreamscape, solid like the other benches", ({ l }) => {
+    const moon = l.props.filter((p) => p.kind === "moon-bench");
+    expect(moon).toHaveLength(1);
+    expect(moon[0]).toMatchObject({ w: 2, h: 1, blocks: true });
+    expect(l.props.filter((p) => p.kind === "bench").length).toBeGreaterThan(0);
+  });
+
+  it.each(campuses())("$name: every studio's and amenity's plate hangs over its own doorway", ({ l }) => {
+    const at = (x: number, y: number) => l.tiles[Math.floor(y) * l.w + Math.floor(x)];
+    const off: string[] = [];
+    // A plate is centred on a door two tiles wide: the tiles either side of its x are doors.
+    const check = (what: string, x: number, y: number) => {
+      if (at(x - 0.5, y) !== T.DOOR || at(x + 0.5, y) !== T.DOOR) off.push(`${what} at ${x},${y}`);
+    };
+    for (const rb of l.rooms) if (!rb.vacant) check(rb.room.name, rb.sign.x, rb.sign.y);
+    for (const sg of l.signs ?? []) if (Object.values(AMENITY).some((a) => a.name === sg.text)) check(sg.text, sg.x, sg.y);
+    expect(off).toEqual([]);
   });
 
   it("puts every room in its department's building, with a free desk", () => {
