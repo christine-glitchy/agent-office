@@ -22,9 +22,10 @@
   --accent-hi: #ff62ad;
   --accent-ink: #ffffff;
   /* Filled buttons and selected states: white labels pass 4.5:1. --accent stays for decoration. */
-  --accent-strong: #cc0062;
-  --accent-strong-hi: #b80058;
+  --accent-strong: #d6006a;
+  --accent-strong-hi: #c00060;
   /* Accent as text on the glass panels (the Team list's building heads). */
+  --link: var(--accent-strong-hi);
   --accent-on-glass: #ff66af;
   /* Ghost-button outlines (3:1 on paper). */
   --btn-line: #827e83;
@@ -40,7 +41,7 @@
   --paper-2: #f3effa;
   --line: rgba(59, 51, 84, 0.12);
   --blue: #7d66c2;
-  --glass: rgba(60, 53, 87, 0.86);
+  --glass: rgba(60, 53, 87, 0.9);
   --glass-hi: rgba(214, 200, 246, 0.16);
   --void: #4d4766;
   --pop: 0 4px 0 var(--ink), 0 18px 40px rgba(59, 51, 84, 0.25);
@@ -55,6 +56,7 @@
   --accent-strong: #7153c5;
   --accent-strong-hi: #6248b4;
   /* Accent as text on the glass panels (the Team list's building heads). */
+  --link: var(--accent-strong-hi);
   --accent-on-glass: #d1c8ec;
   /* Ghost-button outlines (3:1 on paper). */
   --btn-line: #898398;
@@ -70,7 +72,7 @@
   --paper-2: #f9efe4;
   --line: rgba(79, 50, 56, 0.12);
   --blue: #b8786a;
-  --glass: rgba(72, 54, 57, 0.88);
+  --glass: rgba(72, 54, 57, 0.9);
   --glass-hi: rgba(255, 214, 200, 0.16);
   --void: #5e4a4e;
   --pop: 0 4px 0 var(--ink), 0 18px 40px rgba(79, 50, 56, 0.25);
@@ -82,9 +84,10 @@
   --accent-hi: #d09d8e;
   --accent-ink: #ffffff;
   /* Filled buttons and selected states: white labels pass 4.5:1. --accent stays for decoration. */
-  --accent-strong: #965645;
-  --accent-strong-hi: #844b3c;
+  --accent-strong: #a35a5c;
+  --accent-strong-hi: #8f4e50;
   /* Accent as text on the glass panels (the Team list's building heads). */
+  --link: var(--accent-strong-hi);
   --accent-on-glass: #e0c3bb;
   /* Ghost-button outlines (3:1 on paper). */
   --btn-line: #958284;
@@ -115,6 +118,7 @@
   --accent-strong: #0a4fff;
   --accent-strong-hi: #0042e0;
   /* Accent as text on the glass panels (the Team list's building heads). */
+  --link: var(--accent-strong-hi);
   --accent-on-glass: #7098ff;
   /* Ghost-button outlines (3:1 on paper). */
   --btn-line: #7a7c92;
@@ -146,6 +150,7 @@
   --accent-strong: #b23b73;
   --accent-strong-hi: #9e3366;
   /* Accent as text on the glass panels (the Team list's building heads). */
+  --link: var(--accent-strong-hi);
   --accent-on-glass: #e7b6cd;
   /* Ghost-button outlines (3:1 on paper). */
   --btn-line: #9c7e8f;

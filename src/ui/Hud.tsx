@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { ACHIEVEMENTS, earnedCount } from "../game/achievements";
 import { Agent, CosRequest, Room, Snapshot, api, areaColor, isBusy, needsSetup, needsYou } from "../api";
 import { Portrait } from "./Dialog";
@@ -276,15 +276,39 @@ export function Hud({
   const working = workers.filter((a) => a.state === "working").length;
   const routing = snap.requests.some(isBusy);
   const shown = snap.agents.filter((a) => a.screens.length).length;
+  const earned = earnedCount(snap.game, ACHIEVEMENTS);
+
+  // The bar stays on one line. When it's crowded (setup warnings, long account names, a narrow
+  // window) it tightens in steps (styles.css, data-tight): 1 closer spacing and no account name,
+  // 2 a star for the Achievements word, 3 the wordmark's star alone, 4 the usage chip may shrink.
+  // Checked after every render and on resize.
+  const bar = useRef<HTMLDivElement>(null);
+  const [tight, setTight] = useState(0);
+  useLayoutEffect(() => {
+    const el = bar.current;
+    if (!el) return;
+    const fit = () => {
+      for (let level = 0; level <= 4; level++) {
+        el.dataset.tight = String(level);
+        if (el.scrollWidth <= el.clientWidth || level === 4) {
+          setTight(level);
+          return;
+        }
+      }
+    };
+    fit();
+    window.addEventListener("resize", fit);
+    return () => window.removeEventListener("resize", fit);
+  });
 
   return (
     <>
-      <div className="hud-top" data-tauri-drag-region>
-        <span className="wordmark" data-tauri-drag-region>
+      <div className="hud-top" data-tauri-drag-region ref={bar} data-tight={tight}>
+        <span className="wordmark" data-tauri-drag-region title="IDOLVERSE">
           <svg className="wordmark-star" viewBox="0 0 7 7" width="14" height="14" aria-hidden="true" shapeRendering="crispEdges">
             <path d="M3 0h1v2h-1zM0 2h7v1h-7zM1 3h5v1h-5zM1 4h2v1h-2zM4 4h2v1h-2zM0 5h2v1h-2zM5 5h2v1h-2z" />
           </svg>
-          IDOLVERSE
+          <span className="wordmark-name">IDOLVERSE</span>
         </span>
         {needs.length > 0 && (
           <span className="chip status needs" data-tauri-drag-region>
@@ -338,8 +362,20 @@ export function Hud({
           Characters <kbd>C</kbd>
         </button>
         {onBook && (
-          <button className="bar-btn nav" onClick={onBook} title="The Agency Book: your Agency Firsts and the Concert Tour (J)">
-            Achievements <span className="count">{earnedCount(snap.game, ACHIEVEMENTS)}/{ACHIEVEMENTS.length}</span> <kbd>J</kbd>
+          <button
+            className="bar-btn nav"
+            onClick={onBook}
+            title="The Agency Book: your Agency Firsts and the Concert Tour (J)"
+            aria-label={`Achievements, ${earned} of ${ACHIEVEMENTS.length}`}
+          >
+            <span className="nav-word">Achievements</span>
+            <svg className="nav-star" viewBox="0 0 7 7" width="12" height="12" aria-hidden="true" shapeRendering="crispEdges">
+              <path d="M3 0h1v2h-1zM0 2h7v1h-7zM1 3h5v1h-5zM1 4h2v1h-2zM4 4h2v1h-2zM0 5h2v1h-2zM5 5h2v1h-2z" />
+            </svg>
+            <span className="count">
+              {earned}/{ACHIEVEMENTS.length}
+            </span>{" "}
+            <kbd>J</kbd>
           </button>
         )}
         <button className="bar-btn nav icon square" onClick={onSettings} title="Settings" aria-label="Settings">

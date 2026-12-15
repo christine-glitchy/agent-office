@@ -1,7 +1,8 @@
 # Design system
 
 Owner: Agent 01 (Creative Director & UI/UX). This records the design system **as built** on
-2026-12-15. Proposed changes go through the Product Owner and `DECISION-LOG.md` before they land here.
+2026-12-15, including Phase 2's first batch (P1–P3, D34, commit `3e5da8a`). Proposed changes go
+through the Product Owner and `DECISION-LOG.md` before they land here.
 
 ## Direction
 
@@ -26,36 +27,69 @@ full pixel palette (`src/themes/palettes.ts`) and a full set of UI tokens (`src/
 
 | Token | Use |
 | --- | --- |
-| `--ink`, `--ink-2`, `--ink-3` | Text, strongest to quietest |
+| `--ink`, `--ink-2`, `--ink-3` | Text, strongest to quietest. All three pass 4.5:1 on `--paper` and `--paper-2` |
 | `--paper`, `--paper-2` | Dialog and card surfaces |
 | `--line` | Hairlines and dividers |
-| `--glass`, `--glass-hi`, `--on-glass-2` | Floating bars and panels over the world |
-| `--void` | Outside the world |
-| `--accent`, `--accent-hi`, `--accent-ink` | Primary buttons and highlights, and text on them |
-| `--focus` | Keyboard focus ring |
-| `--edge`, `--depth`, `--edge-hi`, `--g-edge`, `--btn-edge`, `--pop`, `--blue` | Button bevels, shadows, small highlights |
+| `--glass`, `--glass-hi`, `--on-glass`, `--on-glass-2` | Floating bars and panels over the world, and text on them (`--on-glass-2` is `--on-glass` at 80%) |
+| `--void` | Outside the world (now under the sky; still the canvas's fallback) |
+| `--accent`, `--accent-hi` | Decoration and theme identity only: swatches, signs, highlights. Not for text or filled buttons |
+| `--accent-strong`, `--accent-strong-hi`, `--accent-ink` | Filled (primary) buttons and their hover, selected outlines and selected text; `--accent-ink` (white) on them |
+| `--accent-on-glass` | Accent as text on glass: the Team list's building heads, the wordmark star |
+| `--btn-line` | Ghost-button outlines (3:1 on paper) |
+| `--focus` | Keyboard focus ring (2 px outline, 2 px offset; 3:1 on paper, `--paper-2` and glass) |
+| `--edge`, `--depth`, `--edge-hi`, `--g-edge`, `--btn-edge`, `--pop` | Button bevels, shadows, small highlights |
+| `--blue` | Legacy name: now only link text in briefs and the links box; fails in four themes (see "Visual acceptance review", P1 tweak 3) |
 
-`:root` in `src/styles.css` holds the defaults; theme blocks override them.
+`:root` in `src/styles.css` holds the defaults; theme blocks in `src/themes/themes.css` override them.
 
-## Status colours (fixed across themes)
+Per-theme values added or changed by P1:
 
-| Meaning | Colour | Also shown by |
-| --- | --- | --- |
-| Needs you | red `#f07b6b` / tag `#bf3a2c` | "?" or "!" badge, red name tag |
-| Working | blue `#7cb9e0` | typing animation, "…" badge |
-| Done | green `#8fd6a0` | "✓" badge |
-| Usage mid / high | amber `#e5b567` (≥ 75%) / red `#f07b6b` (≥ 90%) | the percentage |
+| Token | PINK VENOM | DREAM | EUPHORIA | MIDNIGHT | SUMMER | `:root` |
+| --- | --- | --- | --- | --- | --- | --- |
+| `--ink-3` | `#726878` | `#71678b` | `#846468` | `#626693` | `#8c5f79` | `#6f6878` |
+| `--accent-strong` | `#cc0062` | `#7153c5` | `#965645` | `#0a4fff` | `#b23b73` | `--ink` |
+| `--accent-strong-hi` | `#b80058` | `#6248b4` | `#844b3c` | `#0042e0` | `#9e3366` | `#3b3446` |
+| `--accent-on-glass` | `#ff66af` | `#d1c8ec` | `#e0c3bb` | `#7098ff` | `#e7b6cd` | `--on-glass` |
+| `--btn-line` | `#827e83` | `#898398` | `#958284` | `#7a7c92` | `#9c7e8f` | `#8b8494` |
+| `--focus` | `#e60068` | `#3a8ae6` | `#2d8dde` | `#007bab` | `#0090e8` | `#2f78b0` |
+| `--glass` | unchanged | `rgba(60,53,87,.86)` | `rgba(72,54,57,.88)` | unchanged | `rgba(80,50,68,.9)` | |
 
-As built, these aren't one set (checked 2026-12-15): the world uses the values above
-(`src/office/world.ts`), but the HUD's dots use blue `#6fb5e0` and green `#7cc596`, and status
-*text* in dialogs uses `--red` `#c4463a`, `--green` `#2f7350` and the theme's `--blue`. In
-PINK VENOM, EUPHORIA and Summer that `--blue` is pink or rose, and in DREAM it's lavender, so "working" text
-isn't blue there. Summer sets no `--focus`, so it inherits `:root`'s `#7fb6d8`.
+Contrast (script re-run 2026-12-15 after P1): 159 of 159 rows pass in all five themes; white on
+`--accent-strong` is 5.6–5.9:1. One pair the script doesn't yet cover still fails (link
+text, see "Visual acceptance review").
+
+## Status colours (one set, the same in every theme)
+
+Built in P1 (D34). The CSS tokens live in `:root` (`src/styles.css`); the world reads the same
+values from `STATUS` in `src/themes/status.ts`, and `src/themes/status.test.ts` keeps the two in step.
+
+| Meaning | Dots, meters, the world | Text on paper | Also shown by |
+| --- | --- | --- | --- |
+| Needs you | `--needs` `#f07b6b`; tag and badge fill `--needs-tag` `#bf3a2c` | `--needs-ink` `#b23a2e` | "?" or "!" badge, red name tag, "need you" text |
+| Working | `--working` `#7cb9e0` | `--working-ink` `#2b6d93` | typing animation, "…" badge, "working" text |
+| Done | `--done` `#8fd6a0`; badge fill `#2f7350` | `--done-ink` `#2f7350` | "✓" badge |
+| Usage mid / high | `--usage-mid` `#e5b567` (≥ 75%) / `--needs` (≥ 90%) | | the percentage |
+| Error on glass | | `--error-on-glass` `#ffb4a8` (on glass) | the message |
+
+"Working" is blue in every theme. `--red` and `--green` remain as aliases of `--needs-ink` and
+`--done-ink`. The needs-you and done card fills in dialogs are still fixed literals (`#fce6e2`,
+`#e6f3ea`); themed tints are P4.
+
+In the top bar the status chips come first and are the strongest text there: `--on-glass` at
+12.5 px / 650, a status dot, and for "need you" a red-tinted chip (`rgba(240,123,107,.16)` fill,
+`.45` edge).
 
 ## Typography
 
 - Interface: **Archivo Variable**, falling back to the system sans. Room and building signs: 700
   weight, 9–19 px, scaling with zoom. Name tags 11 px (9 px at the whole-campus zoom).
+- Wordmark: a small pixel star (`--accent-on-glass`) plus "IDOLVERSE" in Archivo's wide width
+  (`font-stretch: 125%`, from the bundled width axis; no new font), 13 px, weight 760, tracking
+  0.06 em.
+- Top bar: status chips 12.5 px / 650 in `--on-glass`; navigation pills 560 in `--on-glass-2`,
+  rising to `--on-glass` on hover, focus and when open. Nothing in the bar wraps.
+- Usage chip: below 1600 px wide it shortens to "47% · 37m"; the full D18 wording ("Session 47% ·
+  resets 16:14 (in 37m)", week and Fable) is in its tooltip and panel, and shows in full from 1600 px.
 - Code and terminals: `ui-monospace, "SF Mono", Menlo, monospace`.
 - Pixel text in the world: the 3×5 pixel font (`src/campus/font.ts`), for the logo and the activity
   wall.
@@ -69,20 +103,51 @@ isn't blue there. Summer sets no `--focus`, so it inherits `:root`'s `#7fb6d8`.
 - Whole-pixel zoom levels (2, 3, 4, 5, 6, 8 device pixels per art pixel), plus one fit-the-window
   step below the smallest.
 
+## Sky and light (P3, as built)
+
+- **Sky:** `skyArt(w, h, phase)` in `src/campus/art.ts`, drawn by `world.ts` with one `drawImage` in
+  screen space at whole art pixels, in place of the flat `--void`. Stepped bands from the palette's
+  `sky` (top) to `skyHi` (bottom) with a one-row checker where bands meet; a seeded field of 1 px
+  stars and 3 × 3 sparkles, thinning toward the bottom and denser on darker skies; a crescent moon
+  (radius 6 art px, faint halo) near the top right. Cached per theme and size; four twinkle frames.
+
+  | Theme | `sky` → `skyHi` | `star` | `moon` |
+  | --- | --- | --- | --- |
+  | PINK VENOM | `#141018` → `#2c1828` | `#ff8cc0` | `#d9d4de` |
+  | DREAM | `#8579ad` → `#cfa7bf` | `#f7f2fc` | `#fbf7ff` |
+  | EUPHORIA | `#a3bdd6` → `#ead6c8` | `#fbe3d6` | `#fffaf2` |
+  | MIDNIGHT | `#060716` → `#1c1846` | `#d6e4ff` | `#eef2ff` |
+  | SUMMER | `#b8789a` → `#efb6a6` | `#fff3f7` | `#fff6e2` |
+
+- **Light:** `lampGlow()` (48 × 32, three elliptical bands at 24%, 15%, 8%) on the ground under each
+  lamp head, and `bulbGlow()` (7 × 7, two bands at 30%, 12%) on each string-light bulb. Colour: warm
+  `#ffc96a` mixed 30% with the theme's lamp shade. Drawn after the floor and before props, people,
+  tags, badges and the activity wall.
+- Not built from the proposal: window light and a time-of-day tint (D34: a fixed mood per theme).
+
 ## Motion
 
-Gentle and optional. Typing, waving, the activity wall's blinking LIVE dot and pulsing lights, and
-the string lights' twinkle all stop when Reduce Motion is on (`calm` in the world;
-`prefers-reduced-motion` blocks in `styles.css`).
+Gentle and optional. Typing, waving, the activity wall's blinking LIVE dot and pulsing lights, the
+string lights' twinkle, the sky's twinkle and the bulb glows' flicker all stop when Reduce Motion is
+on (`calm` in the world; `prefers-reduced-motion` blocks in `styles.css`).
+
+- Sky twinkle: one of four frames, stepping once a second on the existing idle tick; frame 0 (still)
+  under `calm`. No extra frames are drawn for it.
+- Bulb glows: each bulb's halo drops out for one half-second in five (staggered per bulb, under
+  2 changes a second); always on under `calm`.
+- Top bar keyboard badges fade in under a navigation pill on hover and focus (0.12 s); no transition
+  under `prefers-reduced-motion`.
 
 ## Accessibility baseline
 
 Keyboard for everything (see `EXISTING-FUNCTIONALITY.md` §7); visible focus; Escape closes; status
-never by colour alone; WCAG AA contrast as the target (audited 2026-12-15, below: not yet met).
+never by colour alone; WCAG AA contrast as the target. After P1, every audited pair passes in all
+five themes (script re-run 2026-12-15); open items are listed under "Visual acceptance review".
 
 ## Open design work (proposals, not decisions)
 
-- A contrast audit of every theme's text and status colours. Done 2026-12-15, see the audit below.
+- A contrast audit of every theme's text and status colours. Done 2026-12-15 (audit below); the
+  failures were fixed by P1.
 - Spacing and radius scales written down as tokens (today they're values in `styles.css`). Proposed
   in P4 below.
 - "Celestial" details and soft gradients for the dreamy direction, balanced against crisp pixel art.
@@ -90,8 +155,9 @@ never by colour alone; WCAG AA contrast as the target (audited 2026-12-15, below
 
 ## Audit (2026-12-15)
 
-By Agent 01, at the start of Phase 2 (D33). **These are findings, not changes:** nothing in the app
-has been changed.
+By Agent 01, at the start of Phase 2 (D33). **These are the findings before P1–P3**, kept as the
+"before" record; the values in the tables are the old ones. What was built is in the sections above
+and in "Visual acceptance review (P1–P3)" below.
 
 ### How it was checked
 
@@ -218,10 +284,90 @@ In dialogs, "Needs you, 4m ago" is red text only (it passes 4.5:1).
   a hallway (no skirting, doors or wall details).
 - **Status colours in decoration** (above) weaken "red means needs you" on the map.
 
-## Phase 2 proposal (awaiting approval)
+## Visual acceptance review (P1–P3)
 
-**Everything in this section is a proposal.** Nothing is built until the Product Owner approves it,
-workstream by workstream. Scope is refinement (D24, D33): the same campus, the same five themes,
+By Agent 01, 2026-12-15, of commit `3e5da8a` against the proposals below and the creative direction.
+
+**How it was checked.** Screenshots from the browser preview at 1512 × 900 (device scale 1): the
+developer's set (top bar at 1280, 1512 and 1728 px in all five themes; fit and close zoom in all
+five; MIDNIGHT under Reduce Motion; Settings in EUPHORIA; DREAM before), plus my own: DREAM with the
+HUD hidden (to see the whole sky and the moon), filled buttons and a selected answer in PINK VENOM
+and EUPHORIA, and enlarged crops of lamp glows (four themes, close zoom), the terrace string lights
+(DREAM, MIDNIGHT, fit) and the map's edge in EUPHORIA and Summer. Contrast: the session's
+`contrast.py` re-run on `src/styles.css` and `src/themes/themes.css` (159 of 159 pass), plus hand
+calculations for the pairs it doesn't cover. Not checked: keyboard focus rings (headless Chrome
+doesn't match `:focus-visible` on scripted focus, so I read the CSS instead), motion itself (stills
+only; I read the code for the twinkle and flicker rates), Retina scale, frame time.
+
+**The contrast script's row changes are legitimate.** Each changed row now measures the token the
+code actually uses: `--accent-strong` for `.btn.primary` and the selected outlines (decision 2a);
+`--needs-ink`, `--working-ink`, `--done-ink` for status text (decision 3); the status tokens for the
+dots; `--error-on-glass`; `--accent-on-glass`, which the Team building heads now use
+(`themes.css`); and `--btn-line`, which `.btn.ghost` now uses as its border. The added rows
+(`--paper-2`, glass over a light floor) are stricter than before. Two gaps, though: retiring the old
+"working text (`--blue`)" row also stopped measuring `--blue`, which is still link text and still
+fails (below); and status dots are measured only on glass over the void, not over a light floor.
+
+| Workstream | Verdict |
+| --- | --- |
+| P1 Readable everywhere | **Accept with tweaks** |
+| P2 Calmer top bar | **Accept** (two small follow-ups) |
+| P3 Sky and soft light | **Accept with tweaks** |
+
+**P1.** Status reads first and is one set everywhere: blue "working" dots and text in all five
+themes; quiet text, ghost buttons and selected outlines now visibly hold their own. DREAM, MIDNIGHT
+and Summer keep their identity in the deeper buttons. Tweaks:
+
+1. **EUPHORIA's filled buttons read chocolate brown, not rose gold.** `--accent-strong` `#965645` →
+   `#a35a5c` (white 5.03:1; 4.43:1 as an outline on `--paper-2`, above 3:1) and `--accent-strong-hi`
+   `#844b3c` → `#8f4e50` (6.22:1).
+2. **PINK VENOM (optional):** `#cc0062` is a deep raspberry; for a little more neon, `--accent-strong`
+   → `#d6006a` (5.16:1) and `--accent-strong-hi` → `#c00060` (6.16:1).
+3. **Link text fails in four themes.** `--blue` is still the colour of `.md a`, `.links-box .label`
+   and `.log .l-routed .what:hover .res`: 3.98 (PINK VENOM), 3.43 (EUPHORIA), 3.82 (MIDNIGHT), 3.76
+   (Summer) on `--paper`. Add `--link: var(--accent-strong-hi)` to `:root` and use it in those three
+   rules (5.4–6.2:1 on `--paper-2` in every theme, with tweak 1); keep links underlined. Add the
+   rows "link on paper" and "link on paper-2" to the script.
+4. **Advisory:** the needs-you dot on glass over a light floor (the top bar at close zoom) is 2.83:1
+   in DREAM and 2.96:1 in EUPHORIA. The chip's text and red tint carry the meaning, so it isn't a
+   failure. If wanted: DREAM `--glass` alpha `.86` → `.90` and EUPHORIA `.88` → `.90` (3.17 and
+   3.12:1). Add the "dots on glass over a light floor" rows to the script either way.
+
+**P2.** One line at 1280, 1512 and 1728 px in every theme; "4 need you" is the first and strongest
+thing in the bar; navigation is quiet; the wide wordmark with its pixel star gives the bar a name
+rather than a label; the bar is calm, with the slack in the middle. Follow-ups, not blockers:
+
+1. The hint and the hand-off and zoom pills were not touched (proposal: the hint off the campus, the
+   two pills one shape). At close zoom the hint covers room signs (Summer's "web-app"). Fold into
+   P4/P5.
+2. Optional: "1 to sign in" uses the needs-you red dot but sits in the right-hand group; moving it
+   straight after "3 working" would keep every red mark together.
+
+**P3.** The sky is the dreamy gain it was meant to be: DREAM's lavender-to-blush is exactly the
+direction; MIDNIGHT's field reads as night; PINK VENOM's pink stars on lacquer are on brand;
+EUPHORIA's paler sky still lets the campus stand out, because the green lawn frame differs in hue.
+Status still leads (stars are 1 px, glows sit under tags and badges). Tweaks:
+
+1. **The moon is never seen.** It's placed at `w − 24`, `y ≤ 16` art px, which is always under the
+   40 px top bar (and the Needs you panel). Place it in screen terms: centre at 22% of the window's
+   width and 54 CSS px from the top (`round(54 × dpr / s)` art px), passed from `world.ts` into
+   `skyArt` and included in the cache key. That sits below the bar, clear of the centred hint and the
+   right-hand panel, and above the map at the fit zoom in all five themes.
+2. **Summer's horizon melts into the house.** `skyHi` `#efb6a6` against the wall cap `#e7a9c4` is
+   1.10:1 in luminance, so the house's bottom edge dissolves. `skyHi` → `#d4928f` (1.31:1 against the
+   wall cap, 1.55:1 against the base; still a coral sunset).
+3. **Lamp glows are too faint on light floors and grey on MIDNIGHT's navy** (warm mixed 30% with a
+   blue lamp shade gives beige, which reads as fog). In `art.ts`: mix `0.3` → `0.12` in `lampLight`;
+   `lampGlow` bands `[0.24, 0.15, 0.08]` → `[0.30, 0.18, 0.09]`; `bulbGlow` `[0.3, 0.12]` →
+   `[0.42, 0.16]`. Bulb halos are invisible at the fit zoom on the maple deck; that's acceptable.
+4. **Optional:** PINK VENOM's field is as dense as MIDNIGHT's (both hit the 0.6 density cap), though
+   MIDNIGHT is meant to be the densest. A per-theme star density (PINK VENOM about 0.6× of the cap)
+   would keep PINK VENOM sleek.
+
+## Phase 2 proposal
+
+**P1, P2 and P3 are built** (D34, commit `3e5da8a`; review above). **P4, P5 and P6 are proposals**:
+nothing in them is built until the Product Owner approves it, workstream by workstream. Scope is refinement (D24, D33): the same campus, the same five themes,
 the same layout, interactions and status meanings. Ordered smallest valuable first; each can be
 approved and shipped alone, except that P5 builds on P1 and P4.
 
@@ -232,7 +378,10 @@ that moves stops under Reduce Motion (`calm`, `prefers-reduced-motion`); no new 
 contrast script is re-run on every theme, and every theme is screenshotted at the fit zoom and close
 up before and after.
 
-### P1. Readable everywhere: contrast and status tokens (S)
+### P1. Readable everywhere: contrast and status tokens (S) — BUILT
+
+**Built** (D34, `3e5da8a`), as specified; reviewed: accept with tweaks (see "Visual acceptance
+review"). The text below is the original proposal.
 
 - **What and why.** Make every failing pair in the audit pass, and give status one set of colours.
   Per theme: darken `--ink-3` until it reaches 4.5:1 on `--paper-2`; add `--accent-strong` (a deeper
@@ -257,7 +406,10 @@ up before and after.
   focus); the same three status hex values in the HUD, dialogs and world; screenshots of all five
   themes reviewed by Agent 01.
 
-### P2. A calmer top bar and HUD (S)
+### P2. A calmer top bar and HUD (S) — BUILT
+
+**Built** (D34, `3e5da8a`), except the hint move and the shared hand-off/zoom pill shape; reviewed:
+accept. The text below is the original proposal.
 
 - **What and why.** Fix the wrapping and give the bar a hierarchy: status first, then usage, then
   navigation. Chips never wrap (`white-space: nowrap`, shorter labels: "3 working", "4 need you" in
@@ -277,7 +429,10 @@ up before and after.
   are the highest-contrast text in the bar; every button keeps its label or `aria-label` and a 24 px
   target.
 
-### P3. Sky and soft light on the campus (S–M)
+### P3. Sky and soft light on the campus (S–M) — BUILT
+
+**Built** (D34, `3e5da8a`): sky, stars, moon, lamp and bulb glows, with a fixed mood per theme and no
+time-of-day tint; reviewed: accept with tweaks. The text below is the original proposal.
 
 - **What and why.** The biggest dreamy gain for the least art: replace the flat void with a per-theme
   sky, and add soft light. Details in `CAMPUS-ENVIRONMENT.md`, "Phase 2 proposals". In short: a
@@ -367,6 +522,11 @@ up before and after.
 
 ## Decisions for the Product Owner (P1–P6)
 
+Decisions 1–8 were settled by D34 for the first batch (P1–P3 approved; 2a, unified status colours,
+shortened usage text, no new font, gradients in the sky only so far, slow twinkle by default, a
+fixed mood per theme). D34 also chose one dialog anchoring with a light scrim for P5 (9). Still
+open: approval of P4–P6, and 10.
+
 1. **Which workstreams to approve**, and in what order (recommended: P1, P2, P3 now; P4 and P5
    next; P6 last or alongside P3).
 2. **Accent buttons (P1).** White on the accent fails in every theme. Options: (a) a deeper
@@ -402,3 +562,8 @@ All 1512×900 from the browser preview, in
 `dream-settings.png`, `midnight-settings.png`, `dream-screens.png`, `dream-agent.png`,
 `dream-cos.png`, `summer-agent.png`. The scratchpad can be cleared; re-take them with the preview if
 needed.
+
+After P1–P3 (the review above), in the same scratchpad: `p2b/` (the developer's: `bar-<theme>-<width>.png`,
+`fit-<theme>.png`, `zoom-<theme>.png`, `calm-midnight.png`, `settings-euphoria.png`) and `rev/`
+(mine: `nohud-dream.png`, `moonz.png`, `btnc-pink-venom.png`, `btnc-euphoria.png`,
+`lamp-<theme>.png`, `ter-<theme>-z.png`, `sum-edge-z.png`, `eu-edge-z.png`).

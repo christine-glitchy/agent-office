@@ -53,7 +53,7 @@ export function UsageButton({ usage, open, onToggle }: { usage: Usage; open: boo
     .filter(Boolean)
     .join(" · ");
   return (
-    <button className={`bar-btn usage-btn${open ? " on" : ""}`} onClick={onToggle} aria-expanded={open} title={full}>
+    <button className={`bar-btn usage-btn${open ? " on" : ""}`} onClick={onToggle} aria-expanded={open} aria-label={full} title={full}>
       {usage.accounts.length > 1 && active && <span className="usage-acct">{active.name}</span>}
       {l.session ? (
         <>

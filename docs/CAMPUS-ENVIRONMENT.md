@@ -72,9 +72,13 @@ A new building type means: a department in `src/campus/departments.ts`, its floo
 furnishing in `layout.ts`, its art and facade in `art.ts`, and the tests extended. A new decoration
 means a sprite in `CAMPUS_ART` and a placement that keeps the invariants.
 
-## Phase 2 proposals (awaiting approval)
+## Phase 2 proposals
 
-**Proposals only (Agent 01, 2026-12-15); nothing here is built or decided.** They belong to
+**C1 and C2 are built** in part (P3, D34, commit `3e5da8a`): the sky, and the lamp and bulb glows.
+As-built values and the review's tweaks (the moon's position, Summer's horizon, glow strength) are
+in `DESIGN-SYSTEM.md`, "Sky and light" and "Visual acceptance review". Every theme got a crescent
+moon (MIDNIGHT's full moon was not built); window light and the time-of-day tint were not built.
+**C3–C7 are proposals only (Agent 01, 2026-12-15); nothing in them is built or decided.** They belong to
 workstreams P3 (sky and light) and P6 (campus art) in `DESIGN-SYSTEM.md`, "Phase 2 proposal",
 which also has the audit evidence, risks and the Product Owner's decisions. Screenshots referenced:
 `/private/tmp/claude-501/-Users-Christine/ab1e0ec0-7001-4e5b-8ddd-b59da426ef61/scratchpad/p2/`

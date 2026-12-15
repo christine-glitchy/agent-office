@@ -1472,7 +1472,7 @@ function starInk(star: string): StarInk {
   return { main: one(star), silver: one(shade(star, 0.55)) };
 }
 
-function planSky(w: number, h: number): SkyPlan {
+function planSky(w: number, h: number, moonX?: number, moonY?: number): SkyPlan {
   const S = skyColours();
   // A stepped gradient: a band every 14 art pixels or so, between 4 and 12 bands.
   const n = Math.max(2, Math.min(12, Math.round(h / 14)));
@@ -1490,10 +1490,12 @@ function planSky(w: number, h: number): SkyPlan {
   }
   const bandAt = (y: number) => bands.find((b) => y < b.y + b.h) ?? bands[n - 1];
   // The crescent near the top-right corner.
-  const mx = w >= 64 ? w - 24 : Math.round(w * 0.7);
-  const my = Math.min(16, Math.max(MOON_R + 2, Math.round(h * 0.15)));
+  // The crescent: where the caller puts it, or else near the top-right corner.
+  const mx = moonX ?? (w >= 64 ? w - 24 : Math.round(w * 0.7));
+  const my = moonY ?? Math.min(16, Math.max(MOON_R + 2, Math.round(h * 0.15)));
   // Darker skies show more stars: MIDNIGHT and PINK VENOM the most, EUPHORIA and DREAM the fewest.
-  const density = Math.max(0.14, Math.min(0.6, 0.62 - lum * 0.8));
+  // PINK VENOM's sky is nearly as dark as MIDNIGHT's, but MIDNIGHT keeps the densest field.
+  const density = Math.max(0.14, Math.min(0.6, 0.62 - lum * 0.8)) * (currentTheme() === "pink-venom" ? 0.6 : 1);
   const stars: Star[] = [];
   for (let cy = 0; cy * CELL < h; cy++)
     for (let cx = 0; cx * CELL < w; cx++) {
@@ -1575,23 +1577,34 @@ function twinkle(p: SkyPlan, still: HTMLCanvasElement, phase: number): HTMLCanva
 }
 
 // One size at a time: four frames at most, dropped when the theme or the size changes.
-let skyKey = "";
+// The cache's identity, compared field by field so a cache hit allocates nothing.
+let skyTheme: string | null | undefined;
+let skyW = 0;
+let skyH = 0;
+let skyMoonX: number | undefined;
+let skyMoonY: number | undefined;
 let skyPlan: SkyPlan | null = null;
 let skyFrames: HTMLCanvasElement[] = [];
 
 /**
  * The sky behind the campus, `w` × `h` art pixels: a banded gradient from the palette's `sky` at
  * the top to `skyHi` at the bottom, a fixed field of 1–2 px stars and a crescent moon near the top
- * right. `phase` 0–3 picks a twinkle frame; 0 is the still frame (Reduce Motion). Cached per theme,
- * size and phase.
+ * right, or centred on (`moonX`, `moonY`) art px when given. `phase` 0–3 picks a twinkle frame; 0 is
+ * the still frame (Reduce Motion). Cached per theme, size, moon position and phase.
  */
-export function skyArt(w: number, h: number, phase: number): HTMLCanvasElement {
+export function skyArt(w: number, h: number, phase: number, moonX?: number, moonY?: number): HTMLCanvasElement {
   w = Math.max(1, Math.round(w));
   h = Math.max(1, Math.round(h));
-  const key = `${currentTheme()}:${w}x${h}`;
-  if (key !== skyKey || !skyPlan) {
-    skyKey = key;
-    skyPlan = planSky(w, h);
+  const mx = moonX === undefined ? undefined : Math.round(moonX);
+  const my = moonY === undefined ? undefined : Math.round(moonY);
+  const theme = currentTheme();
+  if (!skyPlan || theme !== skyTheme || w !== skyW || h !== skyH || mx !== skyMoonX || my !== skyMoonY) {
+    skyTheme = theme;
+    skyW = w;
+    skyH = h;
+    skyMoonX = mx;
+    skyMoonY = my;
+    skyPlan = planSky(w, h, mx, my);
     skyFrames = [];
   }
   const ph = (((Math.floor(phase) || 0) % 4) + 4) % 4;
@@ -1601,7 +1614,7 @@ export function skyArt(w: number, h: number, phase: number): HTMLCanvasElement {
 }
 
 /** Warm lamplight tinted by the theme's lamp shade. */
-const lampLight = () => mix("#ffc96a", P.lampShade[0], 0.3);
+const lampLight = () => mix("#ffc96a", P.lampShade[0], 0.12);
 
 /** Stepped elliptical bands, from `alphas[0]` in the middle out to the last at the rim. */
 function glow(w: number, h: number, col: string, alphas: number[], rims: number[]): HTMLCanvasElement {
@@ -1619,14 +1632,14 @@ function glow(w: number, h: number, col: string, alphas: number[], rims: number[
 }
 
 /** A pool of lamplight on the ground under a lamp post, 48 × 32 (3 × 2 tiles): three translucent
- * bands, about 24%, 15% and 8%. Centre it under the lamp's head. */
+ * bands, about 30%, 18% and 9%. Centre it under the lamp's head. */
 export function lampGlow(): HTMLCanvasElement {
-  return cached("lamp-glow", () => glow(3 * TILE, 2 * TILE, lampLight(), [0.24, 0.15, 0.08], [0.4, 0.7, 1]));
+  return cached("lamp-glow", () => glow(3 * TILE, 2 * TILE, lampLight(), [0.3, 0.18, 0.09], [0.4, 0.7, 1]));
 }
 
 /** A tiny halo round a string-light bulb, 7 × 7: two bands. Centre it on the bulb. */
 export function bulbGlow(): HTMLCanvasElement {
-  return cached("bulb-glow", () => glow(7, 7, shade(lampLight(), 0.2), [0.3, 0.12], [0.55, 1]));
+  return cached("bulb-glow", () => glow(7, 7, shade(lampLight(), 0.2), [0.42, 0.16], [0.55, 1]));
 }
 
 export { TILE };

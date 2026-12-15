@@ -154,7 +154,8 @@ export function Office({
   return (
     <div className="office">
       <div ref={host} className="canvas-host" />
-      {hint && !dialogOpen && (
+      {/* The first-run hint sits at the bottom centre, off the campus, and gives way to the E prompt. */}
+      {hint && !dialogOpen && !prompt && focus?.kind !== "performing" && (
         <p className="hint">Walk with WASD or a click, scroll to look around. Press E beside someone to talk.</p>
       )}
       {prompt && !dialogOpen && (

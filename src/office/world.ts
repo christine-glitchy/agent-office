@@ -1059,11 +1059,16 @@ export class World {
     }
 
     const s = this.scale();
-    // The sky behind the map, in screen space at whole art pixels: cached per theme, size and
-    // twinkle frame, which steps about once a second on the idle tick (still when calm).
+    // The sky behind the map, in screen space: at least one device pixel per sky pixel (so a small
+    // fit scale doesn't build a huge canvas), whole sky pixels otherwise. Cached per theme, size and
+    // twinkle frame, which steps about once a second on the idle tick (still when calm). The moon
+    // sits a fifth of the way across, just under the top bar.
+    const k = Math.max(1, s);
+    const skyW = Math.ceil(this.cv.width / k);
+    const skyH = Math.ceil(this.cv.height / k);
     g.imageSmoothingEnabled = false;
-    g.setTransform(s, 0, 0, s, 0, 0);
-    g.drawImage(skyArt(Math.ceil(this.cv.width / s), Math.ceil(this.cv.height / s), this.calm ? 0 : Math.floor(now / 1000) % 4), 0, 0);
+    g.setTransform(k, 0, 0, k, 0, 0);
+    g.drawImage(skyArt(skyW, skyH, this.calm ? 0 : Math.floor(now / 1000) % 4, Math.round(0.22 * skyW), Math.round((54 * this.dpr) / k)), 0, 0);
     const z = s / this.dpr;
     // Snap the camera to whole art pixels so nothing shimmers.
     const camX = Math.round((this.cam.x - l.ox) * TILE * s) / s;

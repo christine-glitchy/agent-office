@@ -36,6 +36,7 @@
   --accent-strong: var(--ink);
   --accent-strong-hi: #3b3446;
   --accent-on-glass: var(--on-glass);
+  --link: var(--blue);
   --btn-line: #8b8494;
   --focus: #2f78b0;
   --btn-edge: #1c1823;
@@ -193,7 +194,7 @@ kbd {
 
 .dot.blue {
   background: var(--working);
-  box-shadow: 0 0 0 3px rgba(111, 181, 224, 0.18);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--working) 18%, transparent);
 }
 
 .portrait {
@@ -352,7 +353,7 @@ kbd {
   bottom: 14px;
   display: flex;
   flex-direction: column;
-  border-radius: 10px;
+  border-radius: 12px;
   overflow: hidden;
   z-index: 4;
 }
@@ -412,7 +413,7 @@ kbd {
 }
 
 .hint {
-  top: 54px;
+  bottom: 18px;
   font-size: 12.5px;
   padding: 7px 13px;
 }
@@ -863,7 +864,7 @@ kbd {
   border: 0;
   background: none;
   padding: 0;
-  color: var(--blue);
+  color: var(--link);
   font-weight: 600;
   text-decoration: underline;
   text-underline-offset: 3px;
@@ -988,7 +989,7 @@ blockquote {
 }
 
 .log .l-routed .what:hover .res {
-  color: var(--blue);
+  color: var(--link);
   text-decoration: underline;
 }
 
@@ -1145,7 +1146,7 @@ blockquote {
 
 .dot.red {
   background: var(--needs);
-  box-shadow: 0 0 0 3px rgba(240, 123, 107, 0.2);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--needs) 20%, transparent);
 }
 .dot.green {
   background: var(--done);
@@ -1620,7 +1621,7 @@ blockquote {
 
 .links-box .label {
   font-weight: 560;
-  color: var(--blue);
+  color: var(--link);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -2570,7 +2571,7 @@ blockquote .link-more {
 }
 
 .conn-list li.bad {
-  background: rgba(240, 123, 107, 0.1);
+  background: color-mix(in srgb, var(--needs) 10%, transparent);
 }
 
 .conn-text {
@@ -3191,8 +3192,8 @@ blockquote .link-more {
 }
 
 .conn-list li.bad {
-  background: rgba(240, 123, 107, 0.12);
-  border-color: rgba(240, 123, 107, 0.35);
+  background: color-mix(in srgb, var(--needs) 12%, transparent);
+  border-color: color-mix(in srgb, var(--needs) 35%, transparent);
 }
 
 /* Light buttons over the dark panels. */
@@ -3781,8 +3782,8 @@ blockquote .link-more {
   font-weight: 650;
 }
 .chip.status.needs {
-  background: rgba(240, 123, 107, 0.16);
-  border-color: rgba(240, 123, 107, 0.45);
+  background: color-mix(in srgb, var(--needs) 16%, transparent);
+  border-color: color-mix(in srgb, var(--needs) 45%, transparent);
 }
 
 /* Navigation: quieter pills, no bevel until you point at them. */
@@ -3857,4 +3858,51 @@ blockquote .link-more {
 }
 .bar-btn.nav.square {
   padding: 0;
+}
+
+/* A crowded bar tightens in steps (Hud sets data-tight; see Hud.tsx). The usage chip shrinks only
+   at the last step, to no less than its short form; its full wording stays in its label, tooltip
+   and panel. Below 1440 px the account name goes anyway. */
+.usage-btn > span:not(.meter) {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+@media (max-width: 1439px) {
+  .usage-btn .usage-acct {
+    display: none;
+  }
+}
+.hud-top[data-tight="4"] > .usage-btn {
+  flex: 0 1 auto;
+  min-width: 96px;
+  overflow: hidden;
+}
+.nav-star {
+  display: none;
+  fill: currentColor;
+}
+.hud-top:not([data-tight="0"]) {
+  gap: 5px;
+}
+.hud-top:not([data-tight="0"]) .bar-btn.nav:not(.square) {
+  padding-left: 7px;
+  padding-right: 7px;
+}
+.hud-top:not([data-tight="0"]) .usage-acct {
+  display: none;
+}
+.hud-top[data-tight="2"] .nav-word,
+.hud-top[data-tight="3"] .nav-word,
+.hud-top[data-tight="4"] .nav-word {
+  display: none;
+}
+.hud-top[data-tight="2"] .nav-star,
+.hud-top[data-tight="3"] .nav-star,
+.hud-top[data-tight="4"] .nav-star {
+  display: block;
+}
+.hud-top[data-tight="3"] .wordmark-name,
+.hud-top[data-tight="4"] .wordmark-name {
+  display: none;
 }

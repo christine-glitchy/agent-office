@@ -255,7 +255,7 @@ const snap: Snapshot = {
   usage: params.get("nousage") !== null ? null : {
     limits: nowLimits,
     accounts: [
-      { id: "acc-1", name: "Acme", email: "sam@acme.example", active: true, limits: nowLimits },
+      { id: "acc-1", name: params.get("longacct") !== null ? "Acme Creative Studio (work)" : "Acme", email: "sam@acme.example", active: true, limits: nowLimits },
       {
         id: "acc-2",
         name: "Personal",
@@ -272,7 +272,8 @@ const snap: Snapshot = {
     ],
   },
   setup: {
-    host: params.get("builtin") !== null ? "builtin" : "orca",
+    // ?cmuxsetup: cmux chosen but not set up, so the top bar shows "Finish cmux setup".
+    host: params.get("builtin") !== null ? "builtin" : params.get("cmuxsetup") !== null ? "cmux" : "orca",
     preference: "auto",
     orca: true,
     cmux: true,

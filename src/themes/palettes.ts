@@ -211,9 +211,9 @@ const MIDNIGHT: ThemePalette = {
 
 /** SUMMER: the original pink dream house of golden retrievers, unchanged. */
 const SUMMER: ThemePalette = {
-  // Sky: warm sunset pink to peach, a few early stars.
+  // Sky: warm sunset pink to a dusky rose, a few early stars.
   sky: "#b8789a",
-  skyHi: "#efb6a6",
+  skyHi: "#d4928f",
   star: "#fff3f7",
   moon: "#fff6e2",
   outline: "#6a3a57",
