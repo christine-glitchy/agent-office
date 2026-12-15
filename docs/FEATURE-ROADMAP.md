@@ -32,7 +32,7 @@ Proposed scope for review (Agent 01 leads):
    states; transitions.
 4. Campus refinements the Product Owner asks for.
 
-## Phase 3: Character universe and collection system
+## Phase 3: Character universe and collection system (started 2026-12-16, D37; proposals first)
 
 Collections (original vs imported, labelled), the three roles (avatar, companion, decoration),
 wardrobe (accessory overlays), richer animation states and expressions, character names, support for
