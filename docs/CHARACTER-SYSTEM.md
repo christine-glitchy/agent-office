@@ -63,3 +63,308 @@ Every character can serve as:
   for compatibility.
 - Campus sprites: kebab-case kinds in `CAMPUS_ART` (`dessert-case`, `photo-arch`); floor drawings in
   `campusFloor`.
+
+## Phase 3 proposal (awaiting approval)
+
+Agent 02, 2026-12-16, under D37 (proposals first). **Nothing here is built or approved.** It covers
+the roadmap's Phase 3 scope: collections (original vs imported, labelled), the three roles, wardrobe,
+richer animation and expressions, character names, and local support for the Product Owner's
+official SKZOO and BT21 assets (D21, D23). It builds on what exists (above) and lines up with Agent
+05's P4 and P5 in `GAME-MECHANICS.md` (photo arch, collection shelf), which reward with original
+accessories, companions and decorations: Phase 3 builds the systems; P5, if approved, only decides
+which extra original items are earned.
+
+### Ground rules for every workstream
+
+- **Existing looks are kept.** The current pack (`src/characters/pack/characters.json`, ids
+  `s01`…`s33`) keeps loading exactly as it is, and every saved `looks` value keeps meaning what it
+  means now. No workstream rewrites `looks`.
+- **Saved data is only added to** (`Persisted` fields with `#[serde(default)]`; an older build
+  ignores them). Workstreams that add a field are marked **[saved data]**. Workstreams that change
+  something the user sees today are marked **[changes behaviour]**.
+- **Imported art stays in `src/characters/pack/`** (git-ignored), is never embedded in code, never
+  committed, and is never described by the team. Anything the team draws is original, drawn in code
+  in the theme palette `P` with the one-pixel outline, and is no lookalike of SKZOO, BT21 or any
+  brand.
+- **Overlays, not edits.** The team never repaints imported characters; accessories, emotes and
+  companions are drawn on top of or beside them.
+- **Summer's dream house** stays all golden retrievers; Phase 3 additions are hidden there unless the
+  Product Owner decides otherwise (decision 6).
+- **Cosmetic only** (D25); Reduce Motion stills every new animation; nothing competes with the
+  status colours (Agent 01 reviews anything drawn near heads).
+- Agents do not walk (D13): companions of agents stay at their desk.
+
+### Workstreams
+
+#### C-P1. Collections and provenance labels
+
+- **User sees:** the Character Gallery (C) grouped by collection, each with a badge **Original** or
+  **Imported · on this Mac**, its character count, and (imported) its licence note in a small info
+  line. "Drawn" (today's figures) sits in an **IDOLVERSE Originals** collection. With one pack the
+  gallery looks almost as today, plus the badge.
+- **How it works:** `registry.ts` loads every `src/characters/pack/*/characters.json` (format 2,
+  below) plus the legacy `pack/characters.json` (read as before: collection id `crew`, provenance
+  `imported`, ids unchanged). `Character` gains `collection` (id), and a `Collection` list with
+  `{ id, name, provenance, licence, source, handOut, order }`. Ids are unique across collections:
+  new packs use `<collection>/<nn>` (e.g. `skzoo/01`); the legacy `s01`… stay. The hand-out pool
+  (`handOut`, `helperCharacter`) takes only collections with `handOut: true` (legacy pack: true; new
+  imports: false unless chosen, decision 1), so adding a pack does not reshuffle helpers.
+- **Art:** none.
+- **Files:** `src/characters/registry.ts`, `src/characters/looks.ts` (pool), `src/ui/CharacterGallery.tsx`
+  and `src/characters/characters.css` (Agent 03), new `src/characters/registry.test.ts` and
+  `looks.test.ts` additions (Agent 06).
+- **Effort:** M. **[changes behaviour]**: gallery layout. No saved data.
+- **Risks:** id collisions (mitigated by prefixes, and the registry skips a duplicate id with a
+  console warning); many packs make the eager glob bundle bigger (images stay URLs; fine at this
+  scale).
+- **Depends on:** nothing. C-P2 produces the new format.
+
+#### C-P2. Importer v2: several local packs
+
+- **User sees:** one command per collection; each lands in its own folder and appears in the gallery
+  after a rebuild. Re-importing a collection keeps its ids, so nobody's look changes.
+- **How it works:** see "Importer spec" below.
+- **Art:** none (the Product Owner's own files).
+- **Files:** `scripts/import-characters.py`; docs. Pillow and NumPy as today (no new dependency).
+- **Effort:** M.
+- **Risks:** official assets may be large illustrations rather than pixel sprites; shrinking them to
+  40 px may lose detail (the importer already thresholds alpha for crisp edges; the Product Owner
+  judges the result, the team does not view it). Assets without a transparent background are refused
+  with a clear message.
+- **Depends on:** C-P1 to show the result.
+
+#### C-P3. Local-only safeguards for official SKZOO and BT21 assets
+
+- **User sees:** nothing new beyond the Imported badge and licence line; the assurance that these
+  collections can't leave the Mac through the repo.
+- **How it works:** (1) the importer refuses to write anywhere `git check-ignore` doesn't report as
+  ignored (read-only git call), and refuses symlinks out of `pack/`; (2) a test asserts `.gitignore`
+  still lists `src/characters/pack/` and that no tracked file lives under it (`git ls-files`); (3) the
+  Lead Developer's release checklist (Phase 6) builds without packs, since a local `.app` bundles them.
+  Optionally Agent 07 adds a pack check to `.claude/hooks/team-guard.py` (not my file).
+- **Art:** none.
+- **Files:** `scripts/import-characters.py`, a new test (Agent 06), release notes in
+  `FEATURE-ROADMAP.md` (Lead Developer).
+- **Effort:** S.
+- **Risks:** a pack copied by hand outside `pack/` bypasses the importer; the test catches tracked
+  files, not untracked ones elsewhere.
+- **Depends on:** C-P2.
+
+#### C-P4. Character names
+
+- **User sees:** each character's name in the gallery; a small "Rename" on the selected card. Names
+  show on name tags only where a person's own name isn't shown (gallery, standees, companions).
+- **How it works:** default names come from the pack (`Idol 01`… for the legacy pack; file names for
+  folder imports). Renames are saved as `characterNames: { [characterId]: string }` in `office.json`
+  so they survive re-imports and never touch the pack. New command `set_character_name` (empty name
+  removes the override).
+- **Art:** none.
+- **Files:** `registry.ts` (name lookup), `CharacterGallery.tsx`, `src/api.ts`,
+  `src-tauri/src/office.rs` + `lib.rs` (Agent 04).
+- **Effort:** S. **[saved data]** new field `characterNames`.
+- **Risks:** none significant; names are the Product Owner's own text, stored locally.
+- **Depends on:** C-P1.
+
+#### C-P5. Richer animation states
+
+- **User sees:** characters that breathe (a one-pixel rise every few seconds when standing), blink if
+  the pack supplies an eyes-closed frame, a real wave when a wave pose exists, and side and back views
+  when supplied. Without extra poses, pack characters behave as today.
+- **How it works:** `spriteFrames` uses a pose from `poses` (C-P2) when present, otherwise derives it
+  as now. A new `idle-0/1` frame pair replaces the static `${dir}-0` for standing people (Walker in
+  `world.ts`). Drawn figures (`art.ts`) get the same idle bob. Under Reduce Motion: `idle-0` only.
+- **Art:** original: idle variants for drawn figures (code). From packs: optional `walk-1`, `walk-2`,
+  `side`, `back`, `sit`, `wave`, `blink` if the Product Owner's files include them.
+- **Files:** `registry.ts`, `src/office/art.ts` (coordinate), `src/office/world.ts` (Agent 03, small:
+  `Walker.image`).
+- **Effort:** M. **[changes behaviour]**: standing people now move slightly; supplied poses replace
+  derived ones.
+- **Risks:** pose frames of different widths shift hit boxes and speech-bubble anchors (`frameTop`
+  already per frame; frames are bottom-centred to keep feet still); a busy campus feeling restless
+  (the bob is slow, staggered by `t`, and Agent 01 reviews).
+- **Depends on:** C-P2 for supplied poses; the derived part can go first.
+
+#### C-P6. Expressions and emotes
+
+- **User sees:** a tiny pixel emote above a head now and then, matched to what is true: a sparkle
+  when an agent finishes, a "…" while working, "!" is **not** used (needs-you already has its status
+  light and must stay the strongest signal). If a pack supplies expression frames (`happy`,
+  `focused`, `sleepy`, `surprised`), the face changes instead of, or with, the emote.
+- **How it works:** a pure function maps a person's state to an expression (`done`→happy,
+  `working`→focused, idle long→sleepy); `framesFor` picks the expression frame set if supplied;
+  emotes are 7–9 px original sprites drawn over the frame for ~2 s on a state change, never looping.
+  Under Reduce Motion the emote shows still and fades without movement.
+- **Art:** original: about six emotes (sparkle, note, heart, "…", zzz, sweat drop) in `P`. From
+  packs: optional expression frames.
+- **Files:** new `src/characters/expressions.ts` (pure, tested), `registry.ts`,
+  `src/campus/art.ts` (emote sprites), `world.ts` (Agent 03, draw call).
+- **Effort:** M. **[changes behaviour]**: new marks near heads.
+- **Risks:** competing with status lights and speech bubbles (Agent 01 sets placement and contrast);
+  must never imply a state that isn't true (driven only by the existing status).
+- **Depends on:** C-P5 for pack expression frames; emotes can ship alone.
+
+#### C-P7. Wardrobe (accessory overlays)
+
+- **User sees:** a **Wardrobe** tab in the gallery: pick up to one item per slot for the selected
+  person (head, face, held). Items show everywhere that person is drawn: campus, sitting, standees,
+  portraits.
+- **How it works:** accessories are original pixel overlays drawn in code (`src/characters/wardrobe.ts`)
+  per slot, each with a front and (for drawn figures) back variant. Each character gets anchors: for
+  pack characters, derived from alpha at load (top of head, head width from the widest row in the top
+  45 %), overridable in `characters.json` (`anchors`); for drawn figures, fixed anchors on the 18 × 26
+  frame. Items scale to the head width in whole pixels (two sizes per item: drawn 18 px figures, pack
+  40 px figures). Overlays are composited into the cached frames; the cache key adds the outfit.
+  Saved as `wardrobe: { [personKey]: string[] }` (person keys as in `looks`).
+- **Art:** original only: a starter set of 6 (headphones, star clip, bucket hat, mic headset, round
+  glasses, lightstick (held)), designed generic, no brand motifs.
+- **Files:** new `wardrobe.ts`, `looks.ts` (`framesFor`, `portraitFor` take the outfit), `registry.ts`
+  (anchors), `CharacterGallery.tsx` (Agent 03), `api.ts`, `office.rs`/`lib.rs` (Agent 04), tests.
+- **Effort:** L. **[saved data]** new field `wardrobe`.
+- **Risks:** anchors guessed wrong on unusual silhouettes (override per character; the Product Owner
+  checks, since the team can't view the pack); chibi heads vary widely; frame cache growth (one
+  entry per person and outfit, pruned like `helperFrames`). Overlap with `game.wardrobe` in
+  `GAME-MECHANICS.md` P5: one store only (decision 4).
+- **Depends on:** C-P1. C-P5 if poses are supplied (anchors per pose).
+
+#### C-P8. Companions
+
+- **User sees:** a small companion (about 16–20 px) trailing a tile behind your avatar as you walk,
+  and sitting beside an agent's desk for agents. Pick one in a **Companion** tab: an original
+  creature, or any character from any collection shown small.
+- **How it works:** a companion is a second `Walker` that follows a breadcrumb of the player's
+  positions (no nav-grid blocking, no collision); for agents it stands at a fixed offset from the
+  desk. Pack characters as companions use a `mini` cut made by the importer from the source at import
+  time (sharper than shrinking the 40 px sprite in the app); the legacy pack gets minis on its next
+  re-import, until then it's offered at full size or not at all (decision 5). Saved as
+  `companions: { [personKey]: string }`.
+- **Art:** original: three starter companions (star sprite, cloud puff, cassette bot, per Agent 05's
+  list) with walk and idle frames. From packs: `mini` cuts.
+- **Files:** new `src/characters/companions.ts` + art in `src/campus/art.ts`, `world.ts` (Agent 03),
+  importer (`mini`), gallery, `api.ts`, backend (Agent 04).
+- **Effort:** L. **[saved data]** new field `companions`.
+- **Risks:** clutter around busy desks (one companion per person, placed in the helper gaps'
+  unused side, never over status lights); performance with many agents (companions are cheap
+  sprites; drawn in the same y-sort list).
+- **Depends on:** C-P1, C-P2 (`mini`).
+
+#### C-P9. Characters as campus decoration
+
+- **User sees:** the fan corner's standees and new fixed spots (café, lounge, lobby, terrace) that can
+  each hold a **standee**, **plush** or **poster** of any character, chosen from a short menu (E at
+  the spot, or in the gallery). Defaults: the two existing café standees keep showing you and the
+  chief of staff.
+- **How it works:** `decor: { [slotId]: { kind, character } }`; slots are fixed in
+  `src/campus/layout.ts` (no free placement), so `layout.test.ts` reachability holds. Standee reuses
+  today's drawing; plush is the `mini` on a cushion; poster is the portrait in a frame on a wall.
+- **Art:** original: plush cushion, poster frame, slot markers in `P`. From packs: existing body,
+  portrait and `mini`.
+- **Files:** `src/campus/layout.ts` (slots; campus owner), `src/campus/art.ts`, `world.ts`
+  (Agent 03), backend (Agent 04), gallery or a small picker.
+- **Effort:** M. **[saved data]** new field `decor` (or `game.decor`, decision 4).
+  **[changes behaviour]** only if the Product Owner changes the café defaults.
+- **Risks:** crowding the calm campus (cap: a handful of slots per area, Agent 01 picks them); overlap
+  with P5 decorations (same slots).
+- **Depends on:** C-P1; C-P8's `mini` for plush.
+
+#### C-P10. An original IDOLVERSE collection
+
+- **User sees:** a set of original chibi trainees (6 to start) next to "Drawn" in IDOLVERSE Originals,
+  so the public repo and a Mac with no pack still have characters to wear, collect and use as
+  companions or decorations.
+- **How it works:** drawn in code (`src/characters/original.ts`), 40 px tall to sit with pack
+  characters, every frame the app uses (four directions, walk, sit, wave, idle, blink, two
+  expressions), in `P`; committed. Registered as a collection with provenance `original`.
+- **Art:** original only; a fresh, generic design brief (hairstyles, uniforms in the campus pastels),
+  no likeness of any real person or brand.
+- **Files:** new `original.ts`, `registry.ts`.
+- **Effort:** L.
+- **Risks:** style mismatch with the user's pack, which the team doesn't view (the Product Owner judges
+  side by side in the preview).
+- **Depends on:** C-P1, C-P5 (frame set).
+
+### Importer spec (C-P2, C-P3)
+
+```
+python3 scripts/import-characters.py <sheet.png | folder> --collection <id>
+    [--name "Display name"] [--provenance imported|original] [--licence "…"] [--source "…"]
+    [--hand-out] [--height 40] [--mini 18]
+```
+
+- **One folder per collection:** output to `src/characters/pack/<collection-id>/` (`sheet.png`,
+  `characters.json`). `<collection-id>` is lowercase `a-z0-9-`. The legacy `pack/characters.json` and
+  `pack/sheet.png` are never moved or rewritten (ids `s01`… stay valid). Without `--collection` the
+  script refuses and explains, so a second run can't overwrite the first pack.
+- **Inputs:** a sprite sheet (today's cutting, unchanged) or a folder of one PNG per character
+  (simpler for official assets). In a folder, `<name>.png` is the standing front pose (required);
+  optional extras by suffix:
+  - poses: `<name>.walk-1.png`, `.walk-2.png`, `.side.png`, `.back.png`, `.sit.png`, `.wave.png`,
+    `.blink.png`;
+  - expressions: `<name>.happy.png`, `.focused.png`, `.sleepy.png`, `.surprised.png`;
+  - all are scaled with the same factor as the standing pose so they line up at the feet.
+  An optional `collection.json` in the folder gives the same fields as the flags (flags win).
+- **Provenance and licence:** `provenance` defaults to `imported`. For imported collections
+  `--licence` is required (free text the Product Owner writes, e.g. where the official assets came
+  from and the terms; the team doesn't judge it), recorded with `source` and `importedAt`, and shown
+  in the gallery. `original` is for art the team or the Product Owner made themselves.
+- **Stable ids:** ids are `<collection-id>/<nn>` for sheets (by position) and
+  `<collection-id>/<file-stem-slug>` for folders. On re-import the script reads the existing
+  `characters.json` and keeps ids and names for matching files; it reports added and missing
+  characters (a missing one leaves anyone wearing it drawn, as today when a pack is removed).
+- **Format 2 `characters.json`:**
+
+  ```json
+  {
+    "format": 2,
+    "collection": { "id": "c1", "name": "…", "provenance": "imported", "licence": "…",
+                    "source": "…", "importedAt": "2026-12-16", "handOut": false },
+    "height": 40,
+    "characters": [
+      { "id": "c1/01", "name": "…", "file": "…",
+        "body": [0, 0, 24, 40], "portrait": [0, 40, 32, 32], "mini": [0, 72, 11, 18],
+        "poses": { "wave": [24, 0, 26, 40] },
+        "expressions": { "happy": [50, 0, 24, 40] },
+        "anchors": { "head": [3, 0, 18] } }
+    ]
+  }
+  ```
+
+  `poses`, `expressions` and `anchors` are optional; the registry derives what's missing, as now.
+- **Never committed:** writes only under a path `git check-ignore` reports ignored; refuses symlinks;
+  never prints image data; the gitignore test (C-P3) guards the folder. The script stays
+  dependency-free beyond Pillow and NumPy.
+
+### Recommended order
+
+1. **First batch (foundation, no new art, no change to existing looks):** C-P1 collections and labels,
+   C-P2 importer v2, C-P3 safeguards, C-P4 names. After it, the Product Owner can import the official
+   SKZOO and BT21 assets as their own labelled, local collections.
+2. **Second batch (life):** C-P5 animation states, C-P6 emotes and expressions.
+3. **Third batch (customisation):** C-P7 wardrobe, C-P8 companions. These unblock Agent 05's P5.
+4. **Fourth batch:** C-P9 decorations, C-P10 original collection.
+
+Each batch comes back for approval with a short spec, as in Phase 2.
+
+### Decisions only the Product Owner can make
+
+1. **Who gets new collections automatically.** (a) Only the existing pack is handed out to new people
+   and helpers; other collections are chosen by hand. (b) All collections. (c) A per-collection
+   switch in the gallery. *Recommend (a) now, (c) later*: nothing reshuffles when a pack arrives.
+2. **Character names.** (a) Keep "Idol 01–33". (b) Rename in the gallery, saved in `office.json`
+   (new field). (c) Names from file names at import only. *Recommend (b) with (c) as the default for
+   folder imports.*
+3. **Licence note.** (a) Required for every imported collection. (b) Optional. *Recommend (a)*: one
+   line, written by you, shown in the gallery.
+4. **Where wardrobe, companions and decorations live, and whether they're free.** (a) Top-level saved
+   fields; a starter set is free; P5 (if approved) only adds more earned items via `game.unlocked`.
+   (b) Everything under `game.*`, earned only. *Recommend (a)*: they work with the game Off and the
+   user's characters are never locked (GAME-MECHANICS principle 8).
+5. **Companions from your packs.** (a) Any pack character can be a companion (small `mini` cut,
+   needs a re-import). (b) Original companions only. *Recommend (a)*, matching "every character in
+   three roles".
+6. **Summer's dream house.** (a) Hide accessories, companions and emotes there, as looks are hidden.
+   (b) Show companions and emotes only. *Recommend (a)*.
+7. **Who can wear accessories and have companions.** (a) You only. (b) Everyone, set by you (agents'
+   companions stay at their desk). *Recommend (b)* (same as Agent 05's question 6; one answer serves
+   both).
+8. **The original collection (C-P10)**: now (in batch 2) or after customisation (batch 4).
+   *Recommend batch 4*, unless the public repo's no-pack experience matters sooner.

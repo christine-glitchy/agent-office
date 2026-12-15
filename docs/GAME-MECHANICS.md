@@ -1,8 +1,13 @@
 # Game mechanics
 
-Owner: Agent 05 (Game Mechanics Designer). **Nothing here is approved or built.** The proposals below
-await the Product Owner's approval, one by one; each approved one is logged in `DECISION-LOG.md`
-before any work starts. Drafted 2026-12-15.
+Owner: Agent 05 (Game Mechanics Designer). The proposals below await the Product Owner's approval,
+one by one; each approved one is logged in `DECISION-LOG.md` before any work starts. Drafted
+2026-12-15.
+
+**Status (2026-12-16).** Built: P0 (game switch) and a revised P2 (eight Agency Firsts) under D29,
+plus the Concert Tour under D30; the contract is `docs/specs/agency-firsts-and-tour.md`, which wins
+where it differs from P0/P2 below. Still proposals only: P1, P3–P6, and the Phase 3 collection
+proposal (D37) at the end of this document.
 
 ## Principles
 
@@ -202,6 +207,185 @@ existing commands), validated against a fixed list of kinds, and saved with the 
 6. Companions and accessories: may agents wear them too (set by you), or only your avatar?
 7. Any sound for karaoke or the stage (off by default), or keep IDOLVERSE silent?
 8. Seasonal event: Year-End Awards first, or another theme or date you prefer?
+
+## Phase 3: collection proposal (awaiting approval)
+
+Drafted 2026-12-16 for D37. Nothing here is approved. Agent 02 is proposing the art, the collection
+format and the importer in `CHARACTER-SYSTEM.md` at the same time; where this section needs
+something from that work it says **(Agent 02)**, and their names and formats win over the ones
+assumed here.
+
+### What the collection is made of
+
+| Thing | Where it comes from | Can the game ever lock it? |
+| --- | --- | --- |
+| **Characters, imported** (today's pack; later the user's official SKZOO/BT21 assets, D21/D23) | The user's own files, local only | **Never** (Principle 8). |
+| **Characters, original** (any IDOLVERSE characters Agent 02 draws) | The repo | Not recommended (see the options). |
+| **Companions** (small original creatures that follow their owner) | Original art (Agent 02) | Some, in option B. |
+| **Wardrobe accessories** (overlays: headphones, star clip, bucket hat, mic headset…) | Original art (Agent 02); needs the overlay system | Some, in option B. |
+| **Character decorations** (a standee, plush or poster of a character, placed in fixed slots) | Drawn from a character's own sprite | Never: it's the user's character. |
+
+### Options
+
+**A. Open wardrobe: everything chosen, nothing earned.** Every character, companion and accessory is
+available from the start, in every mode. The game layer adds only recognition: a **Collection**
+page in the Agency Book and two or three new Firsts for customising (e.g. "Best friend": first
+companion chosen; "Styled": first accessory worn), which unlock nothing.
+- For: zero risk of locking anything the user relies on; smallest build; no new game state beyond
+  the Firsts. Customising stays customising.
+- Against: the Concert Tour and Firsts stay purely trophies; collecting has no "getting" in it.
+
+**B. Open characters, a few earned extras (recommended).** All characters, original and imported,
+are always available, in every mode. Companions and accessories come in two halves:
+- **Starter set, always available** (about half: e.g. 4 companions, 6 accessories), so dressing up
+  never waits on the game.
+- **Earned extras**, each with one listed condition shown in plain words, from **campus play only**:
+  Concert Tour stops and cities, Open house, and campus discovery (below). **No extra is tied to a
+  work First** (Debut, Fan letter, Q&A): that keeps any link between real work and getting things at
+  zero, and someone who never hands tasks to the chief of staff misses nothing.
+- **"Open the whole wardrobe"**: a button in the Book's Collection page (and in Settings under
+  "Agency game") that makes every extra available for good, for anyone who'd rather not play for
+  them. One-way and permanent, so turning the game back on later never re-locks anything.
+
+Example mapping (names illustrative; the art list is Agent 02's):
+
+| Extra | Condition |
+| --- | --- |
+| One accessory per tour city (e.g. a pink star clip for PINK VENOM, a moon pin for MIDNIGHT) | **Sold out** in that city |
+| A companion (e.g. a cassette bot) | **World tour** |
+| A companion (e.g. a cloud puff) | **Open house** (all seven areas) |
+| Mic headset | **Finale** (first stage performance) |
+| One companion or accessory per discovery set | **Campus discovery** (below) |
+
+- For: uses only mechanics that are already approved and built (Firsts, Tour); collecting gets a
+  little "getting" without currency, levels or randomness; the safety valve means nobody is stuck.
+- Against: needs saved unlocks and a lock hint in the gallery; more art (the extras) before it
+  feels complete.
+
+**C. Choose-your-reward tokens.** Every achievement (Firsts and Tour, 15 today) gives one **pick**;
+the user spends a pick on any companion or accessory they like. Characters stay always available.
+- For: the user chooses what they get; no item is stuck behind one task they dislike.
+- Against: a pick is a currency in all but name; it brings the work Firsts back in as a reward
+  source; more state (picks held, picks spent) and a "spend" moment that can feel like a shop. It
+  overlaps the stamp choices of P3 (Phase 5); better to decide there.
+
+**Recommendation: B**, with A as the fallback if the Product Owner prefers no unlocks at all.
+Characters are never part of any unlock, in any option.
+
+### Campus discovery (B only; optional)
+
+Small, findable moments on the campus, each a one-time E interaction at an existing prop, frontend
+validated and sent as one new `game_event` kind (`discover` + a fixed id). Proposed first set:
+- **Meet the team**: press E beside each of the seven agency staff (their card already opens on E;
+  meeting all seven completes the set).
+- **Hidden corners**: three to five out-of-the-way props worth a look (e.g. the lounge bookcase,
+  the café's dessert case, the lounge games set-up, the Dreamscape photo arch), chosen by Agent 01 so nothing new
+  clutters the campus.
+
+Nothing is timed, hidden behind randomness, or nagged about; the Book lists every discovery with a
+plain hint ("Have a look at the bookcase in the Artist Lounge"). Not available in Summer (no campus),
+like the tour. Discovery could also become a few new Firsts; that's a separate question.
+
+### How it shows
+
+- **Character Gallery (C)**: characters grouped by collection, each group headed with its name and a
+  provenance chip, **Original** or **Imported · stays on this Mac** (provenance comes from the
+  collection data **(Agent 02)**; a pack without the field reads as imported). Two new tabs or rows
+  per person: **Companion** (one, or none) and **Accessories** (a few, from fixed overlay slots).
+  In option B an unearned extra shows dimmed with its condition in plain words ("Sell out a city on
+  tour"), never a padlock wall; in **Off** mode unearned extras are simply not listed.
+- **Agency Book (J)**: a third section, **Collection**, after Firsts and Tour: each collection with
+  its provenance and how many characters it has; then the extras shelf (starter, earned with the
+  date, not yet earned with its condition) and, in B, the discovery list and the "Open the whole
+  wardrobe" button. Deliberately **no "x of 33 collected" or "x worn" meter for characters**: all are
+  available, and a worn count would grow with the number of agents.
+- **Toasts**: one quiet toast when an extra becomes available, with the existing hold-back rule
+  (never while anyone needs the user), On mode only.
+- **Campus**: companions walk a step behind their owner, drawn under status lights, bubbles and
+  name tags, never blocking a path; they don't follow helpers. Summer's dream house hides them (like
+  looks there), unless the Product Owner prefers otherwise.
+
+### Earned or simply chosen
+
+| | Option A | Option B | Option C |
+| --- | --- | --- | --- |
+| Characters (any collection) | chosen | chosen | chosen |
+| Character decorations | chosen | chosen | chosen |
+| Starter companions/accessories | chosen | chosen | n/a (all by pick) |
+| Other companions/accessories | chosen | earned by campus play, or opened at once | one per achievement, picked |
+
+Who can wear them: the user, the chief of staff and agents, **only when the user sets it**. Unlike
+looks, companions and accessories are **never handed out automatically**, so more agents never means
+more stuff on screen, and nothing about the extras scales with agent count.
+
+### Always available, whatever the game mode
+
+Game **Off** (and Quiet) loses nothing the user relies on:
+- every character in every collection, the gallery, every look already chosen, provenance labels;
+- every companion and accessory already worn keeps being worn and shown, and can be changed among
+  the available ones (starter + anything earned or opened); character decorations;
+- nothing earned is ever removed, including by a later rebalance or by switching modes.
+
+Off only stops new unlocks, toasts, lock hints and the Book, as it already does for Firsts.
+
+### What would need new saved state
+
+All in `office.json`, every field `#[serde(default)]`, so old files load unchanged and older builds
+ignore them. Names are proposals for the Backend Developer and Lead Developer.
+
+| Field | NEW? | Type, default | Options | Why it isn't derived |
+| --- | --- | --- | --- | --- |
+| `outfits` (top level, **not** under `game`) | **NEW** | `Map<person key, { companion: Option<String>, accessories: Vec<String> }>`, `{}`; keys as in `looks` | A, B, C | Customising, not game: must survive Off. `looks` stays a plain map (changing its type would break old files, `CHARACTER-SYSTEM` rule 5). |
+| `decorations` (top level) | **NEW** | `Map<slot, { kind, character }>`, `{}` | A, B, C | Placed decorations; shape depends on Agent 02/01's slots. |
+| `game.unlocked` | **NEW** | `Map<extra id, unix ms>`, `{}` | B, C | Stored so a later rebalance never takes an extra away. On load, extras whose condition is already in `milestones` are added (silently), so achievements earned before this ships count. |
+| `game.openAll` | **NEW** | `bool`, `false` | B | The one-way "Open the whole wardrobe". |
+| `game.discovered` | **NEW** | `Vec<discovery id>`, `[]` | B (discovery) | One-time campus finds. |
+| `game.picks` | **NEW** | `u32`, `0` | C only | Picks earned minus spent. |
+| provenance | no (pack data) | `original` / `imported` per collection | all | Agent 02's collection format, not saved state. |
+| starter set, conditions, catalogue | no (code) | fixed lists, frontend catalogue matched by a backend list, like `FIRSTS` | all | |
+
+Validation stays in the backend: `set_outfit(person, companion, accessories)` accepts only known
+ids that are available (starter, unlocked or `openAll`) and a bounded number of accessories;
+`game_event("discover", id)` checks a fixed list and is a no-op in Off mode.
+
+### Events used
+
+Only events that already exist or are campus-only: Firsts and Tour (`game.milestones`, `game.tour`),
+`visit`, E beside staff and props (new `discover`), and the user choosing a companion or accessory
+(new `set_outfit`, which can also award a customising First in option A). **Not used**: hires,
+agent count, finished tasks, tool calls, usage, approval speed.
+
+### What could go wrong
+
+- **Overlays on imported art**: the user's figures vary in shape; accessories need anchor points
+  per character or per pack **(Agent 02)**. If that's hard, ship companions first (no anchoring) and
+  accessories later.
+- **Clutter**: many agents with companions could crowd the campus. Mitigated by never handing them
+  out automatically; Agent 01 to check, possibly a cap or hiding companions at the widest zoom.
+- **A lock that feels like a nag**: dimmed extras in the gallery could read as "go play". Mitigated
+  by plain conditions, no counters, nothing shown in Off mode, and the one-way open button.
+- **Art supply**: B feels thin until there are enough extras; build order below.
+- **Licensed collections**: SKZOO/BT21 characters are imported like any pack, so they are never
+  earnable or lockable, and no extra is designed after them.
+
+### Suggested build order (if B is approved)
+
+1. Provenance chips and collection groups in the gallery, and the Book's Collection section (no
+   unlocks): useful in every option.
+2. `outfits` and companions (starter set), no unlocks yet.
+3. `game.unlocked` and `openAll`, extras tied to Tour and Open house.
+4. Accessories, once Agent 02's overlay anchoring exists.
+5. Campus discovery, if wanted.
+
+### Questions for the Product Owner (Phase 3)
+
+1. Option A, B (recommended) or C?
+2. Should original IDOLVERSE characters always be available too (recommended), or could some be met
+   on campus?
+3. Campus discovery: yes or no; and should discoveries also be Firsts?
+4. Companions and accessories for agents and the chief of staff as well as your avatar (set by you)?
+5. Companions in Summer's dream house: hidden (recommended) or shown?
+6. The "Open the whole wardrobe" button: keep it, and where (Book, Settings, both)?
 
 ## Out of bounds (and why)
 
