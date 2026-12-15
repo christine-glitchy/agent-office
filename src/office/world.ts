@@ -467,7 +467,7 @@ export class World {
     return zoomScale(this.zoom, this.fitScale());
   }
 
-  /** Under 1 CSS px per art px, labels go compact and helpers' and staff's tags hide, so they don't
+  /** Under 1.25 CSS px per art px, labels go compact and helpers' and staff's tags hide, so they don't
    * crowd each other; from 1.25 up they're full size. */
   private compact(): boolean {
     // Below 1.25 CSS px per art px full-size tags crowd each other (helpers at a desk, lobby signs).
