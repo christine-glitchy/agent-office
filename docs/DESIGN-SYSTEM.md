@@ -1,7 +1,8 @@
 # Design system
 
 Owner: Agent 01 (Creative Director & UI/UX). This records the design system **as built** on
-2026-12-15, including Phase 2's first batch (P1–P3, D34, commit `3e5da8a`). Proposed changes go
+2026-12-15, including Phase 2's first batch (P1–P3, D34, commit `3e5da8a`) and second batch (P4–P6,
+D35, commits `7113ae3`..`6e94000`). Proposed changes go
 through the Product Owner and `DECISION-LOG.md` before they land here.
 
 ## Direction
@@ -40,7 +41,9 @@ full pixel palette (`src/themes/palettes.ts`) and a full set of UI tokens (`src/
 | `--edge`, `--depth`, `--edge-hi`, `--g-edge`, `--btn-edge`, `--pop` | Button bevels, shadows, small highlights |
 | `--blue` | Legacy name: now only link text in briefs and the links box; fails in four themes (see "Visual acceptance review", P1 tweak 3) |
 
-`:root` in `src/styles.css` holds the defaults; theme blocks in `src/themes/themes.css` override them.
+`:root` in `src/styles/base.css` holds the defaults (since P4, `src/styles.css` is only the entry
+that imports `src/styles/*.css` in the original order); theme blocks in `src/themes/themes.css`
+override them.
 
 Per-theme values added or changed by P1:
 
@@ -58,6 +61,41 @@ Contrast (script re-run 2026-12-15 after P1): 159 of 159 rows pass in all five t
 `--accent-strong` is 5.6–5.9:1. One pair the script doesn't yet cover still fails (link
 text, see "Visual acceptance review").
 
+### Scales and shared tokens (P4, as built)
+
+Built in D35 (`b674721`). All in `:root` (`src/styles/base.css`) and used throughout `src/styles/`;
+use a token, never a raw value, in new CSS. Colour literals outside `:root` and the theme blocks are
+down from 60 to one (an alpha-only mask colour). Values snap to the nearest step (1 px at most).
+
+| Scale | Tokens |
+| --- | --- |
+| Spacing | `--s-1` 2, `--s-2` 4, `--s-3` 8, `--s-4` 12, `--s-5` 16, `--s-6` 24 px; half steps `--s-2h` 6, `--s-3h` 10 px |
+| Radius | `--r-sm` 4, `--r-md` 8, `--r-lg` 12 (every dialog), `--r-pill` 999 px |
+| Type size | `--t-xs` 11, `--t-sm` 12, `--t-md` 13.5 (body), `--t-lg` 15, `--t-xl` 19, `--t-display` 24 px |
+| Weight | `--w-regular` 500, `--w-semi` 650, `--w-bold` 750 |
+| Depth | `--press` 2 px (a raised box's under-edge), `--press-hi` 3 px (on hover) |
+| Shadows (on `.app`) | `--shadow-press` = `0 var(--press) 0 var(--depth)`; `--shadow-float` = press plus `0 12px 28px` ink at 16% (HUD pills, menus); `--shadow-pop` = the theme's `--pop` (dialogs) |
+| Motion | `--dur-fast` 0.08 s (hover), `--dur` 0.16 s (dialogs, toasts, scrim), `--dur-slow` 0.3 s; `--ease-soft` `cubic-bezier(0.2, 0.8, 0.3, 1)` |
+
+Colour tokens added by P4 and P5:
+
+| Token | Value | Use |
+| --- | --- | --- |
+| `--card` | PINK VENOM `#fffafc`, DREAM `#fbf9fe`, EUPHORIA `#fffcf8`, MIDNIGHT `#fbfcff`, Summer `#fffbfd`, `:root` `#fffdf8` | The theme's pearl: cards, ghost buttons, menus and inputs on paper (was `#fff`) |
+| `--on-fill` | `#ffffff` | Text and outlines on a filled colour (status fill, area chip, the dark 3D button) |
+| `--needs-fill`, `--done-fill` | `color-mix(--needs 18%, --card)`, `color-mix(--done 22%, --card)` (on `.app`, so they follow the theme) | Needs-you and done cards in dialogs (were `#fce6e2`, `#e6f3ea`) |
+| `--needs-edge`, `-line`, `-wash`, `-ring`, `-tint`; `--done-edge`, `-tint`; `--working-fill`, `-edge`, `-wash`, `-tint`; `--warn-ink`, `-fill`, `-edge` | fixed (`:root`) | Status tints round those cards and chips |
+| `--chosen-fill`, `--drop-fill`, `--portrait`, `--kind-*`, `--skill-*` | fixed | A chosen answer, a file held over the message box, portraits, link kinds, a named skill |
+| `--wash-1`…`--wash-4`, `--wash-line(-hi)`, `--veil`, `--on-glass-3`, `--needs-on-glass`, `--done-on-glass`, `--warn-on-glass`, `--glass-hover`, `--shade`, `--vignette` | fixed | White washes, quiet text and status text on the dark glass |
+| `--ink-wash` | `color-mix(--ink 7%, transparent)` | A faint ink tint on paper |
+| `--scrim` | `color-mix(--ink 15%, transparent)` | Behind every dialog (P5). Deliberately light: barely visible on DREAM and on the dark themes' skies; the dialog's `--pop` shadow does the separating |
+| `--head-wash` | `color-mix(--accent 7%, --paper)` | Top of a dialog head's wash (to `--paper` at the bottom) |
+| `--glass-sheen` | `linear-gradient(to bottom, --glass-hi at 50%, transparent 75%)` | A faint sheen from the top on the HUD's glass (bar, pills, panels, toasts, hint) |
+
+Contrast after P4 and P5 (the developer's runs, read by Agent 01): the 189-row script passes 189/189,
+plus 54 rows for text on `--card` and the fills (P4) and 96 for the head wash, the sheen and empty
+states (P5), all passing. Tightest: `--ink-3` on the `:root` head wash, 4.54:1.
+
 ## Status colours (one set, the same in every theme)
 
 Built in P1 (D34). The CSS tokens live in `:root` (`src/styles.css`); the world reads the same
@@ -72,8 +110,8 @@ values from `STATUS` in `src/themes/status.ts`, and `src/themes/status.test.ts` 
 | Error on glass | | `--error-on-glass` `#ffb4a8` (on glass) | the message |
 
 "Working" is blue in every theme. `--red` and `--green` remain as aliases of `--needs-ink` and
-`--done-ink`. The needs-you and done card fills in dialogs are still fixed literals (`#fce6e2`,
-`#e6f3ea`); themed tints are P4.
+`--done-ink`. The needs-you and done card fills in dialogs are themed since P4 (`--needs-fill`,
+`--done-fill`, above).
 
 In the top bar the status chips come first and are the strongest text there: `--on-glass` at
 12.5 px / 650, a status dot, and for "need you" a red-tinted chip (`rgba(240,123,107,.16)` fill,
@@ -90,6 +128,10 @@ In the top bar the status chips come first and are the strongest text there: `--
   rising to `--on-glass` on hover, focus and when open. Nothing in the bar wraps.
 - Usage chip: below 1600 px wide it shortens to "47% · 37m"; the full D18 wording ("Session 47% ·
   resets 16:14 (in 37m)", week and Fable) is in its tooltip and panel, and shows in full from 1600 px.
+- Dialog titles (P5): Archivo wide (`font-stretch: 125%`) at `--w-bold` 750, no tracking, like the
+  wordmark.
+- Room and amenity plates on the campus (P6): Archivo 650, 11–14 px with zoom (8.5 px when labels
+  are compact; see the P4–P6 review, tweak P6-1).
 - Code and terminals: `ui-monospace, "SF Mono", Menlo, monospace`.
 - Pixel text in the world: the 3×5 pixel font (`src/campus/font.ts`), for the logo and the activity
   wall.
@@ -137,6 +179,36 @@ on (`calm` in the world; `prefers-reduced-motion` blocks in `styles.css`).
   2 changes a second); always on under `calm`.
 - Top bar keyboard badges fade in under a navigation pill on hover and focus (0.12 s); no transition
   under `prefers-reduced-motion`.
+- Dialogs and toasts rise 8 px and fade in over `--dur` (0.16 s, `--ease-soft`); the scrim fades in
+  over the same time. Under `prefers-reduced-motion` none of them animate (`src/styles/dreamy.css`).
+- The campus's P6 additions (garland stars, lawn sparkles, the medallion's glow) are still images;
+  nothing new moves.
+
+## Dialogs and panels (P5, as built)
+
+Built in D35 (`6e94000`); `src/styles/dreamy.css`, `src/ui/Dialog.tsx`, `src/ui/EmptyState.tsx`,
+`src/ui/pixelArt.ts`.
+
+- **One anchoring (D34 decision 9):** every dialog is centred horizontally and sits a little above
+  the middle of the space under the top bar: `top: calc(50% + 20px)`, `translate(-50%, -54%)`; wide
+  dialogs and the Screens view are centred exactly (`-50%, -50%`); the Screens view is
+  `min(1180px, 100% − 28px)` wide and `100% − 84px` tall.
+- **Scrim:** `<Scrim>` behind every dialog, `--scrim` (ink at 15%), `z-index` 7, `pointer-events:
+  none`: the world and the HUD behind it still take clicks; the Needs you panel stays above it.
+- **Paper stays opaque.** One radius (`--r-lg`) and one ink outline on every dialog. The head is
+  washed from `--head-wash` at the top to `--paper`.
+- **Ornament:** a 9 × 9 art-px pixel ornament shown at 22 px (`image-rendering: pixelated`) in each
+  dialog head, just left of the close button, decorative (`alt=""`): a heart in PINK VENOM and EUPHORIA,
+  a moon in MIDNIGHT, a star in DREAM and Summer. Drawn by `ornament()` in `src/campus/art.ts` and
+  cached per theme as a data URL.
+- **HUD glass:** `--glass-sheen` over the flat glass on the bar, pills, panels, toasts and hint.
+- **Agency Book:** earned Firsts are stickers: `--card`, `--r-lg`, a ring and the press shadow, the
+  star mark at 19 px in `--accent`, outlined in `--accent-strong` and tilted −8°. Open tour cells are
+  dotted outlines (`--btn-line`, 1.5 px).
+- **Empty, loading and error states:** `<EmptyState kind tone>`: a 68 × 52 px pixel vignette from
+  `emptyArt()` (inbox, team, screens, book) over one short line in `--ink-2`, centred; `t-glass` on
+  the HUD panels, `t-error` in `--needs-ink` with `role="alert"`. Used in the Agency Book (no Firsts),
+  an agent's dialog (nothing to report), the Team panel and the Screens view.
 
 ## Accessibility baseline
 
@@ -148,10 +220,9 @@ five themes (script re-run 2026-12-15); open items are listed under "Visual acce
 
 - A contrast audit of every theme's text and status colours. Done 2026-12-15 (audit below); the
   failures were fixed by P1.
-- Spacing and radius scales written down as tokens (today they're values in `styles.css`). Proposed
-  in P4 below.
+- Spacing and radius scales written down as tokens. Done in P4 (above).
 - "Celestial" details and soft gradients for the dreamy direction, balanced against crisp pixel art.
-  Proposed in P3, P5 and P6 below.
+  Built in P3, P5 and P6; the tweaks still open are in "Visual acceptance review (P4–P6)".
 
 ## Audit (2026-12-15)
 
@@ -364,10 +435,78 @@ Status still leads (stars are 1 px, glows sit under tags and badges). Tweaks:
    MIDNIGHT is meant to be the densest. A per-theme star density (PINK VENOM about 0.6× of the cap)
    would keep PINK VENOM sleek.
 
+## Visual acceptance review (P4–P6)
+
+By Agent 01, 2026-12-15, of commits `7113ae3`..`6e94000` against the proposals below, the spec
+(`docs/specs/phase2-batch2.md`) and the creative direction.
+
+**How it was checked.** Screenshots from the browser preview at 1380 × 880 (device scale 1). The
+developers': P4 before and after (top bar at 1280 and 1380, Settings, the Agency Book; DREAM and
+MIDNIGHT); P5 (Settings, the Agency Book, Screens, Team, Characters, staff, hand-off and the empty
+Screens and Team states in DREAM and MIDNIGHT; the Agency Book in all five themes; MIDNIGHT's book
+under Reduce Motion; the campus at fit and close in all five); P6 (the new art on sheets per theme,
+end walls, the Sound Lab hall, the lobby, the terrace, fit and close per campus theme). Mine:
+PINK VENOM and EUPHORIA at fit again, with an enlarged crop of PINK VENOM's studio row. Read in code:
+`src/styles/base.css`, `dreamy.css`, `themes.css`, the plate drawing in `world.ts`, `moonBench`,
+`corridorTile` and the red lights in `src/campus/art.ts`, the plate colours in `palettes.ts`.
+Contrast and tests: the developers' reports (189/189, plus 54 and 96 extra rows, all pass; vitest
+2902 passed; build passes). I did not re-run them. Not checked: focus rings live, motion itself
+(stills only), Retina scale, frame time.
+
+| Workstream | Verdict |
+| --- | --- |
+| P4 Design tokens | **Accept** |
+| P5 Dreamy dialogs | **Accept with two small tweaks** |
+| P6 Campus art | **Accept with tweaks** (one is a fit-zoom collision, so do it before release) |
+
+**P4.** Invisible as intended: the before/after pairs differ only by snapped spacing (Settings'
+sections a few px airier) and the pearl `--card` in place of white, which suits every theme. No
+theme lost identity; the top bar is unchanged at 1280 px. No tweaks.
+
+**P5.** Dialogs now belong to their theme and stay calm: opaque paper, one radius and outline, a
+faint wash, a small ornament, wide titles. Readable in DREAM and MIDNIGHT; Reduce Motion is still.
+The scrim (ink at 15%) is barely visible on DREAM's lavender and on the dark skies; that is what D34
+asked for ("light"), and the `--pop` shadow separates the dialog, so keep it. The empty states are
+gentle and on-theme (MIDNIGHT's moon monitor). Tweaks:
+
+1. **Stickers read as "selected".** The earned Firsts' ring is `--accent-strong`, the same 1.5 px
+   ring as a selected theme in Settings, so half the book looks selected. In `dreamy.css`,
+   `.book-item.earned` ring → `inset 0 0 0 1.5px color-mix(in srgb, var(--accent) 55%, var(--card))`
+   (decoration; "Earned …" and the star carry the meaning). The star's −8° tilt is right: keep it.
+2. **The ornament crowds the close button** and reads as a second button. Delete the rule
+   `.dialog-ornament + .close { margin-left: calc(var(--s-3) * -1); }` so a full gap separates them.
+
+**P6.** The campus gains a lot without noise: end walls now read as buildings, hallways read as
+halls, MIDNIGHT's brass plates and lamp moons are lovely, DREAM's pale-pink runner is exactly the
+direction, Summer is untouched. Plate colours are right per theme (pearl on PINK VENOM and DREAM,
+rose-gold brass on EUPHORIA, brass on MIDNIGHT); none is near a status colour. Wall-detail density
+(a poster, sconce, gold record or mirror every few tiles, on wall tiles only) is fine at both
+zooms. The status colours are gone from decoration. Tweaks:
+
+1. **Plates collide with name tags at the fit zoom** (all four campus themes): "web-app" sits on
+   Hugo's and Iris's tags, "data-tools" on Mabel's. Before P6 the studio pill sat lower, in the door
+   row, and cleared them. In `world.ts` `plate()`, when compact: put the plate's top at `y` (where
+   the pill's top was) instead of `y − 0.35 h`, and size 8.5 → 9 px to match compact name tags. If
+   a plate would still touch a name tag, draw the tag over it (tags are drawn last). Acceptance: no
+   overlap at fit in four campus themes.
+2. **Truncated room plates at fit** ("REHEARS…", "VOCAL BO…", "COSTUME…", "KARAOKE…") read as
+   broken. When compact, hide the amenity plates (the building pill names the building; the room is
+   named at close zoom); studio plates keep shortening as now.
+3. **PINK VENOM's black hallway runner** reads as a hole through each building at fit. Keep the
+   lacquer but warm it: `hallRug` `#25202a` → `#3f2b3a` (`palettes.ts`); the pink border still
+   stands out (about 4:1).
+4. **The legless moon bench** reads as a bowl lying on the deck. Give it two feet: in `moonBench`,
+   `rect(g, 9, 16, 2, 2, P.outline)` and `rect(g, 21, 16, 2, 2, P.outline)` (the sprite is already
+   18 rows; `up: 2` stays).
+5. **Red lights near status red** (C7 follow-up): the vocal booth's recording light and the Sound
+   Lab's on-air light are `#ff5a6e` (`art.ts`, `vocalBooth` and the facade), a few degrees from
+   needs-you red, and at fit they read as status dots. Both → the warm lamp light `#ffc96a`. They
+   predate P6, so this is a small extension of C7.
+
 ## Phase 2 proposal
 
-**P1, P2 and P3 are built** (D34, commit `3e5da8a`; review above). **P4, P5 and P6 are proposals**:
-nothing in them is built until the Product Owner approves it, workstream by workstream. Scope is refinement (D24, D33): the same campus, the same five themes,
+**P1–P3 are built** (D34, commit `3e5da8a`; review above). **P4–P6 are built** (D35, commits
+`7113ae3`..`6e94000`; review above). The texts below are the original proposals. Scope is refinement (D24, D33): the same campus, the same five themes,
 the same layout, interactions and status meanings. Ordered smallest valuable first; each can be
 approved and shipped alone, except that P5 builds on P1 and P4.
 
@@ -454,7 +593,10 @@ time-of-day tint; reviewed: accept with tweaks. The text below is the original p
   before and after); no sub-pixel blur at any zoom; the status contrast in the world unchanged (tags
   and badges drawn last); still under Reduce Motion; all five themes screenshotted at fit and close.
 
-### P4. Design tokens: one scale for space, shape, type and motion (M)
+### P4. Design tokens: one scale for space, shape, type and motion (M) — BUILT
+
+**Built** (D35, `7113ae3` split, proven byte-identical; `b674721` tokens); reviewed: accept. As
+built: "Scales and shared tokens (P4, as built)" above.
 
 - **What and why.** Write the scales down and use them, so new work stays consistent and themes can
   restyle components in one place. Spacing `--s-1…--s-6` = 2, 4, 8, 12, 16, 24 px (6 and 10 kept
@@ -476,7 +618,10 @@ time-of-day tint; reviewed: accept with tweaks. The text below is the original p
   theme blocks (exceptions listed); no hex or `rgba` literal outside them except in pixel-art
   `<canvas>` code; the contrast script still passes.
 
-### P5. Dreamy dialogs and panels (M; after P1 and P4)
+### P5. Dreamy dialogs and panels (M; after P1 and P4) — BUILT
+
+**Built** (D35, `831b897` art, `6e94000` dialogs); reviewed: accept with two tweaks. As built:
+"Dialogs and panels (P5, as built)" above. The optional "1 to sign in" move was not made.
 
 - **What and why.** Bring the interface into the world's look without losing legibility. Paper stays
   opaque (text never sits on glass blur), but: a soft header wash in each dialog (the theme's paper
@@ -502,7 +647,10 @@ time-of-day tint; reviewed: accept with tweaks. The text below is the original p
 - **Acceptance.** Every dialog listed in `EXISTING-FUNCTIONALITY.md` §6 screenshotted in all five
   themes; contrast passes; Escape and focus order unchanged; nothing moves under Reduce Motion.
 
-### P6. Campus art: halls, plates, facades and celestial touches (M–L)
+### P6. Campus art: halls, plates, facades and celestial touches (M–L) — BUILT
+
+**Built** (D35, `831b897` art, `6e94000` wiring); reviewed: accept with tweaks. As built:
+`CAMPUS-ENVIRONMENT.md`, C3–C7.
 
 - **What and why.** Fill the noted art gaps and add a few celestial details. Details in
   `CAMPUS-ENVIRONMENT.md`, "Phase 2 proposals". In short: a facade variant for short end walls;
@@ -524,8 +672,8 @@ time-of-day tint; reviewed: accept with tweaks. The text below is the original p
 
 Decisions 1–8 were settled by D34 for the first batch (P1–P3 approved; 2a, unified status colours,
 shortened usage text, no new font, gradients in the sky only so far, slow twinkle by default, a
-fixed mood per theme). D34 also chose one dialog anchoring with a light scrim for P5 (9). Still
-open: approval of P4–P6, and 10.
+fixed mood per theme). D34 also chose one dialog anchoring with a light scrim for P5 (9). D35
+approved P4–P6. Still open: 10.
 
 1. **Which workstreams to approve**, and in what order (recommended: P1, P2, P3 now; P4 and P5
    next; P6 last or alongside P3).
@@ -567,3 +715,9 @@ After P1–P3 (the review above), in the same scratchpad: `p2b/` (the developer'
 `fit-<theme>.png`, `zoom-<theme>.png`, `calm-midnight.png`, `settings-euphoria.png`) and `rev/`
 (mine: `nohud-dream.png`, `moonz.png`, `btnc-pink-venom.png`, `btnc-euphoria.png`,
 `lamp-<theme>.png`, `ter-<theme>-z.png`, `sum-edge-z.png`, `eu-edge-z.png`).
+
+After P4–P6, in the same scratchpad: `p4/` (`before-` and `after-<theme>-bar|dialog|book.png`),
+`p5/` (`<theme>-book.png`, `<theme>-fit.png`, `<theme>-close.png`, DREAM and MIDNIGHT dialogs and
+empty states, `midnight-calm-book.png`), `p6/` (`sheet-`, `endwall-`, `sound-`, `lobby-`,
+`terrace-`, `fit-`, `zoom-`, `whole-<theme>.png`) and `review/` (mine: `fit-pink-venom.png`,
+`fit-euphoria.png`, `crop-pink-venom.png`).
