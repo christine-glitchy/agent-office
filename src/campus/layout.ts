@@ -1,16 +1,17 @@
-// The IDOLVERSE campus as a tile map: buildings on a lawn, joined by paved paths.
+// The IDOLVERSE campus as a tile map: buildings on a lawn, joined by paved paths. It's laid out to
+// fit a laptop screen whole: a landscape map, two rows of buildings either side of one path.
 //
-//   ┌ PERFORMANCE ┐  ┌ SOUND LAB ┐  ┌ STYLING ┐     department buildings, doors facing down
+//   ┌ PERFORMANCE ┐ ┌ SOUND LAB ┐ ┌ STYLING ┐       department buildings, doors facing down
 //   ═══════════════════ main path ═════════════
-//   ┌ CAFÉ ┐  ┌ STARSHIP LOBBY ┐  ┌ LOUNGE ┐         doors facing up; the lobby has four
-//   ═══════════════════ plaza ═════════════════
-//   ░░░░░░░░░░░░░ DREAMSCAPE terrace ░░░░░░░░░░
+//   ┌ CAFÉ ┐ ═ ┌ STARSHIP LOBBY ┐ ═ ┌ LOUNGE ┐       doors facing up; the lobby has four
+//   ░░░░░░░░░░░░░ DREAMSCAPE terrace ░░░░░░░░░░       off the lobby's back door
 //
 // Each department is a building, and every repo or folder in that department is a studio in it: a
-// room with a desk per agent plus a free one, off a corridor that runs from the building's door.
-// Each building also has a space of its own, like the Sound Lab's vocal booths, and a plot for a
-// new studio. Buildings are as long as their studios need; every room is built like the office's
-// side rooms, whose desks, doors and paths layout.test.ts checks.
+// room with a desk per agent plus a free one, all in one row. A building is two rows of rooms either
+// side of a corridor, which runs from a small entrance hall behind its front door; a building with
+// more studios grows longer, never taller, so the map keeps its height and grows sideways. Each
+// building also has a space of its own, like the Sound Lab's vocal booths, and a plot for a new
+// studio. layout.test.ts checks that every desk, door and piece of furniture can be walked to.
 
 import type { Room } from "../api";
 import { type Layout, PITCH, type Prop, type RoomBox, T } from "../office/layout";
@@ -35,29 +36,35 @@ export const ZONE = { OUTSIDE: 0, LOBBY: 1, performance: 2, sound: 3, styling: 4
 
 const FLOOR: Record<Dept, number> = { performance: CT.DANCE, sound: CT.STUDIO, styling: CT.SALON, lounge: CT.LOUNGE };
 
-/** Each building's own space, at the far end from its door. */
-export const AMENITY: Record<Dept, { name: string; h: number }> = {
-  performance: { name: "REHEARSAL ROOM", h: 7 },
-  sound: { name: "VOCAL BOOTHS", h: 6 },
-  styling: { name: "COSTUME STORAGE", h: 6 },
-  lounge: { name: "KARAOKE & GAMES", h: 7 },
+/** Each building's own space. */
+export const AMENITY: Record<Dept, { name: string }> = {
+  performance: { name: "REHEARSAL ROOM" },
+  sound: { name: "VOCAL BOOTHS" },
+  styling: { name: "COSTUME STORAGE" },
+  lounge: { name: "KARAOKE & GAMES" },
 };
 
-/** Desks across a studio. */
+/** The fewest desks across a studio. More agents make it longer, never deeper. */
 const COLS = 3;
-/** A department building's width: its wall and a two-tile corridor, then rooms three desks wide
- * (thirteen tiles from wall to wall, the office's side rooms' width), and its far wall. */
-const BW = 3 + (COLS - 1) * PITCH + 5 + 1;
-const GAP = 4;
-const MARGIN = 2;
+/** Every room is this deep, wall to wall: a row of desks with room to walk in front and behind. */
+const ROOM_H = 6;
+/** A department building: a row of rooms, a two-tile corridor, another row of rooms. */
+const BH = 2 * ROOM_H + 2;
+/** Where the front row of rooms starts: past the building's wall and its two-tile entrance hall. */
+const HALL = 3;
+/** A building's own space, and the narrowest a plot for a new studio gets. */
+const AMENITY_W = 14;
+const PLOT_W = 10;
+/** The side doors of the lobby, the café and the lounge: the corridor's rows. */
+const SIDE_DOOR = ROOM_H;
 const PATH_H = 3;
-const TERRACE_H = 7;
+const TERRACE_H = 5;
 const LOBBY_W = 25;
-const LOBBY_H = 15;
+const LOBBY_H = BH;
 const CAFE_W = 15;
-const CAFE_H = 14;
-/** The lobby's side doors, from its top wall: the café's and the lounge's doors line up with them. */
-const SIDE_DOOR = 9;
+const CAFE_H = BH;
+/** The paths from the lobby's side doors to the café's and the lounge's. */
+const STUB = 4;
 
 export const vacantId = (d: Dept) => `vacant:${d}`;
 
@@ -72,49 +79,54 @@ const STUDIO: Record<Dept, { wall: string; top: string; bottom: string }> = {
   lounge: { wall: "polaroids", top: "gacha", bottom: "plush" },
 };
 
-/** Each building's own space, in tiles from the room's top left corner. The room's door is on its
- * left wall at rows 3 and 4, so the two columns inside it stay clear there. */
-const FURNISH: Record<Dept, (at: Place, last: number) => void> = {
-  // The rehearsal room: a wall of mirrors, speakers either end, tape marks and the playback screen.
-  performance: (at, last) => {
+/** Each building's own space, in tiles from the room's top left corner, `w` wide (fourteen or more)
+ * and four rows deep inside. Its door is at columns 1 and 2, in the top wall or the bottom one, so
+ * those two columns stay clear all the way down. */
+const FURNISH: Record<Dept, (at: Place, w: number) => void> = {
+  // The rehearsal room: a wall of mirrors, speakers, tape marks and the playback screen.
+  performance: (at, w) => {
+    const r = w - 2;
     for (const x of [3, 5, 7, 9]) at("mirror-wall", x, 0, 2, 1, false);
-    at("tape-marks", 3, 2, 8, last - 2, false);
-    at("speaker", 1, 1);
-    at("speaker", 12, 1);
-    at("choreo-screen", 11, last, 2);
+    at("tape-marks", 4, 2, r - 5, 2, false);
+    at("speaker", 3, 1);
+    at("choreo-screen", r - 1, 1, 2);
+    at("speaker", r, 4);
   },
   // Vocal booths along the back, the mixing desk in front of them, a rack and a spare mic.
-  sound: (at, last) => {
+  sound: (at, w) => {
+    const r = w - 2;
     for (const x of [3, 5]) at("acoustic", x, 0, 2, 1, false);
-    at("rack", 1, 1);
-    at("vocal-booth", 7, 1, 2);
-    at("vocal-booth", 10, 1, 2);
-    at("mixing-desk", 4, last, 3);
-    at("mic", 12, last);
+    at("rack", 3, 1);
+    at("vocal-booth", 6, 1, 2);
+    at("vocal-booth", 9, 1, 2);
+    at("mixing-desk", 5, 3, 3);
+    at("mic", r, 4);
   },
   // Costume storage: rails of outfits, a shelf of boxes, a dress form and a makeup station.
-  styling: (at, last) => {
+  styling: (at, w) => {
+    const r = w - 2;
     for (const x of [3, 9]) at("moodboard", x, 0, 2, 1, false);
     at("clothes-rack", 3, 1, 2);
     at("clothes-rack", 6, 1, 2);
     at("dress-form", 9, 1);
-    at("costume-shelf", 11, 1, 2);
-    at("vanity", 12, last);
-    at("desk-chair", 11, last, 1, 1, false);
+    at("costume-shelf", r - 1, 1, 2);
+    at("vanity", r, 4);
+    at("desk-chair", r - 1, 4, 1, 1, false);
   },
   // Karaoke on one side, games on the other, beanbags in front of each, a sofa and a table to work at.
-  lounge: (at, last) => {
+  lounge: (at, w) => {
+    const r = w - 2;
     for (const x of [3, 9]) at("polaroids", x, 0, 2, 1, false);
     at("karaoke", 3, 1, 2);
     at("mic", 5, 1);
     at("beanbag", 3, 3);
     at("beanbag", 4, 3);
-    at("game-setup", 9, 1, 2);
+    at("game-setup", 8, 1, 2);
+    at("beanbag", 8, 3);
     at("beanbag", 9, 3);
-    at("beanbag", 10, 3);
-    at("bookcase", 12, 1);
-    at("sofa", 5, last, 3);
-    at("table", 11, last, 2);
+    at("bookcase", r, 1);
+    at("sofa", 5, 4, 3);
+    at("table", r - 1, 4, 2);
   },
 };
 
@@ -122,26 +134,78 @@ interface Piece {
   kind: "studio" | "vacant" | "amenity";
   room?: Room;
   desks: number;
-  h: number;
+  /** Wall to wall, in tiles. */
+  w: number;
+  /** In the front row (the door's side of the corridor) or the back one; and its left wall, from
+   * the building's. Set by `arrange`. */
+  front?: boolean;
+  x?: number;
 }
 
-function studioHeight(desks: number) {
-  const rows = Math.max(1, Math.ceil(desks / COLS));
-  return (rows - 1) * PITCH + 6;
-}
+/** A studio's width: three desks across, or one per desk if it needs more. */
+const studioWidth = (desks: number) => (Math.max(COLS, desks) - 1) * PITCH + 6;
 
-/** A department building's rooms, from its door to its far end. */
-function piecesFor(d: Dept, rooms: Room[], counts: Map<string, number>): Piece[] {
-  const out: Piece[] = rooms.map((room) => {
-    const desks = (counts.get(room.id) ?? 0) + 1;
-    return { kind: "studio", room, desks, h: studioHeight(desks) };
+/**
+ * A department building's rooms, in its two rows: its own space, its studios and the plot for a new
+ * studio, split between the rows to keep the building as short as can be (the front row starts
+ * past the entrance hall). In each row its own space comes first, then the studios in order, then
+ * the plot; the last room in each row reaches the building's far wall. Returns the building's width.
+ */
+function arrange(rooms: Room[], counts: Map<string, number>): { pieces: Piece[]; w: number } {
+  const pieces: Piece[] = [
+    { kind: "amenity", desks: 0, w: AMENITY_W },
+    ...rooms.map((room): Piece => {
+      const desks = (counts.get(room.id) ?? 0) + 1;
+      return { kind: "studio", room, desks, w: studioWidth(desks) };
+    }),
+    { kind: "vacant", desks: 0, w: PLOT_W },
+  ];
+  // Where each row's last room has its right wall (rooms share walls), given which are in front.
+  const ends = (front: (i: number) => boolean) => {
+    let f = HALL;
+    let b = 0;
+    pieces.forEach((p, i) => (front(i) ? (f += p.w - 1) : (b += p.w - 1)));
+    return [f, b];
+  };
+  // Every split, while there are few enough rooms to try them all; otherwise each to the shorter row.
+  let split: (i: number) => boolean;
+  const n = pieces.length;
+  if (n <= 12) {
+    let best = { mask: 0, w: Infinity, diff: Infinity };
+    for (let mask = 1; mask < (1 << n) - 1; mask++) {
+      const [f, b] = ends((i) => !!(mask & (1 << i)));
+      const w = Math.max(f, b);
+      const diff = Math.abs(f - b);
+      // Shortest, then evenest, then with its own space by the entrance hall.
+      const better = w < best.w || (w === best.w && (diff < best.diff || (diff === best.diff && mask & 1 && !(best.mask & 1))));
+      if (better) best = { mask, w, diff };
+    }
+    split = (i) => !!(best.mask & (1 << i));
+  } else {
+    const fronts = new Set<number>();
+    let [f, b] = [HALL, 0];
+    pieces.forEach((p, i) => {
+      if (i === 0 || f < b) {
+        fronts.add(i);
+        f += p.w - 1;
+      } else b += p.w - 1;
+    });
+    split = (i) => fronts.has(i);
+  }
+  const end = { front: HALL, back: 0 };
+  pieces.forEach((p, i) => {
+    p.front = split(i);
+    p.x = p.front ? end.front : end.back;
+    if (p.front) end.front += p.w - 1;
+    else end.back += p.w - 1;
   });
-  out.push({ kind: "vacant", desks: 0, h: 6 });
-  out.push({ kind: "amenity", desks: 0, h: AMENITY[d].h });
-  return out;
+  const right = Math.max(end.front, end.back);
+  for (const row of [true, false]) {
+    const last = pieces.filter((p) => p.front === row).pop()!;
+    last.w = right - last.x! + 1;
+  }
+  return { pieces, w: right + 1 };
 }
-
-const heightOf = (pieces: Piece[]) => pieces.reduce((a, p) => a + p.h - 1, 0) + 1;
 
 /** A number from 0 to 1 that's the same for a tile every time, so the garden doesn't move. */
 const hash = (i: number, j: number, salt = 0) => {
@@ -205,22 +269,22 @@ function outdoorsProps(tiles: Uint8Array, W: number, H: number, paths: number[])
 export function campusLayout(rooms: Room[], counts: Map<string, number>, depts: Map<string, Dept>): Layout {
   const byDept = new Map<Dept, Room[]>(DEPTS.map((d) => [d.id, []]));
   for (const r of rooms) byDept.get(depts.get(r.id) ?? "performance")!.push(r);
-  const pieces = new Map<Dept, Piece[]>(DEPTS.map((d) => [d.id, piecesFor(d.id, byDept.get(d.id)!, counts)]));
+  const plans = new Map(DEPTS.map((d) => [d.id, arrange(byDept.get(d.id)!, counts)]));
+  const width = (d: Dept) => plans.get(d)!.w;
 
+  // The top row: three department buildings. The middle row: the café, the lobby and the lounge,
+  // with short paths between their side doors.
   const top: Dept[] = ["performance", "sound", "styling"];
-  const topH = Math.max(...top.map((d) => heightOf(pieces.get(d)!)));
-  const loungeH = heightOf(pieces.get("lounge")!);
-  const midH = Math.max(LOBBY_H, CAFE_H, loungeH);
-  const topW = top.length * BW + (top.length - 1) * GAP;
-  const midW = CAFE_W + LOBBY_W + BW + 2 * GAP;
-  const W = 1 + MARGIN + Math.max(topW, midW) + MARGIN + 1;
+  const topW = top.reduce((a, d) => a + width(d), 0) + (top.length - 1);
+  const midW = CAFE_W + STUB + LOBBY_W + STUB + width("lounge");
+  const inner = Math.max(topW, midW);
+  const W = inner + 2;
 
-  const yTop = 1 + MARGIN;
-  const yPath = yTop + topH;
+  const yTop = 1;
+  const yPath = yTop + BH;
   const yMid = yPath + PATH_H;
-  const yPlaza = yMid + midH;
-  const yDeck = yPlaza + PATH_H;
-  const H = yDeck + TERRACE_H + 1 + 1;
+  const yDeck = yMid + BH;
+  const H = yDeck + TERRACE_H + 1;
 
   const tiles = new Uint8Array(W * H);
   const zones = new Uint8Array(W * H);
@@ -237,114 +301,85 @@ export function campusLayout(rooms: Room[], counts: Map<string, number>, depts: 
     fill(x0 + 1, y0 + 1, x1 - 1, y1 - 1, floor, z);
   };
 
-  // The lawn, inside a hedge, with the paths across it and the terrace along the bottom.
+  // The lawn, inside a hedge, with the main path across it and the terrace along the bottom.
   fill(0, 0, W - 1, H - 1, CT.GRASS, ZONE.OUTSIDE);
   fill(0, 0, W - 1, 0, T.WALL);
   fill(0, H - 1, W - 1, H - 1, T.WALL);
   fill(0, 0, 0, H - 1, T.WALL);
   fill(W - 1, 0, W - 1, H - 1, T.WALL);
-  fill(2, yPath, W - 3, yPath + PATH_H - 1, CT.PATH);
-  fill(2, yPlaza, W - 3, yPlaza + PATH_H - 1, CT.PATH);
-  fill(2, yDeck, W - 3, yDeck + TERRACE_H - 1, CT.DECK, ZONE.DREAMSCAPE);
+  fill(1, yPath, W - 2, yPath + PATH_H - 1, CT.PATH);
+  fill(1, yDeck, W - 2, yDeck + TERRACE_H - 1, CT.DECK, ZONE.DREAMSCAPE);
+
   const signs: NonNullable<Layout["signs"]> = [];
   const lights: NonNullable<Layout["lights"]> = [];
-  const terrace: Prop[] = [];
-  {
-    // The Dreamscape, out from the plaza: a stage in the middle, a photo zone either side, tables
-    // under parasols, flower beds at each end, and lamp posts strung with lights along the back.
-    const tc = Math.floor(W / 2);
-    const [tx0, tx1] = [2, W - 3];
-    const y = yDeck;
-    const at = (kind: string, x: number, dy: number, w = 1, h = 1, blocks = true) => {
-      if (x >= tx0 && x + w - 1 <= tx1) terrace.push({ kind, x, y: y + dy, w, h, blocks });
-    };
-    at("stage", tc - 4, 1, 8, 3, false);
-    at("spotlight", tc - 6, 1);
-    at("spotlight", tc + 5, 1);
-    at("speaker", tc - 6, 3);
-    at("speaker", tc + 5, 3);
-    for (const x of [tc - 5, tc - 2, tc + 1, tc + 4]) at("bench", x, 5, 2);
-    // Pose under the arch (walk right through it) or inside the frame.
-    at("photo-arch", tc - 13, 3, 3, 1, false);
-    at("standee", tc - 13, 3);
-    at("standee", tc - 11, 3);
-    at("photo-frame", tc + 10, 3, 2);
-    at("flower-box", tc + 9, 3);
-    at("flower-box", tc + 12, 3);
-    for (const m of [-1, 1]) {
-      for (const d of [16, 20, 24]) at("parasol-table", tc + m * d, 2);
-      for (const d of [18, 22]) at("parasol-table", tc + m * d, 5);
-    }
-    at("flower-bed", tx0 + 1, 1, 5, 2);
-    at("flower-bed", tx0 + 1, 4, 5, 2);
-    at("flower-bed", tx1 - 5, 1, 5, 2);
-    at("flower-bed", tx1 - 5, 4, 5, 2);
-    const posts = [-31, -24, -16, -8, 8, 16, 24, 31].map((d) => tc + d).filter((x) => x >= tx0 && x <= tx1);
-    for (const x of posts) at("lamp-post", x, 0);
-    for (let k = 1; k < posts.length; k++) lights.push({ x0: posts[k - 1], x1: posts[k], y });
-    signs.push({ x: tc, y: y + 0.15, text: "DREAMSCAPE" });
-  }
-
   const out: RoomBox[] = [];
   const props: Prop[] = [];
   const amenities: { dept: Dept; x0: number; y0: number; x1: number; y1: number }[] = [];
 
-  /** A department building at x0, its door on the side facing the path. */
-  const building = (d: Dept, x0: number, door: "top" | "bottom", y0: number) => {
-    const list = pieces.get(d)!;
-    const h = heightOf(list);
-    const yb0 = door === "bottom" ? y0 - h : y0;
-    const yb1 = yb0 + h - 1;
+  /** A department building at x0, y0, its front door on the side facing the path. */
+  const building = (d: Dept, x0: number, y0: number, door: "top" | "bottom") => {
+    const { pieces, w } = plans.get(d)!;
+    const x1 = x0 + w - 1;
+    const y1 = y0 + BH - 1;
     const z = ZONE[d];
-    box(x0, yb0, x0 + BW - 1, yb1, CT.CORRIDOR, z);
-    // From the door to the far end: on a building whose door is at the bottom, that's upward.
-    const ordered = door === "bottom" ? [...list].reverse() : list;
-    let y = yb0;
-    const rx0 = x0 + 3;
-    const rx1 = x0 + BW - 1;
-    for (const p of ordered) {
-      const ry0 = y;
-      const ry1 = y + p.h - 1;
+    // The corridor floor everywhere, then the rooms over it: what's left is the corridor and the
+    // entrance hall from the front door.
+    box(x0, y0, x1, y1, CT.CORRIDOR, z);
+    for (const p of pieces) {
+      // The upper row's doors are in its bottom wall, the lower row's in its top wall.
+      const upper = p.front === (door === "top");
+      const rx0 = x0 + p.x!;
+      const rx1 = rx0 + p.w - 1;
+      const ry0 = upper ? y0 : y1 - ROOM_H + 1;
+      const ry1 = ry0 + ROOM_H - 1;
+      const dy = upper ? ry1 : ry0;
       box(rx0, ry0, rx1, ry1, FLOOR[d], z);
-      // Its door opens onto the corridor, at the same height in every room.
-      fill(rx0, ry0 + 3, rx0, ry0 + 4, T.DOOR, z);
       const at: Place = (kind, x, y, w = 1, h = 1, blocks = true) => props.push({ kind, x: rx0 + x, y: ry0 + y, w, h, blocks });
       if (p.kind === "amenity") {
-        FURNISH[d](at, p.h - 2);
+        fill(rx0 + 1, dy, rx0 + 2, dy, T.DOOR, z);
+        FURNISH[d](at, p.w);
         amenities.push({ dept: d, x0: rx0, y0: ry0, x1: rx1, y1: ry1 });
-        signs.push({ x: (rx0 + rx1 + 1) / 2, y: ry0 + 0.25, text: AMENITY[d].name });
-      } else if (p.kind === "vacant") {
-        const room: Room = { id: vacantId(d), name: "+ New studio", original: "+ New studio", path: "", kind: "folder", color: null, areas: [] };
-        out.push({ room, side: "right", vacant: true, x0: rx0, x1: rx1, y0: ry0, y1: ry1, slots: [], rug: 0, sign: { x: (rx0 + rx1 + 1) / 2, y: (ry0 + ry1) / 2 - 0.1, align: "center" } });
-        props.push({ kind: "plot", x: rx0 + 1, y: ry0 + 1, w: rx1 - rx0 - 1, h: ry1 - ry0 - 1 });
-      } else {
-        const rows = Math.max(1, Math.ceil(p.desks / COLS));
-        const slots = [];
-        for (let k = 0; k < COLS * rows; k++) slots.push({ x: rx0 + 2 + (k % COLS) * PITCH, y: ry0 + 2 + Math.floor(k / COLS) * PITCH });
-        out.push({ room: p.room!, side: "right", x0: rx0, x1: rx1, y0: ry0, y1: ry1, slots, rug: out.length % 8, sign: { x: rx0 + 1.3, y: ry0 + 0.25, align: "left" } });
-        const look = STUDIO[d];
-        at(look.wall, 8, 0, 2, 1, false);
-        at(look.top, rx1 - rx0 - 1, 1);
-        at(look.bottom, rx1 - rx0 - 1, ry1 - ry0 - 1);
+        signs.push({ x: rx0 + 3.3, y: dy + 0.05, text: AMENITY[d].name, align: "left" });
+        continue;
       }
-      y = ry1;
+      // A studio's door opens between its first two desks.
+      fill(rx0 + 4, dy, rx0 + 5, dy, T.DOOR, z);
+      if (p.kind === "vacant") {
+        const room: Room = { id: vacantId(d), name: "+ New studio", original: "+ New studio", path: "", kind: "folder", color: null, areas: [] };
+        out.push({ room, side: upper ? "top" : "bottom", vacant: true, x0: rx0, x1: rx1, y0: ry0, y1: ry1, slots: [], rug: 0, sign: { x: (rx0 + rx1 + 1) / 2, y: (ry0 + ry1) / 2 - 0.1, align: "center" } });
+        props.push({ kind: "plot", x: rx0 + 1, y: ry0 + 1, w: rx1 - rx0 - 1, h: ry1 - ry0 - 1 });
+        continue;
+      }
+      const slots = [];
+      for (let k = 0; k < Math.max(COLS, p.desks); k++) slots.push({ x: rx0 + 2 + k * PITCH, y: ry0 + 2 });
+      // Its name on the wall by its door, where you walk past it.
+      out.push({ room: p.room!, side: upper ? "top" : "bottom", x0: rx0, x1: rx1, y0: ry0, y1: ry1, slots, rug: out.length % 8, sign: { x: rx0 + 6.3, y: dy + 0.05, align: "left" } });
+      const look = STUDIO[d];
+      at(look.wall, 8, 0, 2, 1, false);
+      at(look.top, p.w - 2, 1);
+      at(look.bottom, p.w - 2, ROOM_H - 2);
     }
-    // The front door, at the end of the corridor, and the building's name over it.
-    const dy = door === "bottom" ? yb1 : yb0;
-    fill(x0 + 1, dy, x0 + 2, dy, T.DOOR, z);
-    signs.push({ x: x0 + BW / 2, y: dy + (door === "bottom" ? -0.15 : 0.1), text: deptDef(d).name.toUpperCase() });
+    // The front door, into the entrance hall, and the building's name over the front.
+    const fy = door === "top" ? y0 : y1;
+    fill(x0 + 1, fy, x0 + 2, fy, T.DOOR, z);
+    signs.push({ x: (x0 + x1 + 1) / 2, y: fy + (door === "bottom" ? -0.15 : 0.1), text: deptDef(d).name.toUpperCase() });
   };
 
-  // Top row: the department buildings stand on the main path, doors down.
-  let x = Math.floor((W - topW) / 2);
-  for (const d of top) {
-    building(d, x, "bottom", yPath);
-    x += BW + GAP;
+  // Top row: the department buildings stand on the main path, doors down, spread out evenly when
+  // the row below is the longer one.
+  {
+    const spare = inner - (topW - (top.length - 1));
+    const gap = Math.min(6, Math.max(1, Math.floor(spare / (top.length + 1))));
+    let x = 1 + Math.floor((spare - gap * (top.length - 1)) / 2);
+    for (const d of top) {
+      building(d, x, yTop, "bottom");
+      x += width(d) + gap;
+    }
   }
 
-  // Middle row: the café, the lobby and the Artist Lounge hang below the main path, doors up.
-  x = Math.floor((W - midW) / 2);
-  const cx0 = x;
+  // Middle row: the café, the lobby and the Artist Lounge hang below the main path, doors up, and
+  // back onto the terrace.
+  const cx0 = 1 + Math.floor((inner - midW) / 2);
   box(cx0, yMid, cx0 + CAFE_W - 1, yMid + CAFE_H - 1, CT.CAFE, ZONE.CAFE);
   fill(cx0 + CAFE_W - 5, yMid, cx0 + CAFE_W - 4, yMid, T.DOOR, ZONE.CAFE);
   // Its side door, facing the lobby's.
@@ -375,24 +410,23 @@ export function campusLayout(rooms: Room[], counts: Map<string, number>, depts: 
     standees.push({ x: cx0 + 11, y: yMid + 12, who: "you" }, { x: cx0 + 13, y: yMid + 12, who: "cos" });
   }
 
-  const lx0 = cx0 + CAFE_W + GAP;
+  const lx0 = cx0 + CAFE_W + STUB;
   const lx1 = lx0 + LOBBY_W - 1;
   const ly0 = yMid;
   const ly1 = yMid + LOBBY_H - 1;
   box(lx0, ly0, lx1, ly1, CT.LOBBY, ZONE.LOBBY);
   const cx = lx0 + Math.floor(LOBBY_W / 2);
-  // Four ways in: from the main path, the plaza, the café and the lounge.
+  // Four ways in: from the main path, the terrace, the café and the lounge.
   fill(cx - 1, ly0, cx, ly0, T.DOOR, ZONE.LOBBY);
   fill(cx - 1, ly1, cx, ly1, T.DOOR, ZONE.LOBBY);
   fill(lx0, ly0 + SIDE_DOOR, lx0, ly0 + SIDE_DOOR + 1, T.DOOR, ZONE.LOBBY);
   fill(lx1, ly0 + SIDE_DOOR, lx1, ly0 + SIDE_DOOR + 1, T.DOOR, ZONE.LOBBY);
-  // Paths to the side doors, and down to the plaza when the lobby is shorter than the row.
+  // Paths to the side doors.
   fill(cx0 + CAFE_W, ly0 + SIDE_DOOR, lx0 - 1, ly0 + SIDE_DOOR + 1, CT.PATH);
-  fill(lx1 + 1, ly0 + SIDE_DOOR, lx1 + GAP, ly0 + SIDE_DOOR + 1, CT.PATH);
-  if (ly1 + 1 < yPlaza) fill(cx - 1, ly1 + 1, cx, yPlaza - 1, CT.PATH);
+  fill(lx1 + 1, ly0 + SIDE_DOOR, lx1 + STUB, ly0 + SIDE_DOOR + 1, CT.PATH);
   // Your office, in the lobby's top left corner, its door onto the hall.
   const ex1 = lx0 + 8;
-  const ey1 = ly0 + 6;
+  const ey1 = ly0 + 5;
   box(lx0, ly0, ex1, ey1, CT.LOBBY, ZONE.LOBBY);
   fill(lx0 + 4, ey1, lx0 + 5, ey1, T.DOOR, ZONE.LOBBY);
   signs.push({ x: lx0 + 4.5, y: ly0 + 0.25, text: "EXECUTIVE OFFICE" });
@@ -412,8 +446,8 @@ export function campusLayout(rooms: Room[], counts: Map<string, number>, depts: 
     at("exec-desk", 2, 2, 3),
     at("bookcase", 7, 1),
     at("plant-big", 1, 1),
-    at("lamp", 1, 5),
-    at("plant-small", 7, 5),
+    at("lamp", 1, 4),
+    at("plant-small", 7, 4),
     // The management workspace, under the activity wall.
     at("activity-wall", 16, 1, 7),
     at("mgmt-desk", 15, 3, 2),
@@ -422,25 +456,70 @@ export function campusLayout(rooms: Room[], counts: Map<string, number>, depts: 
     at("desk-chair", 20.5, 4, 1, 1, false),
     at("plant-big", 14, 1),
     at("cooler", 23, 1),
-    // The visitors' waiting area, by the café door.
-    at("sofa", 2, 11, 3),
-    at("coffee-table", 2, 12, 3),
+    // The visitors' waiting area, on the café's side.
+    at("sofa", 2, 10, 3),
+    at("coffee-table", 2, 11, 3),
+    at("armchair", 6, 10),
     at("armchair", 6, 11),
-    at("armchair", 6, 12),
-    at("plant-big", 1, 13),
-    // The hall of fame, by the lounge door.
-    at("trophy-case", 16, 12, 2),
-    at("trophy-case", 19, 12, 2),
-    at("lightstick", 22, 12),
-    at("plant-big", 23, 13),
+    at("plant-big", 1, 12),
+    // The hall of fame, on the lounge's side.
+    at("trophy-case", 16, 11, 2),
+    at("trophy-case", 19, 11, 2),
+    at("lightstick", 22, 11),
+    at("plant-big", 23, 12),
   );
 
-  building("lounge", lx1 + 1 + GAP, "top", yMid);
+  const nx0 = lx1 + 1 + STUB;
+  building("lounge", nx0, yMid, "top");
   // The lounge's side door, onto its corridor, facing the lobby's.
-  fill(lx1 + 1 + GAP, yMid + SIDE_DOOR, lx1 + 1 + GAP, yMid + SIDE_DOOR + 1, T.DOOR, ZONE.lounge);
+  fill(nx0, yMid + SIDE_DOOR, nx0, yMid + SIDE_DOOR + 1, T.DOOR, ZONE.lounge);
 
-  props.push(...terrace);
-  props.push(...outdoorsProps(tiles, W, H, [yPath, yPlaza]));
+  {
+    // The Dreamscape, out of the lobby's back door: the stage straight ahead, a photo zone either
+    // side, tables under parasols, flower beds at each end, and lamp posts strung with lights along
+    // the hedge.
+    const tc = cx;
+    const [tx0, tx1] = [1, W - 2];
+    const y = yDeck;
+    const terrace: Prop[] = [];
+    const at = (kind: string, x: number, dy: number, w = 1, h = 1, blocks = true) => {
+      if (x < tx0 || x + w - 1 > tx1) return false;
+      if (terrace.some((p) => x < p.x + p.w && p.x < x + w && y + dy < p.y + p.h && p.y < y + dy + h)) return false;
+      terrace.push({ kind, x, y: y + dy, w, h, blocks });
+      return true;
+    };
+    at("flower-bed", tx0 + 1, 1, 5, 2);
+    at("flower-bed", tx0 + 1, 3, 5, 2);
+    at("flower-bed", tx1 - 5, 1, 5, 2);
+    at("flower-bed", tx1 - 5, 3, 5, 2);
+    at("stage", tc - 4, 1, 8, 3, false);
+    at("spotlight", tc - 6, 1);
+    at("spotlight", tc + 5, 1);
+    at("speaker", tc - 6, 3);
+    at("speaker", tc + 5, 3);
+    for (const x of [tc - 5, tc - 2, tc + 1, tc + 4]) at("bench", x, 4, 2);
+    // Pose under the arch (walk right through it) or inside the frame.
+    if (at("photo-arch", tc - 13, 2, 3, 1, false)) {
+      at("standee", tc - 13, 2);
+      at("standee", tc - 11, 2);
+    }
+    if (at("photo-frame", tc + 10, 2, 2)) {
+      at("flower-box", tc + 9, 2);
+      at("flower-box", tc + 12, 2);
+    }
+    for (const m of [-1, 1]) {
+      for (const d of [16, 20, 24]) at("parasol-table", tc + m * d, 1);
+      for (const d of [18, 22]) at("parasol-table", tc + m * d, 3);
+    }
+    const back = TERRACE_H - 1;
+    const posts = [-31, -24, -16, -8, 8, 16, 24, 31].map((d) => tc + d).filter((x) => at("lamp-post", x, back));
+    for (let k = 1; k < posts.length; k++) lights.push({ x0: posts[k - 1], x1: posts[k], y: y + back });
+    signs.push({ x: tc, y: y + TERRACE_H - 0.85, text: "DREAMSCAPE" });
+    // Floor drawings first, under everything else.
+    props.push(...terrace.filter((p) => !p.blocks), ...terrace.filter((p) => p.blocks));
+  }
+
+  props.push(...outdoorsProps(tiles, W, H, [yPath]));
   const key = `campus|${out.map((r) => `${r.room.id}:${r.slots.length}@${r.x0},${r.y0},${r.x1},${r.y1}`).join("|")}`;
   return {
     w: W,

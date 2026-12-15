@@ -265,6 +265,7 @@ export function Hud({
   onCharacters: () => void;
   /** Opens the Agency Book; left out while the game is off, which hides the button. */
   onBook?: () => void;
+  /** Zoom in (1), out (−1), or fit the whole map to the window (0). */
   onZoom: (d: number) => void;
 }) {
   const [panel, setPanel] = useState<"usage" | "mcp" | null>(null);
@@ -451,6 +452,9 @@ export function Hud({
         </button>
         <button onClick={() => onZoom(-1)} aria-label="Zoom out">
           −
+        </button>
+        <button className="zoom-fit" onClick={() => onZoom(0)} aria-label="Fit the whole map to the window" title="Fit to window">
+          Fit
         </button>
       </div>
     </>

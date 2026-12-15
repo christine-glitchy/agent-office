@@ -6,8 +6,8 @@ import { describe, expect, it } from "vitest";
 import type { Room } from "../api";
 import { THEMES } from "../themes";
 import { DEPTS, deptsFor } from "../campus/departments";
-import { CT, campusLayout } from "../campus/layout";
-import { Layout, T, layoutOffice } from "./layout";
+import { CT, ZONE, campusLayout } from "../campus/layout";
+import { FIT, Layout, T, ZOOM_LEVELS, fitScale, layoutOffice, zoomScale, zoomStep } from "./layout";
 import { NavGrid, navFor } from "./nav";
 
 const room = (i: number): Room => ({ id: `r${i}`, name: `room ${i}`, original: `room ${i}`, path: `/r${i}`, kind: "repo", color: null, areas: [] });
@@ -224,9 +224,11 @@ describe("the campus", { timeout: 30_000 }, () => {
     const box = (id: string) => l.rooms.find((r) => r.room.id === id)!;
     expect(box("r0").slots.length).toBeGreaterThanOrEqual(5);
     expect(box("r1").slots.length).toBeGreaterThanOrEqual(1);
-    // Same building: the same columns.
-    expect(box("r0").x0).toBe(box("r1").x0);
-    expect(box("r2").x0).not.toBe(box("r0").x0);
+    // Same building: the same zone.
+    const zone = (id: string) => l.zones![box(id).y0 * l.w + box(id).x0];
+    expect(zone("r0")).toBe(ZONE.sound);
+    expect(zone("r1")).toBe(ZONE.sound);
+    expect(zone("r2")).toBe(ZONE.lounge);
     // A plot for a new studio in every building.
     expect(l.rooms.filter((r) => r.vacant)).toHaveLength(4);
   });
@@ -240,5 +242,88 @@ describe("layout", () => {
     expect(slots("r0")).toBeGreaterThanOrEqual(1);
     expect(slots("r1")).toBeGreaterThanOrEqual(4);
     expect(slots("r2")).toBeGreaterThanOrEqual(10);
+  });
+});
+
+/** A campus with `per` studios in each department, `agents` agents in each studio. */
+function campusOf(per: number, agents = 0) {
+  const rooms = Array.from({ length: per * DEPTS.length }, (_, i) => room(i));
+  const depts = new Map(rooms.map((r, i) => [r.id, DEPTS[i % DEPTS.length].id]));
+  return campusLayout(rooms, new Map(rooms.map((r) => [r.id, agents])), depts);
+}
+
+/** CSS px per art px, fitted to the Product Owner's screen: 1512 × 800 pt clear of the bars, at dpr 2. */
+const fitted = (l: Layout) => fitScale(l.w, l.h, 1512, 800, 2) / 2;
+
+describe("a campus that fits the screen", () => {
+  it("is at most 76 × 40 tiles with one studio in each department, or just one studio", () => {
+    for (const l of [campusOf(1), campusOf(1, 1), campusLayout([room(0)], new Map([["r0", 2]]), new Map([["r0", "performance"]]))]) {
+      expect(l.w).toBeLessThanOrEqual(76);
+      expect(l.h).toBeLessThanOrEqual(40);
+      // So people are about 50 pt tall.
+      expect(fitted(l)).toBeGreaterThanOrEqual(1.25);
+    }
+  });
+
+  it("grows sideways: the same height from none to three studios in each department, however busy", () => {
+    const h = campusOf(0).h;
+    for (const per of [0, 1, 2, 3]) for (const agents of [0, 1, 3, 8]) expect(campusOf(per, agents).h).toBe(h);
+    expect(campusOf(3).w).toBeGreaterThan(campusOf(1).w);
+  });
+
+  it("still fits at 1 CSS px per art px or more with eight studios", () => {
+    for (const agents of [0, 1, 2]) expect(fitted(campusOf(2, agents))).toBeGreaterThanOrEqual(1);
+  });
+
+  it("keeps the landscape shape", () => {
+    for (const per of [0, 1, 2]) {
+      const l = campusOf(per);
+      expect(l.w / l.h).toBeGreaterThan(1.5);
+      expect(l.w / l.h).toBeLessThan(2.4);
+    }
+  });
+});
+
+describe("fitting the map to the window", () => {
+  it("fits in quarter steps, the whole map with a margin, never above 2 CSS px per art px", () => {
+    const s = fitScale(73, 38, 1512, 800, 2);
+    expect(s * 4).toBe(Math.floor(s * 4));
+    expect((73 + 2) * 16 * s).toBeLessThanOrEqual(1512 * 2);
+    expect((38 + 2) * 16 * s).toBeLessThanOrEqual(800 * 2);
+    expect(fitScale(10, 8, 3000, 2000, 2)).toBe(4);
+    expect(fitScale(10, 8, 3000, 2000, 1)).toBe(2);
+    expect(fitScale(500, 300, 400, 300, 2)).toBe(0.5);
+  });
+
+  it("opens fitted, and refits when the window or the map changes size while fitted", () => {
+    // How the world opens: fitted, so its scale is the fit, whatever that is now.
+    let zoom = FIT;
+    expect(zoomScale(zoom, fitScale(73, 38, 1512, 800, 2))).toBe(2.5);
+    // A smaller window, or a bigger map: still fitted, at the new fit.
+    expect(zoomScale(zoom, fitScale(73, 38, 1200, 700, 2))).toBe(fitScale(73, 38, 1200, 700, 2));
+    expect(zoomScale(zoom, fitScale(110, 38, 1512, 800, 2))).toBe(fitScale(110, 38, 1512, 800, 2));
+    // Zooming out while fitted stays fitted.
+    zoom = zoomStep(zoom, -1, 2.5);
+    expect(zoom).toBe(FIT);
+  });
+
+  it("leaves fit mode on zooming in, and comes back on zooming out past the fit or on Fit", () => {
+    // In: the smallest level bigger than the fit, which then stays put when the window changes.
+    let zoom = zoomStep(FIT, 1, 2.5);
+    expect(ZOOM_LEVELS[zoom]).toBe(3);
+    expect(zoomScale(zoom, 1.75)).toBe(3);
+    zoom = zoomStep(zoom, 1, 2.5);
+    expect(ZOOM_LEVELS[zoom]).toBe(4);
+    // Out: back to 3, then past it (2 is no bigger than the fit) to fitted.
+    zoom = zoomStep(zoom, -1, 2.5);
+    expect(ZOOM_LEVELS[zoom]).toBe(3);
+    expect(zoomStep(zoom, -1, 2.5)).toBe(FIT);
+    // A small map fits big: zooming out from the smallest level fits it again.
+    expect(zoomStep(0, -1, 0.75)).toBe(FIT);
+    expect(zoomStep(1, -1, 0.75)).toBe(0);
+    // The Fit button, from anywhere.
+    expect(zoomStep(4, 0, 2.5)).toBe(FIT);
+    // Zoomed in as far as it goes, in does nothing.
+    expect(zoomStep(ZOOM_LEVELS.length - 1, 1, 2.5)).toBe(ZOOM_LEVELS.length - 1);
   });
 });

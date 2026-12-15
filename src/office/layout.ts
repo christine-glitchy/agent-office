@@ -318,3 +318,44 @@ export function tileAt(l: Layout, x: number, y: number): number {
   if (i < 0 || j < 0 || i >= l.w || j >= l.h) return T.VOID;
   return l.tiles[j * l.w + i];
 }
+
+// ---- fitting the map to the window --------------------------------------------------------------
+// The world's zoom, as pure rules so they can be tested: it opens fitted (the whole map in the
+// window, as big as it fits) and stays fitted, refitting as the window or the map changes size,
+// until you zoom in; zooming back out past the smallest level that's bigger than the fit, or the
+// Fit button, fits it again.
+
+/** Zoom levels in device pixels per art pixel, so pixel art always lands on whole pixels. */
+export const ZOOM_LEVELS = [2, 3, 4, 5, 6, 8];
+/** The zoom that means "fitted to the window" rather than one of the levels. */
+export const FIT = -1;
+/** Art pixels per tile (art.ts's TILE). */
+const ART_TILE = 16;
+
+/**
+ * Device pixels per art pixel that show a map `w` × `h` tiles whole, with half a tile's margin all
+ * round, in an area `areaW` × `areaH` CSS px (the window less its top and bottom bars): in quarter
+ * steps, so pixels stay as even as they can, and never bigger than 2 CSS px per art px.
+ */
+export function fitScale(w: number, h: number, areaW: number, areaH: number, dpr: number): number {
+  const s = Math.min((areaW * dpr) / ((w + 2) * ART_TILE), (areaH * dpr) / ((h + 2) * ART_TILE));
+  return Math.min(2 * dpr, Math.max(0.5, Math.floor(s * 4) / 4));
+}
+
+/** Device pixels per art pixel at a zoom, given the current fit. Fitted follows the fit. */
+export const zoomScale = (zoom: number, fit: number) => (zoom < 0 ? fit : ZOOM_LEVELS[Math.min(zoom, ZOOM_LEVELS.length - 1)]);
+
+/**
+ * The zoom after a step: `d` = 1 in, −1 out, 0 back to fitted. Zooming in from fitted goes to the
+ * smallest level bigger than the fit; zooming out to a level no bigger than the fit fits again.
+ */
+export function zoomStep(zoom: number, d: number, fit: number): number {
+  if (d === 0) return FIT;
+  if (zoom < 0) {
+    if (d < 0) return FIT;
+    const i = ZOOM_LEVELS.findIndex((s) => s > fit);
+    return i < 0 ? FIT : i;
+  }
+  const next = Math.min(ZOOM_LEVELS.length - 1, zoom + d);
+  return next < 0 || ZOOM_LEVELS[next] <= fit ? FIT : next;
+}

@@ -2,7 +2,7 @@
 // frame only while something moves, and drops to a slow tick when the office is quiet.
 
 import { type Agent, type GameView, type Room, areaColor } from "../api";
-import { Layout, PITCH, RoomBox, layoutOffice } from "./layout";
+import { FIT, Layout, PITCH, RoomBox, ZOOM_LEVELS, fitScale, layoutOffice, zoomScale, zoomStep } from "./layout";
 import { themeDef } from "../themes";
 import { type Dept, deptDef, deptsFor } from "../campus/departments";
 import { campusLayout } from "../campus/layout";
@@ -118,14 +118,14 @@ interface Resident {
   leaving: boolean;
 }
 
-// Zoom levels in device pixels per art pixel, so pixel art always lands on whole pixels.
 /** The white card edge round each standee, by the figure it was cut for. */
 const STANDEE_EDGES = new WeakMap<HTMLCanvasElement, HTMLCanvasElement>();
-const LEVELS = [2, 3, 4, 5, 6, 8];
 let DESK = outlined(deskSprite());
 let CHAIR = outlined(chairSprite());
 // The theme the desks and chairs above were painted in.
 let furnished = currentTheme();
+/** The top and bottom bars over the world, in CSS px: the map fits between them. */
+const BARS = { top: 40, bottom: 64 };
 const FONT = "'Archivo Variable', -apple-system, sans-serif";
 
 type Dressed = { frames: Frames; sprite: boolean };
@@ -182,7 +182,8 @@ export class World {
   private deptKey = "";
   private signs: NonNullable<Layout["signs"]> = [];
   private keys = new Set<string>();
-  private zoom = 3;
+  /** A level in ZOOM_LEVELS, or FIT: the whole map in the window (how the world opens). */
+  private zoom = FIT;
   private cosState: "idle" | "busy" | "asking" | "brief" = "idle";
   private cam = { x: 0, y: 0 };
   private focus: Focus = null;
@@ -448,35 +449,35 @@ export class World {
     });
   }
 
+  /** Zoom in (1), out (−1), or back to the whole map fitted to the window (0). */
   zoomBy(d: number) {
     this.setZoom(d);
   }
 
   private setZoom(d: number) {
-    // Below the smallest whole-pixel level, one more step shows the whole office in the window.
-    const min = this.fitScale() < LEVELS[0] ? -1 : 0;
-    this.zoom = Math.max(min, Math.min(LEVELS.length - 1, this.zoom + d));
+    const was = this.zoom;
+    this.zoom = zoomStep(this.zoom, d, this.fitScale());
+    // Zooming in from the whole map starts where you are.
+    if (was < 0 && this.zoom >= 0) this.pan = { x: 0, y: 0 };
     this.dirty = true;
   }
 
-  /** Device pixels per art pixel at the current zoom. */
+  /** Device pixels per art pixel at the current zoom; fitted, it follows the window and the map. */
   private scale(): number {
-    return this.zoom < 0 ? Math.min(this.fitScale(), LEVELS[0]) : LEVELS[this.zoom];
+    return zoomScale(this.zoom, this.fitScale());
   }
 
-  /** The scale that fits the whole office in the window, clear of the top and bottom bars. */
+  /** The scale that fits the whole map in the window, clear of the top and bottom bars. */
   private fitScale(): number {
     const l = this.layout;
-    if (!l || !this.cv.width) return LEVELS[0];
-    const bars = (40 + 64) * this.dpr;
-    const s = Math.min(this.cv.width / ((l.w + 2) * TILE), (this.cv.height - bars) / ((l.h + 2) * TILE));
-    // In quarter steps, so pixels stay as even as they can.
-    return Math.max(0.5, Math.floor(s * 4) / 4);
+    if (!l || !this.cv.width) return ZOOM_LEVELS[0];
+    return fitScale(l.w, l.h, this.cssW, this.cssH - BARS.top - BARS.bottom, this.dpr);
   }
 
   private resize() {
     const dpr = Math.min(devicePixelRatio || 1, 2);
-    if (dpr !== this.dpr) this.zoom = LEVELS.indexOf(dpr >= 2 ? 4 : 2);
+    // A new screen density (or the first look) shows the whole map again.
+    if (dpr !== this.dpr) this.zoom = FIT;
     this.dpr = dpr;
     this.cssW = this.host.clientWidth;
     this.cssH = this.host.clientHeight;
@@ -990,9 +991,16 @@ export class World {
     const per = (this.scale() / this.dpr) * TILE;
     const hw = this.cssW / 2 / per;
     const hh = this.cssH / 2 / per;
+    // Fitted, the whole map sits still in the middle of the space between the bars.
+    if (this.zoom < 0) {
+      const mid = { x: l.ox + l.w / 2, y: l.h / 2 + (BARS.bottom - BARS.top) / 2 / per };
+      if (this.hold) Object.assign(this.hold, mid);
+      this.pan = { x: mid.x - this.player.x, y: mid.y - this.player.y };
+      return mid;
+    }
     // A little margin around the building, plus room for the top bar.
     const pad = 1.5;
-    const top = 40 / per;
+    const top = BARS.top / per;
     const fit = (v: number, min: number, max: number, half: number) =>
       max - min <= half * 2 ? (min + max) / 2 : Math.min(max - half, Math.max(min + half, v));
     // With a card open the office holds still under it instead of following you.
