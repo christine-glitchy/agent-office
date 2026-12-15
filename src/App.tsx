@@ -207,6 +207,7 @@ export default function App() {
         onAddRoom={() => setOpen({ kind: "addroom" })}
         onSettings={openSettings}
         onCharacters={() => setOpen({ kind: "characters" })}
+        onBook={gameOn ? openBook : undefined}
         onScreens={() => setOpen({ kind: "screens" })}
         onZoom={(d) => world.current?.zoomBy(d)}
       />

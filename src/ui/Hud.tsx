@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { ACHIEVEMENTS, earnedCount } from "../game/achievements";
 import { Agent, CosRequest, Room, Snapshot, api, areaColor, isBusy, needsSetup, needsYou } from "../api";
 import { Portrait } from "./Dialog";
 import { DEPTS, type Dept, deptDef, deptsFor } from "../campus/departments";
@@ -248,6 +249,7 @@ export function Hud({
   onAddRoom,
   onSettings,
   onCharacters,
+  onBook,
   onZoom,
 }: {
   snap: Snapshot;
@@ -261,6 +263,8 @@ export function Hud({
   onAddRoom: () => void;
   onSettings: () => void;
   onCharacters: () => void;
+  /** Opens the Agency Book; left out while the game is off, which hides the button. */
+  onBook?: () => void;
   onZoom: (d: number) => void;
 }) {
   const [panel, setPanel] = useState<"usage" | "mcp" | null>(null);
@@ -329,6 +333,11 @@ export function Hud({
         <button className="bar-btn" onClick={onCharacters} title="Who everyone looks like">
           Characters <kbd>C</kbd>
         </button>
+        {onBook && (
+          <button className="bar-btn" onClick={onBook} title="The Agency Book: your Agency Firsts and the Concert Tour">
+            Achievements <span className="count">{earnedCount(snap.game, ACHIEVEMENTS)}/{ACHIEVEMENTS.length}</span> <kbd>J</kbd>
+          </button>
+        )}
         <button className="bar-btn icon square" onClick={onSettings} title="Settings" aria-label="Settings">
           <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
             <path d="M3 4.5h10M3 8h10M3 11.5h10" />
