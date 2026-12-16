@@ -1,8 +1,11 @@
 //! The agency game: one-time Agency Firsts and the Concert Tour. Everything here is pure, so it
 //! can be tested without the app; `lib.rs` calls it from the commands and saves the result.
 
+use crate::office::lenient;
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 use std::collections::BTreeMap;
+use std::sync::LazyLock;
 
 /// The seven campus areas you can step into.
 pub const AREAS: [&str; 7] = ["lobby", "performance", "sound", "styling", "lounge", "cafe", "dreamscape"];
@@ -72,17 +75,103 @@ impl From<GameMode> for String {
     }
 }
 
+/// Every field is read leniently, so a damaged one costs only itself, and fields a newer build
+/// added are kept in `extra` so saving here doesn't lose them.
 #[derive(Serialize, Deserialize, Clone, Default, Debug, PartialEq)]
 #[serde(default, rename_all = "camelCase")]
 pub struct Game {
+    #[serde(default, deserialize_with = "lenient")]
     pub mode: GameMode,
-    /// Achievement id -> unix ms it was earned.
+    /// Achievement id -> unix ms it was earned. A damaged entry is dropped on its own.
+    #[serde(default, deserialize_with = "int_map")]
     pub milestones: BTreeMap<String, i64>,
-    /// Theme id -> stops performed there.
+    /// Theme id -> stops performed there. A damaged city or stop is dropped on its own.
+    #[serde(default, deserialize_with = "tour_map")]
     pub tour: BTreeMap<String, Vec<String>>,
-    /// Campus areas stepped into.
+    /// Campus areas stepped into. A damaged entry is dropped on its own.
+    #[serde(default, deserialize_with = "string_list")]
     pub visited: Vec<String>,
+    #[serde(default, deserialize_with = "lenient")]
     pub welcomed: bool,
+    /// Extras (decorations) earned: item id -> unix ms. Only ever grows. A damaged entry is
+    /// dropped on its own.
+    #[serde(default, deserialize_with = "int_map")]
+    pub unlocked: BTreeMap<String, i64>,
+    /// "Open everything": every extra is available, now and in future. One-way.
+    #[serde(default, deserialize_with = "lenient")]
+    pub open_all: bool,
+    /// Fields a newer build added, kept as they are.
+    #[serde(flatten)]
+    pub extra: serde_json::Map<String, Value>,
+}
+
+/// A map of whole numbers, keeping the entries that are and dropping the rest.
+fn int_map<'de, D: serde::Deserializer<'de>>(d: D) -> Result<BTreeMap<String, i64>, D::Error> {
+    let v = Value::deserialize(d)?;
+    Ok(match v {
+        Value::Object(m) => m.into_iter().filter_map(|(k, v)| v.as_i64().map(|n| (k, n))).collect(),
+        _ => BTreeMap::new(),
+    })
+}
+
+/// The strings in a list, dropping anything else.
+fn strings(v: Value) -> Option<Vec<String>> {
+    match v {
+        Value::Array(a) => Some(a.into_iter().filter_map(|x| x.as_str().map(str::to_string)).collect()),
+        _ => None,
+    }
+}
+
+/// A list of strings, keeping the entries that are strings and dropping the rest.
+fn string_list<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Vec<String>, D::Error> {
+    Ok(strings(Value::deserialize(d)?).unwrap_or_default())
+}
+
+/// City -> stops: a city that isn't a list is dropped, and in a list only the strings are kept.
+fn tour_map<'de, D: serde::Deserializer<'de>>(d: D) -> Result<BTreeMap<String, Vec<String>>, D::Error> {
+    Ok(match Value::deserialize(d)? {
+        Value::Object(m) => m.into_iter().filter_map(|(k, v)| strings(v).map(|s| (k, s))).collect(),
+        _ => BTreeMap::new(),
+    })
+}
+
+/// One item in the shared extras catalogue, `src/game/extras.json` (also read by the frontend).
+#[derive(Deserialize, Clone, Debug, PartialEq)]
+pub struct Extra {
+    pub id: String,
+    pub kind: String,
+    #[allow(dead_code)]
+    pub name: String,
+    /// "starter", or "achievement:<milestone id>".
+    pub unlock: String,
+    #[allow(dead_code)]
+    #[serde(default)]
+    pub earn: Option<String>,
+}
+
+#[derive(Deserialize)]
+struct Catalogue {
+    #[allow(dead_code)]
+    format: u32,
+    items: Vec<Extra>,
+}
+
+const CATALOGUE_JSON: &str = include_str!("../../src/game/extras.json");
+
+/// The extras catalogue, parsed once. Empty if it can't be read (a test makes sure it can).
+static CATALOGUE: LazyLock<Vec<Extra>> =
+    LazyLock::new(|| serde_json::from_str::<Catalogue>(CATALOGUE_JSON).map(|c| c.items).unwrap_or_default());
+
+pub fn extras() -> &'static [Extra] {
+    &CATALOGUE
+}
+
+/// Whether `id` is an achievement the game can award.
+#[cfg(test)]
+pub fn is_milestone(id: &str) -> bool {
+    FIRSTS.contains(&id)
+        || ["sold-out", "world-tour"].contains(&id)
+        || id.strip_prefix("tour-").is_some_and(|s| STOPS.contains(&s))
 }
 
 /// What the frontend sees, in the snapshot and from `game_event`.
@@ -95,6 +184,9 @@ pub struct GameView {
     pub visited: Vec<String>,
     /// Whether the first-launch welcome has run; until it has, what's earned isn't a baseline yet.
     pub welcomed: bool,
+    /// Extras earned: item id -> unix ms.
+    pub unlocked: BTreeMap<String, i64>,
+    pub open_all: bool,
 }
 
 impl Game {
@@ -105,16 +197,53 @@ impl Game {
             tour: self.tour.clone(),
             visited: self.visited.clone(),
             welcomed: self.welcomed,
+            unlocked: self.unlocked.clone(),
+            open_all: self.open_all,
         }
     }
 
-    /// Earns an achievement once, stamped `now`. Nothing in `off` mode. Says whether it was new.
+    /// Earns an achievement once, stamped `now`, and any extras it unlocks. Nothing in `off`
+    /// mode. Says whether it was new.
     pub fn award(&mut self, id: &str, now: i64) -> bool {
         if self.mode == GameMode::Off || self.milestones.contains_key(id) {
             return false;
         }
         self.milestones.insert(id.to_string(), now);
+        self.grant_unlocks(now);
         true
+    }
+
+    /// Adds every catalogue extra whose achievement has been earned to `unlocked`, stamped `now`.
+    /// Nothing in `off` mode; nothing is ever removed. Also run at start-up, so achievements
+    /// earned before extras existed unlock their items. Says whether anything was added.
+    pub fn grant_unlocks(&mut self, now: i64) -> bool {
+        if self.mode == GameMode::Off {
+            return false;
+        }
+        let mut changed = false;
+        for item in extras() {
+            let earned = item.unlock.strip_prefix("achievement:").is_some_and(|m| self.milestones.contains_key(m));
+            if earned && !self.unlocked.contains_key(&item.id) {
+                self.unlocked.insert(item.id.clone(), now);
+                changed = true;
+            }
+        }
+        changed
+    }
+
+    /// Whether an extra can be chosen: a starter, earned, or everything opened. Whatever the
+    /// game mode (off keeps what's earned). Unknown ids aren't available.
+    pub fn available(&self, id: &str) -> bool {
+        extras().iter().any(|item| {
+            item.id == id && (self.open_all || item.unlock == "starter" || self.unlocked.contains_key(id))
+        })
+    }
+
+    /// "Open everything". One-way: nothing turns it off. Says whether it changed.
+    pub fn open_all_extras(&mut self) -> bool {
+        let changed = !self.open_all;
+        self.open_all = true;
+        changed
     }
 
     /// Earns the First that an existing command gives, after it succeeded. Says whether it was new.
@@ -355,7 +484,166 @@ mod tests {
         let view = serde_json::to_value(g.view()).unwrap();
         let mut keys: Vec<&String> = view.as_object().unwrap().keys().collect();
         keys.sort();
-        assert_eq!(keys, vec!["milestones", "mode", "tour", "visited", "welcomed"]);
+        assert_eq!(keys, vec!["milestones", "mode", "openAll", "tour", "unlocked", "visited", "welcomed"]);
         assert_eq!(view["welcomed"], false);
+    }
+
+    #[test]
+    fn the_extras_catalogue_parses_and_names_real_achievements() {
+        let c: Catalogue = serde_json::from_str(CATALOGUE_JSON).expect("extras.json parses");
+        assert_eq!(c.format, 1);
+        assert_eq!(extras().len(), c.items.len());
+        assert!(!extras().is_empty());
+        let mut ids: Vec<&str> = extras().iter().map(|i| i.id.as_str()).collect();
+        ids.sort();
+        ids.dedup();
+        assert_eq!(ids.len(), extras().len(), "ids are unique");
+        for item in extras() {
+            assert_eq!(item.kind, "decoration", "{}", item.id);
+            assert!(!item.id.is_empty() && item.id.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-'), "{}", item.id);
+            match item.unlock.strip_prefix("achievement:") {
+                Some(m) => {
+                    assert!(is_milestone(m), "{} names an unknown achievement {m}", item.id);
+                    assert!(!COMMAND_FIRSTS.iter().any(|(_, f)| *f == m), "{} is earned through work", item.id);
+                }
+                None => assert_eq!(item.unlock, "starter", "{}", item.id),
+            }
+        }
+        assert!(is_milestone("tour-fan-meeting") && is_milestone("open-house") && is_milestone("world-tour"));
+        assert!(!is_milestone("tour-encore") && !is_milestone("nope"));
+    }
+
+    fn earned_item() -> &'static Extra {
+        extras().iter().find(|i| i.unlock == "achievement:tour-recording").expect("an item for tour-recording")
+    }
+
+    #[test]
+    fn playing_a_stop_unlocks_its_item_and_unlocks_only_grow() {
+        let item = earned_item();
+        let mut g = Game::default();
+        assert!(!g.available(&item.id));
+        assert!(g.available(&extras().iter().find(|i| i.unlock == "starter").unwrap().id));
+        assert!(!g.available("not-an-item"));
+        g.event("perform", "recording", "dream", 10).unwrap();
+        assert_eq!(g.unlocked.get(&item.id), Some(&10));
+        assert!(g.available(&item.id));
+        // Nothing ever removes it: replays, Off, even losing the milestone.
+        g.event("perform", "recording", "midnight", 20).unwrap();
+        assert_eq!(g.unlocked.get(&item.id), Some(&10), "keeps the first date");
+        g.mode = GameMode::Off;
+        assert!(g.available(&item.id), "earned stays choosable when off");
+        g.mode = GameMode::On;
+        g.milestones.clear();
+        assert!(!g.grant_unlocks(30));
+        assert_eq!(g.unlocked.get(&item.id), Some(&10));
+    }
+
+    #[test]
+    fn existing_achievements_unlock_their_items() {
+        let mut g = Game::default();
+        for m in ["tour-fan-meeting", "tour-recording", "open-house", "world-tour", "debut"] {
+            g.milestones.insert(m.into(), 1);
+        }
+        assert!(g.grant_unlocks(5));
+        let expected: Vec<&str> = extras().iter().filter(|i| i.unlock != "starter").map(|i| i.id.as_str()).collect();
+        let mut got: Vec<&str> = g.unlocked.keys().map(String::as_str).collect();
+        got.sort();
+        let mut expected = expected;
+        expected.sort();
+        assert_eq!(got, expected);
+        assert!(g.unlocked.values().all(|t| *t == 5));
+        assert!(!g.grant_unlocks(6), "only once");
+        // Off: nothing new, until it's back on.
+        let mut g = Game { mode: GameMode::Off, ..Default::default() };
+        g.milestones.insert("open-house".into(), 1);
+        assert!(!g.grant_unlocks(5));
+        assert!(g.unlocked.is_empty());
+        g.mode = GameMode::Quiet;
+        assert!(g.grant_unlocks(7));
+        assert_eq!(g.unlocked.len(), 1);
+    }
+
+    #[test]
+    fn off_unlocks_nothing_new() {
+        let mut g = Game { mode: GameMode::Off, ..Default::default() };
+        assert_eq!(g.event("perform", "recording", "dream", 1), Ok(false));
+        for a in AREAS {
+            g.event("visit", a, "dream", 1).unwrap();
+        }
+        assert!(g.unlocked.is_empty() && g.milestones.is_empty());
+        assert!(!g.available(&earned_item().id));
+    }
+
+    #[test]
+    fn open_everything_is_one_way() {
+        let mut g = Game::default();
+        assert!(g.open_all_extras());
+        assert!(!g.open_all_extras(), "idempotent");
+        assert!(g.open_all);
+        assert!(extras().iter().all(|i| g.available(&i.id)));
+        assert!(g.unlocked.is_empty(), "opening doesn't fake earning");
+        g.mode = GameMode::Off;
+        assert!(extras().iter().all(|i| g.available(&i.id)));
+        assert!(!g.available("not-an-item"));
+        assert_eq!(serde_json::to_value(g.view()).unwrap()["openAll"], true);
+    }
+
+    #[test]
+    fn saved_unlocks_round_trip_and_damage_costs_only_itself() {
+        // Saved before unlocks: loads with none.
+        let old: Game = serde_json::from_str(r#"{"mode":"quiet","milestones":{"debut":3},"welcomed":true}"#).unwrap();
+        assert!(old.unlocked.is_empty() && !old.open_all && old.extra.is_empty());
+        assert_eq!(old.milestones.get("debut"), Some(&3));
+        // With them: round trip.
+        let mut g = old.clone();
+        g.unlocked.insert("fountain".into(), 9);
+        g.open_all = true;
+        let v = serde_json::to_value(&g).unwrap();
+        assert_eq!(v["unlocked"]["fountain"], 9);
+        assert_eq!(v["openAll"], true);
+        assert_eq!(serde_json::from_value::<Game>(v).unwrap(), g);
+        // Damaged fields: each costs only itself.
+        let d: Game = serde_json::from_str(
+            r#"{"mode":5,"milestones":{"debut":3},"tour":"x","visited":[1],"welcomed":"yes","unlocked":{"fountain":9,"bad":"x","worse":null},"openAll":"no"}"#,
+        )
+        .unwrap();
+        assert_eq!(d.mode, GameMode::On);
+        assert_eq!(d.milestones.get("debut"), Some(&3));
+        assert!(d.tour.is_empty() && d.visited.is_empty() && !d.welcomed && !d.open_all);
+        assert_eq!(d.unlocked, BTreeMap::from([("fountain".to_string(), 9)]));
+        let d: Game = serde_json::from_str(r#"{"milestones":{"debut":3},"unlocked":[1]}"#).unwrap();
+        assert!(d.unlocked.is_empty());
+        assert_eq!(d.milestones.len(), 1);
+    }
+
+    #[test]
+    fn one_bad_entry_costs_only_itself() {
+        let g: Game = serde_json::from_str(r#"{"milestones":{"debut":3,"x":1.5,"y":"z","open-house":4}}"#).unwrap();
+        assert_eq!(g.milestones, BTreeMap::from([("debut".to_string(), 3), ("open-house".to_string(), 4)]));
+        let g: Game = serde_json::from_str(r#"{"tour":{"dream":["rehearsal",7,"finale"],"midnight":"x","euphoria":null,"pink-venom":["showcase"]}}"#).unwrap();
+        assert_eq!(
+            g.tour,
+            BTreeMap::from([
+                ("dream".to_string(), vec!["rehearsal".to_string(), "finale".to_string()]),
+                ("pink-venom".to_string(), vec!["showcase".to_string()]),
+            ])
+        );
+        let g: Game = serde_json::from_str(r#"{"visited":["lobby",{"a":1},null,"cafe"],"milestones":{"debut":3}}"#).unwrap();
+        assert_eq!(g.visited, vec!["lobby", "cafe"]);
+        assert_eq!(g.milestones.len(), 1);
+        // Whole fields of the wrong shape cost only themselves.
+        let g: Game = serde_json::from_str(r#"{"milestones":[1],"tour":3,"visited":{"a":1},"welcomed":true}"#).unwrap();
+        assert!(g.milestones.is_empty() && g.tour.is_empty() && g.visited.is_empty() && g.welcomed);
+    }
+
+    #[test]
+    fn a_game_keeps_fields_from_a_newer_build() {
+        let v = serde_json::json!({"mode": "on", "welcomed": true, "badges": {"x": [1, 2]}, "streak": 4});
+        let g: Game = serde_json::from_value(v.clone()).unwrap();
+        assert_eq!(g.extra["badges"], v["badges"]);
+        let back = serde_json::to_value(&g).unwrap();
+        assert_eq!(back["badges"], v["badges"]);
+        assert_eq!(back["streak"], 4);
+        assert!(serde_json::to_value(g.view()).unwrap().get("badges").is_none(), "not in the view");
     }
 }

@@ -6,8 +6,11 @@ one by one; each approved one is logged in `DECISION-LOG.md` before any work sta
 
 **Status (2026-12-16).** Built: P0 (game switch) and a revised P2 (eight Agency Firsts) under D29,
 plus the Concert Tour under D30; the contract is `docs/specs/agency-firsts-and-tour.md`, which wins
-where it differs from P0/P2 below. Still proposals only: P1, P3–P6, and the Phase 3 collection
-proposal (D37) at the end of this document.
+where it differs from P0/P2 below. Phase 3: option B of the collection proposal approved (D38);
+batch 3 approved (D42, D43): **P5 is now decorations and unlocks (3A, in progress)** and **P6 is
+now seasons, events and weather (3B, after 3A)**; the contract is `docs/specs/phase3-batch3.md`,
+which wins where it differs. Still proposals only: P1, P3, P4, and anything in P5/P6 not marked
+approved.
 
 ## Principles
 
@@ -43,7 +46,7 @@ proposal (D37) at the end of this document.
 New, needed by the proposals: an **E interaction at a place** (café counter, karaoke screen, stage,
 photo arch), handled in the frontend and reported to the backend as one validated `game_event`.
 
-## Proposals (awaiting approval)
+## Proposals (approval status per mechanic; see Status above)
 
 Six mechanics plus one switch, designed to fit together: **activities** and **work moments** give
 **Fame**; Fame, **milestones** and **stamps** unlock items on the **collection shelf**; the **season**
@@ -138,12 +141,38 @@ Data: `game.photos: Vec<{ at: i64, theme: String, look: String, companion: Strin
 Risks: animation getting in the way (keep short, skippable); sound (none proposed; any audio would be
 a separate proposal, off by default).
 
-### P5. Collection shelf (unlockables)
+### P5. Decorations and unlocks (approved: D38 option B, D42, D43; built in 3A)
+
+**Characters are always free**, in every mode: any character can be a decoration (standee, framed
+poster or plush), and no character is ever part of an unlock.
+
+| | |
+| --- | --- |
+| Where | About ten **decoration spots**: existing decorative props on the four campus themes. A spot shows its prop until the user chooses something else, so the campus is unchanged until they decorate. None in Summer's dream house. |
+| User does | E at a spot ("Decorate this spot") or Characters → Places. Picker: "As it was", original decorations, "A character…". Each original item stands in one spot at a time (moving it is announced first). |
+| Starter, always available (6) | Star lantern, plush pile, flower planter, balloon bunch, lightstick vase, cloud lamp. |
+| Earned (4), campus play only | **Mirror ball**: first show at the lounge karaoke (`tour-fan-meeting`). **Gold record display**: first show in a vocal booth (`tour-recording`). **Terrace fountain**: Open house (all seven areas). **World-tour banner**: World tour (all five stops in all four cities). Never from work (Debut, tasks, rooms). |
+| Available | `starter ∪ game.unlocked ∪ (everything if game.openAll)`, checked in the backend (`set_decor`). |
+| Open everything | One-way and permanent, covers future items; in the Agency Book and in Settings, with a confirmation that focuses "Keep earning" first (`open_all_extras`). |
+| Older builds | Known limit: opening and saving in a build from before 3A drops `game.unlocked` and `openAll`. Earned items come back from their achievements on the next launch of a 3A build; Open everything does not (placements survive). |
+| Feedback | A new unlock adds one line to the achievement's own toast (no extra toast; same hold-back rule). Unearned items show faded with "☆ Earn it: …" at full contrast, no padlock. |
+| Backfill | Achievements already earned before 3A unlock their items silently on first launch (no toasts). |
+| Game **Quiet** | As On, without toasts. |
+| Game **Off** | Placed stays placed, earned stays choosable, nothing new is earned, unearned items aren't listed. |
+| Data | `wardrobe.decor` (what stands in each spot), `game.unlocked` (only grows), `game.openAll`; see the table below. Catalogue: `src/game/extras.json`, shared by Rust and TypeScript. |
+
+Dropped on purpose: the neon **"ON AIR" sign** (its red reads as needs-you); all decoration colours
+must pass a `statusSafe` check against the status colours. Wall spots and the other art ideas (neon
+heart, polaroid string, neon moon) wait for a later batch.
+
+Still proposals, not approved: the shelf below (levels, stamps, accessories, companions earned).
+
+#### Original P5 proposal: collection shelf (unlockables)
 
 | | |
 | --- | --- |
 | User does | Opens the shelf in the Agency Book, sees every item and exactly how to get it, places or wears what they've earned. |
-| Rewards | Original art only (Agent 02), three kinds: **campus decorations** (e.g. star lanterns, plush pile, neon "ON AIR" sign, extra flower beds, a fountain), **wardrobe accessories** (overlays: headphones, star clip, bucket hat, mic headset), **companions** (small original creatures that follow their owner: e.g. a star sprite, a cloud puff, a cassette bot; no lookalikes of any existing brand). |
+| Rewards | Original art only (Agent 02), three kinds: **campus decorations** (e.g. star lanterns, plush pile, ~~neon "ON AIR" sign~~ (dropped, D43), extra flower beds, a fountain), **wardrobe accessories** (overlays: headphones, star clip, bucket hat, mic headset), **companions** (small original creatures that follow their owner: e.g. a star sprite, a cloud puff, a cassette bot; no lookalikes of any existing brand). |
 | How earned | Levels (one item per level to 20, then every 5), some milestones, and stamp choices (P3). No currency, no randomness. |
 | UI | A shelf grid; locked items show their condition in plain words ("Reach Rookie"), not a padlock wall. Decorations go into fixed, invariant-safe slots (terrace, café, lobby, lounge) chosen from a short list. |
 | Data | `game.unlocked: Map<String, i64> = {}` (earned items are stored, so a rebalance never takes one away), `game.decor: Map<slot, item> = {}`, `game.wardrobe: Map<person, Vec<item>> = {}`, `game.companions: Map<person, item> = {}` (person keys as in `looks`). |
@@ -155,13 +184,54 @@ Risks: decorations crowding the calm campus (cap: one item per slot, a handful o
 wardrobe overlays need the Phase 3 accessory system; slots must keep the reachability invariants in
 `layout.test.ts`.
 
-### P6. Seasonal event: "Year-End Awards" (yearly, 15 Dec – 7 Jan)
+### P6. Seasons, events and weather (approved: D42, D43; built in 3B, after 3A)
+
+Scenery, not game: all of P6 is set in **Settings → Seasons and weather** (after Theme) and is
+**independent of the game switch**. None of it appears in Summer's dream house.
+
+**Season calendar.** Meteorological seasons (spring Mar–May, summer Jun–Aug, autumn Sep–Nov, winter
+Dec–Feb) for the user's **hemisphere**: Automatic (default) from the Mac's time zone, offline
+(e.g. Australia → southern, so December is summer), or Northern / Southern. Seasonal looks are baked
+into the ground layer once per season change: blossom (spring), warm leaves (autumn), snow caps and
+drifts (winter); paths always swept clear. Setting: Seasonal looks On (default) / Off.
+
+**Events, fixed dates in both hemispheres.**
+
+| Event | Dates |
+| --- | --- |
+| Year-End Awards | 15 Dec – 7 Jan |
+| Fan Love Week | 8 – 21 Feb |
+| Campus Festival | 15 – 31 May |
+| Costume Party | 24 Oct – 7 Nov |
+
+The Awards look: fairy lights and a wreath on lamp posts, an "AWARDS" banner over the stage, a carpet
+into the lobby in the theme's accent with gold rope (not status red). **Snow only ever comes from
+winter weather**, never from an event (so no snow in a southern December).
+
+**Seasonal decoration items** (e.g. snow globe, trophy display, garland) arrive the first time the
+app is open during their event, are kept for good in `game.unlocked`, and are placeable all year.
+Included in Open everything. Nothing is limited; a missed event simply comes round again. They
+arrive in every game mode, Off included, and silently, with no toast (D44): they're scenery, not
+earned.
+
+**Weather**: local and made up from the date (no service, no location, no real-world weather), one
+kind per day, mostly clear: cloudy, soft rain (spring/autumn, never more than two days running),
+petals, leaves, snow (winter only), sun shafts or fireflies (Midnight), a rare shooting star. No
+storms, lightning or mist. Outdoors only, drawn under every name tag, badge, emote and sign, no tint
+over the map. Setting: **Off / Gentle (default, ≤ 60 particles) / Full (≤ 150)**, half density at
+the whole-campus zoom; Reduce Motion shows a still frame at half density. Acceptance: idle CPU of the
+installed app rises by at most about one point.
+
+Not adopted from the original P6: Awards Night, the seasonal stamp card and the Agency Year page
+remain unapproved proposals; `game.seasons` is not needed (items live in `game.unlocked`).
+
+#### Original P6 proposal: "Year-End Awards" (yearly, 15 Dec – 7 Jan)
 
 | | |
 | --- | --- |
 | User does | Enjoys the dressed-up campus; can attend **Awards Night** on the stage (a P4 variant) and collect three seasonal stamps from a special card. |
 | Events | The local date; P4 activities. |
-| Reward | Seasonal look on campus (snow on lawns, fairy lights on lamp posts, a red carpet into the lobby), the **Awards Night** milestone, three seasonal shelf items (snow globe, award trophy display, garland), and a cosy **Agency Year** page in the Book: places visited, photos taken, firsts earned. No productivity stats. |
+| Reward | Seasonal look on campus (snow on lawns (superseded, D43: snow only from winter weather), fairy lights on lamp posts, a red carpet into the lobby), the **Awards Night** milestone, three seasonal shelf items (snow globe, award trophy display, garland), and a cosy **Agency Year** page in the Book: places visited, photos taken, firsts earned. No productivity stats. |
 | No FOMO | The event returns every year; anything not collected can also be chosen with ordinary stamps at any time after its first season. Nothing is "limited". The seasonal look follows the chosen theme (not Summer's dream house) and can be switched off. |
 | Data | `game.seasons: Vec<String> = []` (seasons seen, e.g. `"awards-2026"`). |
 
@@ -180,8 +250,18 @@ One new `Persisted` field, `game`, with `#[serde(default)]`; every inner field a
 | `milestones` | Map id → time | {} | P2 |
 | `card`, `stamps` | `{ day, items, done }`, u32 | empty, 0 | P3 |
 | `photos` | list (≤ 48) | [] | P4 |
-| `unlocked`, `decor`, `wardrobe`, `companions` | maps | {} | P5 |
-| `seasons` | list | [] | P6 |
+| `unlocked`, `decor`, `wardrobe`, `companions` | maps | {} | P5 (proposal; see below) |
+| `seasons` | list | [] | P6 (proposal; not needed, see below) |
+
+**Approved for batch 3 (D42, D43; supersedes the P5/P6 rows above).** Additive, `#[serde(default)]`,
+each field lenient so a damaged entry costs only itself; `Game` keeps unknown fields from 3A on.
+
+| Field | Type, default | Phase | Notes |
+| --- | --- | --- | --- |
+| `wardrobe.decor` | Map spot id → `item:<id>` \| `standee:<charId>` \| `poster:<charId>` \| `plush:<charId>` \| `person:@you`/`@cos`, `{}` | 3A | Not under `game`, so Off never undecorates. No entry = the spot's default prop. Spot ids format-checked (`[a-z0-9-]{1,32}`, ≤ 32 entries). |
+| `game.unlocked` | Map extra id → unix ms, `{}` | 3A (seasonal items 3B) | Only grows; a rebalance never removes an item. |
+| `game.openAll` | bool, `false` | 3A | One-way. |
+| `scenery` (top level) | `{ seasonal: bool = true, weather: "off" \| "gentle" \| "full" = "gentle", hemisphere: "auto" \| "north" \| "south" = "auto" }` | 3B | Independent of the game switch. Field names are proposals for Agents 04/07. |
 
 Caps and awards are applied **in the backend** (one `game_event(kind)` command plus hooks inside the
 existing commands), validated against a fixed list of kinds, and saved with the normal debounced save.
@@ -208,9 +288,14 @@ existing commands), validated against a fixed list of kinds, and saved with the 
 7. Any sound for karaoke or the stage (off by default), or keep IDOLVERSE silent?
 8. Seasonal event: Year-End Awards first, or another theme or date you prefer?
 
-## Phase 3: collection proposal (awaiting approval)
+## Phase 3: collection proposal
 
-Drafted 2026-12-16 for D37. Nothing here is approved. Agent 02 is proposing the art, the collection
+**Outcome:** option B approved (D38). Decorations and their unlocks are approved as P5 above (D42,
+D43): the proposed top-level `decorations` field became `wardrobe.decor`, and worn items live in
+`wardrobe` (D38), not `outfits`. Companions, accessories and campus discovery below remain
+proposals. The text is kept as drafted for the record.
+
+Drafted 2026-12-16 for D37. Agent 02 is proposing the art, the collection
 format and the importer in `CHARACTER-SYSTEM.md` at the same time; where this section needs
 something from that work it says **(Agent 02)**, and their names and formats win over the ones
 assumed here.

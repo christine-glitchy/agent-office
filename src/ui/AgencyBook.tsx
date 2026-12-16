@@ -2,6 +2,8 @@ import { GameView } from "../api";
 import { type Achievement, CITIES, FIRSTS, STOPS, STOP_INFO, TOUR } from "../game/achievements";
 import { Dialog } from "./Dialog";
 import { EmptyState } from "./EmptyState";
+import { OpenAll } from "./OpenAll";
+import { DECORATIONS, available } from "../campus/decor";
 
 const day = (ms: number) => new Date(ms).toLocaleDateString([], { day: "numeric", month: "short", year: "numeric" });
 
@@ -113,6 +115,29 @@ export function AgencyBook({ game, city, onClose }: { game: GameView; city: stri
             <Item key={a.id} a={a} at={game.milestones[a.id]} />
           ))}
         </ul>
+      </section>
+
+      <section className="setting" aria-labelledby="book-decor">
+        <h3 id="book-decor">Decorations</h3>
+        <p>Put them in a spot on the campus: walk up to a plant, a flower box or a fan-corner standee and press E, or open Characters → Places.</p>
+        <ul className="book-list">
+          {DECORATIONS.map((d) => {
+            const have = available(d, game);
+            return (
+              <li key={d.id} className={have ? "book-item earned" : "book-item"}>
+                <span className="book-mark" aria-hidden="true">
+                  {have ? "★" : "☆"}
+                </span>
+                <span className="book-text">
+                  <b>{d.name}</b>
+                  <span className="quiet">{have ? (d.unlock === "starter" ? "Yours from the start" : "Yours") : `Earn it: ${d.earn ?? "keep playing"}`}</span>
+                </span>
+                {!have && <span className="sr-only">Not earned yet</span>}
+              </li>
+            );
+          })}
+        </ul>
+        <OpenAll open={!!game.openAll} />
       </section>
     </Dialog>
   );

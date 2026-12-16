@@ -105,7 +105,7 @@ describe("staff looks", () => {
   });
 });
 
-const game = (milestones: Record<string, number>, mode: GameView["mode"] = "on"): GameView => ({ mode, milestones, tour: {}, visited: [], welcomed: true });
+const game = (milestones: Record<string, number>, mode: GameView["mode"] = "on"): GameView => ({ mode, milestones, tour: {}, visited: [], welcomed: true, unlocked: {}, openAll: false });
 
 describe("toasts, more cases", () => {
   it("passes over what's earned while the game is off, and doesn't announce it once it's back on", () => {

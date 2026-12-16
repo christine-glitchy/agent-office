@@ -2,6 +2,7 @@ import { useState } from "react";
 import { GameMode, Setup, api } from "../api";
 import { THEMES, themeDef } from "../themes";
 import { Dialog } from "./Dialog";
+import { OpenAll } from "./OpenAll";
 
 const HOSTS: { id: Setup["preference"]; label: string }[] = [
   { id: "auto", label: "Automatic" },
@@ -34,7 +35,20 @@ function hostLine(s: Setup): string {
   return (s.host === "orca" ? s.orca : s.cmux) ? `Showing ${name}.` : `Showing ${name}, which isn't running right now.`;
 }
 
-export function SettingsDialog({ setup, theme, gameMode, onClose }: { setup: Setup; theme: string; gameMode: GameMode | null; onClose: () => void }) {
+export function SettingsDialog({
+  setup,
+  theme,
+  gameMode,
+  openAll = false,
+  onClose,
+}: {
+  setup: Setup;
+  theme: string;
+  gameMode: GameMode | null;
+  /** Everything's been opened ("Open everything", one-way). */
+  openAll?: boolean;
+  onClose: () => void;
+}) {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [password, setPassword] = useState("");
@@ -109,6 +123,7 @@ export function SettingsDialog({ setup, theme, gameMode, onClose }: { setup: Set
           <p className="quiet" id="game-mode-line">
             {GAME_MODES.find((m) => m.id === gameMode)?.line}
           </p>
+          <OpenAll open={openAll} />
         </section>
       )}
 

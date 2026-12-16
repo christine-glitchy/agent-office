@@ -202,6 +202,10 @@ export interface GameView {
   visited: string[];
   /** The first-launch welcome has run (awarding silently what was already true). */
   welcomed: boolean;
+  /** Decorations earned (catalogue id in `src/game/extras.json`) to when (unix ms). Only grows. */
+  unlocked: Record<string, number>;
+  /** "Open everything": every decoration is available, now and in future. One-way. */
+  openAll: boolean;
 }
 
 export interface Snapshot {
@@ -245,6 +249,11 @@ export interface Snapshot {
 export interface Wardrobe {
   /** Names you gave characters, by character id ("crew:s05", or a bare legacy "s05"). */
   names: Record<string, string>;
+  /**
+   * What stands in each decoration spot, by spot id: "item:<id>", "standee:<charId>",
+   * "poster:<charId>", "plush:<charId>", "person:@you" or "person:@cos". No entry: the spot's default.
+   */
+  decor: Record<string, string>;
 }
 
 /** A character in a collection.json (format 2). Extra fields the importer writes are passed through. */
@@ -392,6 +401,13 @@ export const api = {
   setGameMode: (mode: GameMode) => invoke<void>("set_game_mode", { mode }),
   /** Tells the game something happened in the world: a `visit` to an area, a `perform` at a stop, or the full `lineup`. */
   gameEvent: (kind: "visit" | "perform" | "lineup", detail: string) => invoke<GameView>("game_event", { kind, detail }),
+  /**
+   * Puts something in a decoration spot (spot id `[a-z0-9-]{1,32}`, at most 32 decorated); null or "" goes
+   * back to the spot's default. An "item:" must be available; it moves here from any other spot.
+   */
+  setDecor: (slot: string, value: string | null) => invoke<void>("set_decor", { slot, value }),
+  /** "Open everything": one-way and idempotent. */
+  openAllExtras: () => invoke<void>("open_all_extras"),
 };
 
 /** Time until a limit resets, short: "37m", "3h", "2d". */

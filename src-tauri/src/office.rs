@@ -120,8 +120,9 @@ pub struct Persisted {
     pub retired: Vec<Retired>,
     /// Terminals you removed that Orca couldn't close; kept off the floor until they're gone.
     pub ignored: Vec<String>,
-    /// The agency game: mode, Agency Firsts and the Concert Tour.
-    #[serde(default)]
+    /// The agency game: mode, Agency Firsts, the Concert Tour and the extras earned. A damaged
+    /// game costs only itself (and inside it, a damaged field only that field).
+    #[serde(default, deserialize_with = "lenient")]
     pub game: crate::game::Game,
     /// What you've done to the characters: names you gave them (later: companions, accessories,
     /// decor). A damaged entry is dropped on its own rather than costing the rest of the office.
@@ -137,6 +138,11 @@ pub struct Wardrobe {
     /// Names you gave characters, by character id ("crew:s05", or a bare legacy "s05").
     #[serde(default, deserialize_with = "string_map")]
     pub names: HashMap<String, String>,
+    /// What stands in each decoration spot, by spot id: `item:<id>`, `standee:<charId>`,
+    /// `poster:<charId>`, `plush:<charId>`, `person:@you` or `person:@cos`. No entry is the
+    /// spot's default; a value the frontend can't show shows the default and is kept.
+    #[serde(default, deserialize_with = "string_map")]
+    pub decor: HashMap<String, String>,
     /// Fields a newer build added, kept as they are so saving here doesn't lose them.
     #[serde(flatten)]
     pub extra: serde_json::Map<String, Value>,
@@ -146,7 +152,7 @@ pub struct Wardrobe {
 pub const MAX_CHARACTER_NAME: usize = 40;
 
 /// Reads a value, or its default if it's damaged, instead of failing the whole office.json.
-fn lenient<'de, D: serde::Deserializer<'de>, T: serde::de::DeserializeOwned + Default>(d: D) -> Result<T, D::Error> {
+pub(crate) fn lenient<'de, D: serde::Deserializer<'de>, T: serde::de::DeserializeOwned + Default>(d: D) -> Result<T, D::Error> {
     let v = Value::deserialize(d)?;
     Ok(serde_json::from_value(v).unwrap_or_default())
 }
@@ -164,10 +170,7 @@ fn string_map<'de, D: serde::Deserializer<'de>>(d: D) -> Result<HashMap<String, 
 /// is trimmed and at most `MAX_CHARACTER_NAME` characters. Says whether anything changed.
 pub fn set_character_name(p: &mut Persisted, id: &str, name: Option<&str>) -> Result<bool, String> {
     let id = id.trim();
-    let valid_id = !id.is_empty()
-        && id.len() <= 80
-        && id.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, ':' | '-' | '_'));
-    if !valid_id {
+    if !valid_char_id(id) {
         return Err("That isn't a character id.".into());
     }
     let name = name.map(str::trim).unwrap_or("");
@@ -183,6 +186,66 @@ pub fn set_character_name(p: &mut Persisted, id: &str, name: Option<&str>) -> Re
     let changed = p.wardrobe.names.get(id).map(String::as_str) != Some(name);
     p.wardrobe.names.insert(id.to_string(), name.to_string());
     Ok(changed)
+}
+
+/// The most decoration spots that can hold something other than their default.
+pub const MAX_DECOR: usize = 32;
+
+/// Whether a character id has the right shape (any character, from any pack).
+fn valid_char_id(id: &str) -> bool {
+    !id.is_empty() && id.len() <= 80 && id.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, ':' | '-' | '_'))
+}
+
+/// Puts something in a decoration spot, or with `None` or an empty value goes back to the spot's
+/// default. Spot ids are checked for shape only (the frontend ignores ones it doesn't know). An
+/// original item must be available (starter, earned, or everything opened) whatever the game
+/// mode, and stands in one spot at a time: choosing it here moves it from anywhere else.
+/// Characters are never locked. Says whether anything changed.
+pub fn set_decor(p: &mut Persisted, slot: &str, value: Option<&str>) -> Result<bool, String> {
+    let valid_slot = !slot.is_empty()
+        && slot.len() <= 32
+        && slot.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-');
+    if !valid_slot {
+        return Err("That isn't a decoration spot.".into());
+    }
+    let value = value.map(str::trim).unwrap_or("");
+    if value.is_empty() {
+        return Ok(p.wardrobe.decor.remove(slot).is_some());
+    }
+    let item = match value.split_once(':') {
+        Some(("item", id)) => {
+            if !crate::game::extras().iter().any(|i| i.id == id) {
+                return Err("There's no such decoration.".into());
+            }
+            if !p.game.available(id) {
+                return Err("That decoration hasn't been earned yet.".into());
+            }
+            true
+        }
+        Some(("standee" | "poster" | "plush", id)) if valid_char_id(id) => false,
+        Some(("standee" | "poster" | "plush", _)) => return Err("That isn't a character id.".into()),
+        Some(("person", "@you" | "@cos")) => false,
+        _ => return Err("That can't go in a decoration spot.".into()),
+    };
+    if p.wardrobe.decor.get(slot).map(String::as_str) == Some(value) {
+        // Already here; an item is still cleared from any other spot it was copied into.
+        let before = p.wardrobe.decor.len();
+        if item {
+            p.wardrobe.decor.retain(|k, v| k == slot || v != value);
+        }
+        return Ok(p.wardrobe.decor.len() != before);
+    }
+    // An item already elsewhere moves here, so it never counts as a new entry.
+    let moving = item && p.wardrobe.decor.iter().any(|(k, v)| k != slot && v == value);
+    if !p.wardrobe.decor.contains_key(slot) && !moving && p.wardrobe.decor.len() >= MAX_DECOR {
+        return Err(format!("At most {MAX_DECOR} spots can be decorated."));
+    }
+    if item {
+        // From every other spot, so a hand-edited duplicate can't survive either.
+        p.wardrobe.decor.retain(|k, v| k == slot || v != value);
+    }
+    p.wardrobe.decor.insert(slot.to_string(), value.to_string());
+    Ok(true)
 }
 
 #[derive(Serialize, Deserialize, Clone, Default)]
@@ -512,23 +575,63 @@ pub struct Live {
     pub brief_now: bool,
 }
 
+/// Copies an office.json that couldn't be read to `office.json.bad-<unix ms>` beside it, before
+/// anything saves over it, so the office can be recovered by hand. Says whether the copy was made.
+fn backup_damaged(path: &Path, why: &str) -> bool {
+    let mut bad = path.as_os_str().to_owned();
+    bad.push(format!(".bad-{}", now_ms()));
+    let bad = PathBuf::from(bad);
+    match std::fs::copy(path, &bad) {
+        Ok(_) => {
+            eprintln!("office.json couldn't be read ({why}); starting afresh, the old file is kept as {}", bad.display());
+            true
+        }
+        Err(e) => {
+            eprintln!("office.json couldn't be read ({why}) or kept ({e}); starting afresh without saving");
+            false
+        }
+    }
+}
+
 pub struct Office {
     pub p: Persisted,
     pub live: Live,
     pub data_dir: PathBuf,
+    /// office.json is there but couldn't be read or backed up: nothing is saved this session, so
+    /// the only copy is never overwritten.
+    pub no_save: bool,
+    /// Whether the skipped save has been logged yet (once a session).
+    no_save_logged: std::sync::atomic::AtomicBool,
 }
 
 impl Office {
     pub fn load(data_dir: PathBuf) -> Self {
-        let p = match std::fs::read_to_string(data_dir.join("office.json")) {
-            Ok(s) => serde_json::from_str(&s).unwrap_or_default(),
+        let path = data_dir.join("office.json");
+        let mut no_save = false;
+        let p = match std::fs::read_to_string(&path) {
+            Ok(s) => serde_json::from_str(&s).unwrap_or_else(|e| {
+                no_save = !backup_damaged(&path, &e.to_string());
+                Persisted::default()
+            }),
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => Persisted { ask_cos_name: true, ..Default::default() },
-            Err(_) => Persisted::default(),
+            Err(e) => {
+                no_save = !backup_damaged(&path, &e.to_string());
+                Persisted::default()
+            }
         };
-        Office { p, live: Live::default(), data_dir }
+        Office { p, live: Live::default(), data_dir, no_save, no_save_logged: Default::default() }
     }
 
     pub fn save(&self) {
+        if self.no_save {
+            if !self.no_save_logged.swap(true, std::sync::atomic::Ordering::Relaxed) {
+                eprintln!(
+                    "NOT SAVING: {} couldn't be read or backed up, so nothing will be saved this session to keep it safe. Fix or move it, then restart.",
+                    self.data_dir.join("office.json").display()
+                );
+            }
+            return;
+        }
         let _ = std::fs::create_dir_all(&self.data_dir);
         let tmp = self.data_dir.join("office.json.tmp");
         if let Ok(s) = serde_json::to_string_pretty(&self.p) {
@@ -1918,7 +2021,7 @@ mod tests {
         let o = Office::load(dir.clone());
         assert_eq!(o.p.looks["@you"], "s01");
         assert_eq!(o.p.wardrobe, Wardrobe::default());
-        assert_eq!(serde_json::to_value(o.snapshot()).unwrap()["wardrobe"], json!({"names": {}}));
+        assert_eq!(serde_json::to_value(o.snapshot()).unwrap()["wardrobe"], json!({"names": {}, "decor": {}}));
         // With names, round trip.
         std::fs::write(dir.join("office.json"), r#"{"cosName":"Raggy","wardrobe":{"names":{"crew:s05":"Mina","s01":"Jo"}}}"#).unwrap();
         let mut o = Office::load(dir.clone());
@@ -1946,14 +2049,16 @@ mod tests {
     fn a_wardrobe_keeps_fields_from_a_newer_build() {
         let dir = std::env::temp_dir().join(format!("ao-office-{}", uuid::Uuid::new_v4()));
         std::fs::create_dir_all(&dir).unwrap();
-        let wardrobe = json!({"names": {"crew:s05": "Mina"}, "companions": {"crew:s05": {"pet": "cat", "n": [1, 2]}}, "decor": ["lamp"]});
+        let wardrobe = json!({"names": {"crew:s05": "Mina"}, "companions": {"crew:s05": {"pet": "cat", "n": [1, 2]}}, "accessories": ["lamp"]});
         std::fs::write(dir.join("office.json"), serde_json::to_vec(&json!({"cosName": "Raggy", "wardrobe": wardrobe})).unwrap()).unwrap();
         let mut o = Office::load(dir.clone());
         assert_eq!(o.p.wardrobe.names["crew:s05"], "Mina");
-        assert_eq!(o.p.wardrobe.extra["decor"], json!(["lamp"]));
+        assert_eq!(o.p.wardrobe.extra["accessories"], json!(["lamp"]));
         o.save();
         let saved: Value = serde_json::from_slice(&std::fs::read(dir.join("office.json")).unwrap()).unwrap();
-        assert_eq!(saved["wardrobe"], wardrobe);
+        let mut expected = wardrobe.clone();
+        expected["decor"] = json!({});
+        assert_eq!(saved["wardrobe"], expected);
         // A name change here leaves the newer fields alone.
         assert_eq!(set_character_name(&mut o.p, "s01", Some("Jo")), Ok(true));
         o.save();
@@ -2118,5 +2223,466 @@ mod tests {
         assert_eq!(p.looks.get("Otto").map(String::as_str), Some("s04"));
         assert_eq!(p.looks.len(), 2);
         assert!(!assign_looks(&mut p, HashMap::from([("Otto".into(), "s07".into())])));
+    }
+
+    #[test]
+    fn decor_and_unlocks_load_with_without_and_damaged() {
+        let dir = std::env::temp_dir().join(format!("ao-office-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        // Saved before decorations and unlocks: loads unchanged.
+        std::fs::write(dir.join("office.json"), r#"{"cosName":"Raggy","wardrobe":{"names":{"s01":"Jo"}},"game":{"milestones":{"debut":1}}}"#).unwrap();
+        let mut o = Office::load(dir.clone());
+        assert!(o.p.wardrobe.decor.is_empty() && o.p.game.unlocked.is_empty() && !o.p.game.open_all);
+        let snap = serde_json::to_value(o.snapshot()).unwrap();
+        assert_eq!(snap["wardrobe"]["decor"], json!({}));
+        assert_eq!(snap["game"]["unlocked"], json!({}));
+        assert_eq!(snap["game"]["openAll"], false);
+        // With them: round trip, and they reach the snapshot.
+        set_decor(&mut o.p, "cafe-plant-1", Some("item:star-lantern")).unwrap();
+        set_decor(&mut o.p, "lobby-plush", Some("standee:crew:s05")).unwrap();
+        o.p.game.unlocked.insert("fountain".into(), 7);
+        o.p.game.open_all_extras();
+        o.save();
+        let o = Office::load(dir.clone());
+        assert_eq!(o.p.wardrobe.decor["cafe-plant-1"], "item:star-lantern");
+        assert_eq!(o.p.wardrobe.decor["lobby-plush"], "standee:crew:s05");
+        assert_eq!(o.p.wardrobe.names["s01"], "Jo");
+        assert_eq!(o.p.game.unlocked.get("fountain"), Some(&7));
+        assert!(o.p.game.open_all);
+        let snap = serde_json::to_value(o.snapshot()).unwrap();
+        assert_eq!(snap["wardrobe"]["decor"]["lobby-plush"], "standee:crew:s05");
+        assert_eq!(snap["game"]["unlocked"]["fountain"], 7);
+        assert_eq!(snap["game"]["openAll"], true);
+        // A damaged entry costs only itself.
+        std::fs::write(
+            dir.join("office.json"),
+            r#"{"cosName":"Raggy","wardrobe":{"names":{"s01":"Jo"},"decor":{"a":"item:cloud-lamp","b":3}},"game":{"milestones":{"debut":1},"unlocked":{"fountain":7,"x":"y"},"openAll":1}}"#,
+        )
+        .unwrap();
+        let o = Office::load(dir.clone());
+        assert_eq!(o.p.cos_name, "Raggy");
+        assert_eq!(o.p.wardrobe.decor, HashMap::from([("a".to_string(), "item:cloud-lamp".to_string())]));
+        assert_eq!(o.p.wardrobe.names["s01"], "Jo");
+        assert_eq!(o.p.game.unlocked.len(), 1);
+        assert!(!o.p.game.open_all);
+        assert_eq!(o.p.game.milestones.get("debut"), Some(&1));
+        // A damaged decor field or a damaged unlocked field costs only that field.
+        std::fs::write(dir.join("office.json"), r#"{"cosName":"Raggy","wardrobe":{"names":{"s01":"Jo"},"decor":[1]},"game":{"milestones":{"debut":1},"unlocked":"x"}}"#).unwrap();
+        let o = Office::load(dir.clone());
+        assert!(o.p.wardrobe.decor.is_empty() && o.p.game.unlocked.is_empty());
+        assert_eq!(o.p.wardrobe.names["s01"], "Jo");
+        assert_eq!(o.p.game.milestones.get("debut"), Some(&1));
+        std::fs::remove_dir_all(dir).ok();
+    }
+
+    #[test]
+    fn a_damaged_game_keeps_the_rest_of_the_office() {
+        let dir = std::env::temp_dir().join(format!("ao-office-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        for bad in [r#""game":[1]"#, r#""game":"x""#, r#""game":null"#, r#""game":{"mode":7,"milestones":{"debut":1},"tour":[3],"visited":"lobby","welcomed":2}"#] {
+            std::fs::write(dir.join("office.json"), format!(r#"{{"cosName":"Raggy","theme":"midnight","wardrobe":{{"names":{{"s01":"Jo"}}}},{bad}}}"#)).unwrap();
+            let o = Office::load(dir.clone());
+            assert_eq!(o.p.cos_name, "Raggy", "{bad}");
+            assert_eq!(o.p.theme, "midnight", "{bad}");
+            assert_eq!(o.p.wardrobe.names["s01"], "Jo", "{bad}");
+        }
+        // Inside the game, the damaged fields go and the good ones stay.
+        let o = Office::load(dir.clone());
+        assert_eq!(o.p.game.milestones.get("debut"), Some(&1));
+        assert!(o.p.game.tour.is_empty() && o.p.game.visited.is_empty() && !o.p.game.welcomed);
+        let backups = std::fs::read_dir(&dir).unwrap().filter(|e| e.as_ref().unwrap().file_name().to_string_lossy().contains(".bad-")).count();
+        assert_eq!(backups, 0, "nothing was unreadable");
+        std::fs::remove_dir_all(dir).ok();
+    }
+
+    #[test]
+    fn an_unreadable_office_is_kept_before_anything_saves_over_it() {
+        let dir = std::env::temp_dir().join(format!("ao-office-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let damaged = r#"{"cosName":"Raggy","rooms": oops"#;
+        std::fs::write(dir.join("office.json"), damaged).unwrap();
+        let o = Office::load(dir.clone());
+        assert_eq!(o.p.cos_name, "", "starts afresh");
+        assert!(!o.p.ask_cos_name, "an existing office isn't a first start");
+        o.save();
+        let backups: Vec<PathBuf> = std::fs::read_dir(&dir)
+            .unwrap()
+            .map(|e| e.unwrap().path())
+            .filter(|p| p.file_name().unwrap().to_string_lossy().starts_with("office.json.bad-"))
+            .collect();
+        assert_eq!(backups.len(), 1);
+        assert_eq!(std::fs::read_to_string(&backups[0]).unwrap(), damaged);
+        let stamp = backups[0].file_name().unwrap().to_string_lossy().trim_start_matches("office.json.bad-").to_string();
+        assert!(stamp.parse::<i64>().is_ok_and(|t| t > 0), "{stamp}");
+        // A type error anywhere outside the lenient fields is unreadable too.
+        std::fs::write(dir.join("office.json"), r#"{"cosName":5}"#).unwrap();
+        std::thread::sleep(std::time::Duration::from_millis(2));
+        Office::load(dir.clone());
+        let n = std::fs::read_dir(&dir).unwrap().filter(|e| e.as_ref().unwrap().file_name().to_string_lossy().starts_with("office.json.bad-")).count();
+        assert_eq!(n, 2);
+        // A readable office, or none, makes no backup.
+        std::fs::remove_dir_all(&dir).ok();
+        Office::load(dir.clone()).save();
+        Office::load(dir.clone());
+        assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 1, "only office.json");
+        std::fs::remove_dir_all(dir).ok();
+    }
+
+    #[test]
+    fn decorating_a_spot() {
+        let mut p = Persisted::default();
+        let locked = crate::game::extras().iter().find(|i| i.unlock.starts_with("achievement:")).unwrap().id.clone();
+        // Starters, characters and people.
+        assert_eq!(set_decor(&mut p, "cafe-plant-1", Some("item:star-lantern")), Ok(true));
+        assert_eq!(set_decor(&mut p, "cafe-plant-1", Some("item:star-lantern")), Ok(false), "unchanged");
+        for v in ["standee:crew:s05", "poster:s01", "plush:pack_2:a-b", "person:@you", "person:@cos"] {
+            assert_eq!(set_decor(&mut p, "spot-2", Some(v)), Ok(true), "{v}");
+            assert_eq!(p.wardrobe.decor["spot-2"], v);
+        }
+        // Bad spots.
+        for slot in ["", "Cafe", "a b", "../x", "spot_1", &"a".repeat(33)] {
+            assert!(set_decor(&mut p, slot, Some("item:star-lantern")).is_err(), "{slot:?}");
+        }
+        assert!(set_decor(&mut p, &"a".repeat(32), Some("person:@you")).is_ok());
+        set_decor(&mut p, &"a".repeat(32), None).unwrap();
+        // Bad values: unknown or locked items, bad character ids, unknown kinds and people.
+        for v in [
+            "item:nope", "item:", "standee:", "poster:../x", "plush:a b", &format!("standee:{}", "a".repeat(81)), "person:@them",
+            "person:", "sticker:s01", "star-lantern", "item:STAR-LANTERN",
+        ] {
+            assert!(set_decor(&mut p, "spot-3", Some(v)).is_err(), "{v}");
+        }
+        assert_eq!(set_decor(&mut p, "spot-3", Some(&format!("item:{locked}"))), Err("That decoration hasn't been earned yet.".into()));
+        assert!(!p.wardrobe.decor.contains_key("spot-3"), "a refused value changes nothing");
+        // Earned (in any mode) or opened: available.
+        p.game.unlocked.insert(locked.clone(), 1);
+        p.game.mode = crate::game::GameMode::Off;
+        assert_eq!(set_decor(&mut p, "spot-3", Some(&format!("item:{locked}"))), Ok(true));
+        let mut q = Persisted::default();
+        q.game.open_all_extras();
+        assert_eq!(set_decor(&mut q, "spot-3", Some(&format!("item:{locked}"))), Ok(true));
+        // An item stands in one spot at a time: choosing it elsewhere moves it.
+        assert_eq!(set_decor(&mut p, "spot-4", Some("item:star-lantern")), Ok(true));
+        assert!(!p.wardrobe.decor.contains_key("cafe-plant-1"));
+        assert_eq!(p.wardrobe.decor["spot-4"], "item:star-lantern");
+        // Characters can stand in several.
+        set_decor(&mut p, "spot-5", Some("person:@you")).unwrap();
+        assert_eq!(p.wardrobe.decor["spot-2"], "person:@cos");
+        set_decor(&mut p, "spot-2", Some("person:@you")).unwrap();
+        assert_eq!(p.wardrobe.decor["spot-5"], "person:@you");
+        // None or empty goes back to the default.
+        assert_eq!(set_decor(&mut p, "spot-5", Some("  ")), Ok(true));
+        assert_eq!(set_decor(&mut p, "spot-5", None), Ok(false));
+        assert!(!p.wardrobe.decor.contains_key("spot-5"));
+    }
+
+    #[test]
+    fn an_unreadable_office_that_cant_be_kept_is_never_saved_over() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = std::env::temp_dir().join(format!("ao-office-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("office.json");
+        std::fs::write(&file, r#"{"cosName":"Raggy"}"#).unwrap();
+        std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o000)).unwrap();
+        if std::fs::read(&file).is_ok() {
+            // Running as root: permissions can't make it unreadable, so there's nothing to test.
+            std::fs::remove_dir_all(dir).ok();
+            return;
+        }
+        let mut o = Office::load(dir.clone());
+        assert!(o.no_save);
+        o.p.cos_name = "Someone else".into();
+        o.save();
+        o.save();
+        std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o644)).unwrap();
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), r#"{"cosName":"Raggy"}"#, "the only copy is untouched");
+        assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 1, "no backup, no temp file");
+        // Readable again: loads and saves as usual.
+        let o = Office::load(dir.clone());
+        assert!(!o.no_save);
+        assert_eq!(o.p.cos_name, "Raggy");
+        // A damaged file that could be backed up still saves.
+        std::fs::write(&file, "nope").unwrap();
+        let o = Office::load(dir.clone());
+        assert!(!o.no_save);
+        o.save();
+        assert!(std::fs::read_to_string(&file).unwrap().starts_with('{'));
+        std::fs::remove_dir_all(dir).ok();
+    }
+
+    #[test]
+    fn a_duplicated_item_is_moved_from_every_spot() {
+        let mut p = Persisted::default();
+        for k in ["a", "b", "c"] {
+            p.wardrobe.decor.insert(k.into(), "item:cloud-lamp".into());
+        }
+        p.wardrobe.decor.insert("d".into(), "person:@you".into());
+        assert_eq!(set_decor(&mut p, "e", Some("item:cloud-lamp")), Ok(true));
+        assert_eq!(
+            p.wardrobe.decor,
+            HashMap::from([("d".to_string(), "person:@you".to_string()), ("e".to_string(), "item:cloud-lamp".to_string())])
+        );
+        // Choosing it again where one of the duplicates already is clears the others too.
+        p.wardrobe.decor.insert("f".into(), "item:cloud-lamp".into());
+        assert_eq!(set_decor(&mut p, "e", Some("item:cloud-lamp")), Ok(true));
+        assert_eq!(p.wardrobe.decor.get("e").map(String::as_str), Some("item:cloud-lamp"));
+        assert!(!p.wardrobe.decor.contains_key("f"));
+        assert_eq!(set_decor(&mut p, "e", Some("item:cloud-lamp")), Ok(false), "now unchanged");
+    }
+
+    #[test]
+    fn at_most_32_spots_are_decorated() {
+        let mut p = Persisted::default();
+        for i in 0..MAX_DECOR {
+            set_decor(&mut p, &format!("s{i}"), Some("person:@you")).unwrap();
+        }
+        assert_eq!(set_decor(&mut p, "one-more", Some("person:@you")), Err("At most 32 spots can be decorated.".into()));
+        assert_eq!(set_decor(&mut p, "s0", Some("poster:s01")), Ok(true), "changing a decorated spot is fine");
+        set_decor(&mut p, "s1", Some("item:cloud-lamp")).unwrap();
+        assert_eq!(set_decor(&mut p, "s2", Some("item:cloud-lamp")), Ok(true), "moving an item is fine");
+        assert_eq!(p.wardrobe.decor.len(), MAX_DECOR - 1);
+        assert_eq!(set_decor(&mut p, "one-more", Some("item:cloud-lamp")), Ok(true), "a move into a new spot when full");
+        assert_eq!(p.wardrobe.decor.len(), MAX_DECOR - 1);
+        set_decor(&mut p, "s3", None).unwrap();
+        assert_eq!(set_decor(&mut p, "new", Some("person:@cos")), Ok(true));
+    }
+}
+
+// ---- Phase 3 batch 3A tests written by QA (Agent 06) ----
+#[cfg(test)]
+mod qa_batch3a {
+    use super::*;
+    use crate::game::{Game, GameMode, extras};
+    use serde_json::json;
+
+    fn tmp() -> PathBuf {
+        let d = std::env::temp_dir().join(format!("ao-qa-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&d).unwrap();
+        d
+    }
+    fn backups(d: &Path) -> usize {
+        std::fs::read_dir(d).unwrap().filter(|e| e.as_ref().unwrap().file_name().to_string_lossy().starts_with("office.json.bad-")).count()
+    }
+
+    /// An office saved by the build before 3A: every field a value, none of decor/unlocked/openAll.
+    fn old_office() -> Value {
+        let mut v = serde_json::to_value(Persisted::default()).unwrap();
+        v["cosName"] = json!("Raggy");
+        v["theme"] = json!("midnight");
+        v["looks"] = json!({"@you": "s01", "@cos": "crew:s05"});
+        v["roomNames"] = json!({"r1": "Sync"});
+        v["hiddenRooms"] = json!(["r9"]);
+        v["roomStyles"] = json!({"r1": "sound"});
+        v["wardrobe"] = json!({"names": {"crew:s05": "Mina"}});
+        v["game"] = json!({"mode": "quiet", "milestones": {"debut": 1, "tour-recording": 2, "open-house": 3}, "tour": {"dream": ["recording"]}, "visited": ["lobby"], "welcomed": true});
+        v
+    }
+
+    #[test]
+    fn an_old_office_loads_unchanged_and_saves_only_additions() {
+        let d = tmp();
+        let old = old_office();
+        std::fs::write(d.join("office.json"), serde_json::to_vec_pretty(&old).unwrap()).unwrap();
+        let o = Office::load(d.clone());
+        assert!(o.p.wardrobe.decor.is_empty() && o.p.game.unlocked.is_empty() && !o.p.game.open_all);
+        o.save();
+        let saved: Value = serde_json::from_slice(&std::fs::read(d.join("office.json")).unwrap()).unwrap();
+        let mut expected = old.clone();
+        expected["wardrobe"]["decor"] = json!({});
+        expected["game"]["unlocked"] = json!({});
+        expected["game"]["openAll"] = json!(false);
+        assert_eq!(saved, expected);
+        assert_eq!(backups(&d), 0);
+        std::fs::remove_dir_all(d).ok();
+    }
+
+    #[test]
+    fn existing_milestones_unlock_on_the_first_poll_in_on_and_quiet_not_off() {
+        for (mode, grants) in [("on", true), ("quiet", true), ("off", false)] {
+            let d = tmp();
+            let mut old = old_office();
+            old["game"]["mode"] = json!(mode);
+            std::fs::write(d.join("office.json"), serde_json::to_vec(&old).unwrap()).unwrap();
+            let mut o = Office::load(d.clone());
+            // What poll() does on every tick.
+            assert_eq!(o.p.game.grant_unlocks(42), grants, "{mode}");
+            let want: Vec<&str> = if grants { vec!["fountain", "gold-record"] } else { vec![] };
+            assert_eq!(o.p.game.unlocked.keys().map(String::as_str).collect::<Vec<_>>(), want, "{mode}");
+            // Idempotent on the next tick.
+            assert!(!o.p.game.grant_unlocks(43));
+            // Off, then back on: catches up on the next poll.
+            if !grants {
+                o.p.game.mode = GameMode::On;
+                assert!(o.p.game.grant_unlocks(44));
+                assert_eq!(o.p.game.unlocked.len(), 2);
+                assert!(o.p.game.unlocked.values().all(|t| *t == 44));
+            }
+            std::fs::remove_dir_all(d).ok();
+        }
+    }
+
+    #[test]
+    fn damaged_game_shapes_keep_the_rest() {
+        let d = tmp();
+        for bad in [json!(true), json!(3), json!({"mode": {"x": 1}}), json!({"unlocked": {"fountain": 1.5}}), json!({"openAll": [true]})] {
+            let mut v = old_office();
+            v["game"] = bad.clone();
+            std::fs::write(d.join("office.json"), serde_json::to_vec(&v).unwrap()).unwrap();
+            let o = Office::load(d.clone());
+            assert_eq!(o.p.cos_name, "Raggy", "{bad}");
+            assert_eq!(o.p.looks["@cos"], "crew:s05", "{bad}");
+            assert_eq!(o.p.wardrobe.names["crew:s05"], "Mina", "{bad}");
+        }
+        assert_eq!(backups(&d), 0, "lenient, so nothing was unreadable");
+        std::fs::remove_dir_all(d).ok();
+    }
+
+    /// Fixed after QA's finding: one bad entry in `milestones` or `tour` costs only that entry.
+    #[test]
+    fn one_bad_milestone_entry_costs_only_itself() {
+        let g: Game = serde_json::from_value(json!({"milestones": {"debut": 1, "open-house": "x"}, "tour": {"dream": ["recording"], "midnight": [3]}})).unwrap();
+        assert_eq!(g.milestones, std::collections::BTreeMap::from([("debut".to_string(), 1)]));
+        assert_eq!(g.tour["dream"], vec!["recording"]);
+        assert!(g.tour["midnight"].is_empty(), "only the bad stop is dropped");
+    }
+
+    #[test]
+    fn unreadable_files_of_every_kind_are_kept_before_saving() {
+        let d = tmp();
+        // Not UTF-8 (read_to_string fails), a truncated file, an empty file, a JSON array.
+        let cases: [&[u8]; 4] = [&[0xff, 0xfe, 0x00, 0x7b], br#"{"cosName":"Raggy""#, b"", b"[1,2]"];
+        for (i, bytes) in cases.iter().enumerate() {
+            std::fs::write(d.join("office.json"), bytes).unwrap();
+            std::thread::sleep(std::time::Duration::from_millis(3));
+            let o = Office::load(d.clone());
+            assert_eq!(backups(&d), i + 1, "case {i}");
+            o.save();
+        }
+        // Each backup holds the bytes as they were.
+        let mut kept: Vec<Vec<u8>> = std::fs::read_dir(&d)
+            .unwrap()
+            .map(|e| e.unwrap().path())
+            .filter(|p| p.file_name().unwrap().to_string_lossy().starts_with("office.json.bad-"))
+            .map(|p| std::fs::read(p).unwrap())
+            .collect();
+        kept.sort();
+        let mut want: Vec<Vec<u8>> = cases.iter().map(|b| b.to_vec()).collect();
+        want.sort();
+        assert_eq!(kept, want);
+        std::fs::remove_dir_all(d).ok();
+    }
+
+    /// The build before 3A, as it read and wrote `game` (no unlocked/openAll, no extra).
+    #[derive(serde::Serialize, serde::Deserialize, Default)]
+    #[serde(default, rename_all = "camelCase")]
+    struct OldGame {
+        mode: GameMode,
+        milestones: std::collections::BTreeMap<String, i64>,
+        tour: std::collections::BTreeMap<String, Vec<String>>,
+        visited: Vec<String>,
+        welcomed: bool,
+    }
+
+    #[test]
+    fn an_older_build_dropping_unlocked_loses_only_what_milestones_cant_regrant() {
+        let mut g = Game { mode: GameMode::On, ..Default::default() };
+        g.milestones.insert("open-house".into(), 1);
+        g.grant_unlocks(2);
+        g.open_all_extras();
+        assert!(g.unlocked.contains_key("fountain"));
+        // Through the older build and back.
+        let old: OldGame = serde_json::from_value(serde_json::to_value(&g).unwrap()).unwrap();
+        let mut back: Game = serde_json::from_value(serde_json::to_value(&old).unwrap()).unwrap();
+        assert!(back.unlocked.is_empty() && !back.open_all, "the older build dropped both");
+        back.grant_unlocks(3);
+        assert!(back.available("fountain"), "re-granted from its milestone");
+        assert!(!back.available("mirror-ball"), "KNOWN LIMIT: openAll is lost");
+        // Wardrobe kept decor in the old build (flatten extra), so placements survive.
+    }
+
+    #[test]
+    fn set_decor_more_value_forms() {
+        let mut p = Persisted::default();
+        // Trimmed before it's saved.
+        assert_eq!(set_decor(&mut p, "exec-plant", Some("  item:cloud-lamp  ")), Ok(true));
+        assert_eq!(p.wardrobe.decor["exec-plant"], "item:cloud-lamp");
+        // A person, standee or poster can stand in every spot at once.
+        let spots = ["exec-plant", "lobby-fame", "lobby-waiting", "cafe-fan-plush", "deck-flower-left", "deck-flower-right"];
+        for v in ["person:@cos", "standee:crew:s05", "poster:s01", "plush:o01"] {
+            for s in spots {
+                set_decor(&mut p, s, Some(v)).unwrap();
+            }
+            assert!(spots.iter().all(|s| p.wardrobe.decor[*s] == v), "{v}");
+        }
+        // Moving an item into a spot holding another item: the other just leaves.
+        set_decor(&mut p, "lobby-fame", Some("item:cloud-lamp")).unwrap();
+        set_decor(&mut p, "exec-plant", Some("item:star-lantern")).unwrap();
+        set_decor(&mut p, "exec-plant", Some("item:cloud-lamp")).unwrap();
+        assert_eq!(p.wardrobe.decor["exec-plant"], "item:cloud-lamp");
+        assert!(!p.wardrobe.decor.contains_key("lobby-fame"));
+        assert!(!p.wardrobe.decor.values().any(|v| v == "item:star-lantern"));
+        // Slot ids: shape only.
+        for bad in ["café", "EXEC", "a.b", "a/b", " a", "-"] {
+            let r = set_decor(&mut p, bad, Some("person:@you"));
+            if bad == "-" {
+                assert!(r.is_ok(), "a lone hyphen has the right shape");
+            } else {
+                assert!(r.is_err(), "{bad:?}");
+            }
+        }
+        // Clearing a spot that has nothing: unchanged, not an error.
+        assert_eq!(set_decor(&mut p, "nothing-here", None), Ok(false));
+        assert_eq!(set_decor(&mut p, "nothing-here", Some("")), Ok(false));
+        // Every catalogue item is checked: starters yes, earned no, until opened.
+        for e in extras() {
+            let r = set_decor(&mut p, "x", Some(&format!("item:{}", e.id)));
+            assert_eq!(r.is_ok(), e.unlock == "starter", "{}", e.id);
+        }
+        // Clearing doesn't count against the limit when full.
+        let mut q = Persisted::default();
+        for i in 0..MAX_DECOR {
+            set_decor(&mut q, &format!("s{i}"), Some("person:@you")).unwrap();
+        }
+        assert_eq!(set_decor(&mut q, "s0", None), Ok(true));
+        assert_eq!(set_decor(&mut q, "s0", Some("person:@cos")), Ok(true));
+        assert!(set_decor(&mut q, "s99", Some("person:@cos")).is_err());
+    }
+
+    #[test]
+    fn a_hand_edited_duplicate_item_ends_up_in_one_spot() {
+        // Two spots holding the same item (hand-edited or a race): choosing it a third time moves one.
+        let mut p = Persisted::default();
+        p.wardrobe.decor.insert("a".into(), "item:cloud-lamp".into());
+        p.wardrobe.decor.insert("b".into(), "item:cloud-lamp".into());
+        set_decor(&mut p, "c", Some("item:cloud-lamp")).unwrap();
+        let n = p.wardrobe.decor.values().filter(|v| *v == "item:cloud-lamp").count();
+        assert_eq!(n, 1, "the item ends up in exactly one spot");
+        assert_eq!(p.wardrobe.decor["c"], "item:cloud-lamp");
+    }
+
+    #[test]
+    fn open_all_survives_a_round_trip_through_office_json() {
+        let d = tmp();
+        let mut o = Office::load(d.clone());
+        o.p.game.open_all_extras();
+        o.save();
+        let o = Office::load(d.clone());
+        assert!(o.p.game.open_all && extras().iter().all(|e| o.p.game.available(&e.id)));
+        std::fs::remove_dir_all(d).ok();
+    }
+
+    #[test]
+    fn a_game_with_unknown_fields_round_trips_through_the_office() {
+        let d = tmp();
+        let mut v = old_office();
+        v["game"]["streak"] = json!(4);
+        v["game"]["unlocked"] = json!({"future-item": 9});
+        std::fs::write(d.join("office.json"), serde_json::to_vec(&v).unwrap()).unwrap();
+        let o = Office::load(d.clone());
+        o.save();
+        let saved: Value = serde_json::from_slice(&std::fs::read(d.join("office.json")).unwrap()).unwrap();
+        assert_eq!(saved["game"]["streak"], 4);
+        assert_eq!(saved["game"]["unlocked"]["future-item"], 9, "an unlock a newer build added is kept");
+        std::fs::remove_dir_all(d).ok();
     }
 }

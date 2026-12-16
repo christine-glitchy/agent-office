@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { CosRequest, GameView } from "../api";
 import { achievement } from "../game/achievements";
 import { nextToasts } from "../game/toasts";
+import { unlockLine } from "../campus/decor";
 
 interface Toast {
   id: string;
@@ -10,6 +11,8 @@ interface Toast {
   failed: boolean;
   /** An achievement: its button opens the Agency Book. */
   earned?: boolean;
+  /** A second line: the decoration the achievement unlocked, if it did. */
+  extra?: string;
 }
 
 /** Briefly announces what the chief of staff did with each hand-off, and each achievement newly
@@ -38,7 +41,7 @@ export function Toasts({
     earned.current = step.seen;
     const fresh = step.show.map((id) => achievement(id)).filter((a) => !!a);
     if (!fresh.length) return;
-    setToasts((t) => [...t, ...fresh.map((a) => ({ id: `game:${a.id}`, text: `New in the Agency Book: ${a.name}`, agentId: null, failed: false, earned: true }))]);
+    setToasts((t) => [...t, ...fresh.map((a) => ({ id: `game:${a.id}`, text: `New in the Agency Book: ${a.name}`, extra: unlockLine(a.id, game), agentId: null, failed: false, earned: true }))]);
     for (const a of fresh) setTimeout(() => setToasts((t) => t.filter((x) => x.id !== `game:${a.id}`)), 6000);
   }, [game, busy, connected]);
 
@@ -66,7 +69,10 @@ export function Toasts({
     <div className="toasts" aria-live="polite">
       {toasts.map((t) => (
         <div key={t.id} className={`toast${t.failed ? " failed" : ""}`}>
-          <span>{t.text}</span>
+          <span>
+            {t.text}
+            {t.extra && <span className="toast-extra">{t.extra}</span>}
+          </span>
           {t.earned && (
             <button onClick={onBook} className="go">
               Open the Book

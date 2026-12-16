@@ -56,12 +56,13 @@ this file says which way and why. Original art only; no external services; no ne
 
 | What | Where |
 | --- | --- |
-| What stands in each spot | `wardrobe.decor` (`item:<id>`, `character:<id>`, `person:@you`/`@cos`) |
+| What stands in each spot | `wardrobe.decor`: `item:<id>`, `standee:<charId>`, `poster:<charId>`, `plush:<charId>`, `person:@you`/`@cos`; no entry = the spot's default |
 | Items earned (only grows) | `game.unlocked` |
 | Open everything | `game.openAll` (and `Game` keeps unknown fields from now on) |
 
 Commands `set_decor` and `open_all_extras`, validated in the backend; a shared catalogue
-`src/game/extras.json` read by both Rust and TypeScript.
+`src/game/extras.json` read by both Rust and TypeScript. Spot ids are checked for format only
+(`[a-z0-9-]{1,32}`, at most 32 entries); the frontend ignores ids it doesn't know.
 
 ### Data-safety fix (pre-existing problem, found by Agent 07)
 
@@ -93,7 +94,8 @@ if the file still fails to parse, copy it to `office.json.bad-<time>` before any
   (Gentle ≤ 60 particles, Full ≤ 150, half density at the whole-campus zoom; D42), Hemisphere.
   Defaults: On, Gentle, Automatic. Independent of the game switch.
 - **Seasonal decoration items** (snow globe, trophy display, garland, …) arrive the first time the
-  app is open during their event, stay for good, placeable all year; included in Open everything.
+  app is open during their event, stay for good, placeable all year; included in Open everything. They arrive in every game mode,
+  Off included, and silently, with no toast (D44).
   Built in 3B with the season logic.
 
 ## Decisions (Lead Developer's recommendation in bold)

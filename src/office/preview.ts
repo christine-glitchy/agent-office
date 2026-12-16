@@ -10,6 +10,7 @@ import App from "../App";
 import { setScreenBase } from "../api";
 import type { Agent, CosRequest, GameMode, GameView, Room, Snapshot } from "../api";
 import { AREAS, CITIES, STOPS } from "../game/achievements";
+import { DECORATIONS, EXTRAS, SPOTS, available } from "../campus/decor";
 import { canvas, figureFrames, lookForAgent } from "./art";
 import type { RawPack } from "../characters/manifest";
 import { zzzAfterForPreview } from "./world";
@@ -215,15 +216,39 @@ const nowLimits = {
 const day = 86_400_000;
 const game: GameView =
   params.get("fresh") !== null
-    ? { mode: "on", milestones: {}, tour: {}, visited: [], welcomed: false }
+    ? { mode: "on", milestones: {}, tour: {}, visited: [], welcomed: false, unlocked: {}, openAll: false }
     : {
         mode: "on",
         milestones: { debut: Date.now() - 3 * day, "fan-letter": Date.now() - 3 * day, "new-studio": Date.now() - 9 * day, makeover: Date.now() - day, "tour-rehearsal": Date.now() - 2 * day, "tour-finale": Date.now() - day },
         tour: { dream: ["rehearsal", "finale"], "pink-venom": ["finale"] },
         visited: ["lobby", "cafe", "dreamscape"],
         welcomed: true,
+        unlocked: {},
+        openAll: false,
       };
 if (["on", "quiet", "off"].includes(params.get("game") ?? "")) game.mode = params.get("game") as GameMode;
+// Decorations (D42). By default a few spots are decorated: an item, and a standee, a poster and a
+// plush of the preview's own drawn collection. `&decor` opens everything and puts every original
+// item in a spot; `&nodecor` leaves every spot as it was; `&earned` has the gold record earned.
+const decor: Record<string, string> =
+  params.get("nodecor") !== null
+    ? {}
+    : params.get("decor") !== null
+      ? Object.fromEntries(
+          DECORATIONS.map((d, i) => [
+            ["lobby-reception-left", "lobby-reception-right", "exec-plant", "lobby-waiting", "lobby-fame", "cafe-fan-lightstick", "cafe-fan-plush", "deck-flower-left", "deck-flower-right", "cafe-fan-left"][i],
+            `item:${d.id}`,
+          ]),
+        )
+      : {
+          "lobby-reception-left": "item:balloon-bunch",
+          "cafe-fan-right": "standee:office-originals:o02",
+          "cafe-fan-plush": "plush:office-originals:o03",
+          "lobby-fame": "poster:office-originals:o01",
+          "deck-flower-left": "item:star-lantern",
+        };
+if (params.get("decor") !== null) game.openAll = true;
+if (params.get("earned") !== null) game.unlocked = { "gold-record": Date.now() - day };
 // With &fresh, the backend's first-launch welcome runs a moment after the app opens: it silently
 // awards what's already true (rooms exist, so New studio), then marks the game welcomed.
 if (!game.welcomed)
@@ -237,7 +262,10 @@ function gameEvent(kind: string, detail: string): GameView {
   const g = snap.game;
   if (g.mode === "off") return g;
   const earn = (id: string) => {
-    if (g.milestones[id] == null) g.milestones = { ...g.milestones, [id]: Date.now() };
+    if (g.milestones[id] != null) return;
+    g.milestones = { ...g.milestones, [id]: Date.now() };
+    // As the backend's grant_unlocks: what this achievement unlocks, in the same snapshot.
+    for (const e of EXTRAS) if (e.unlock === `achievement:${id}` && g.unlocked[e.id] == null) g.unlocked = { ...g.unlocked, [e.id]: Date.now() };
   };
   if (kind === "visit") {
     if (!(AREAS as readonly string[]).includes(detail)) throw `Unknown area: ${detail}`;
@@ -275,7 +303,7 @@ const snap: Snapshot = {
   theme: params.get("theme") ?? "dream",
   roomStyles: {},
   looks: {},
-  wardrobe: { names: {} },
+  wardrobe: { names: {}, decor },
   briefing: {
     summary: "Three things need you; everyone else is moving.",
     at: Date.now() - 120_000,
@@ -444,6 +472,32 @@ mockIPC(
     emit("snapshot", { ...snap });
     return null;
   }
+  if (cmd === "set_decor") {
+    // As the backend: a spot id's format only; an item must be available and moves from any other spot.
+    const { slot, value } = args as { slot: string; value: string | null };
+    if (!/^[a-z0-9-]{1,32}$/.test(slot)) throw `That isn't a decoration spot: ${slot}`;
+    const next = { ...snap.wardrobe.decor };
+    if (!value) delete next[slot];
+    else {
+      if (!/^(item|standee|poster|plush|person):./.test(value)) throw `Can't put ${value} in a spot.`;
+      if (value.startsWith("item:")) {
+        const item = DECORATIONS.find((d) => `item:${d.id}` === value);
+        if (!item) throw "There's no such decoration.";
+        if (!available(item, snap.game)) throw `The ${item.name.toLowerCase()} isn't earned yet.`;
+        for (const k of Object.keys(next)) if (next[k] === value) delete next[k];
+      }
+      if (!(slot in next) && Object.keys(next).length >= 32) throw "Too many decorated spots.";
+      next[slot] = value;
+    }
+    snap.wardrobe = { ...snap.wardrobe, decor: next };
+    emit("snapshot", { ...snap });
+    return null;
+  }
+  if (cmd === "open_all_extras") {
+    snap.game = { ...snap.game, openAll: true };
+    emit("snapshot", { ...snap });
+    return null;
+  }
   if (cmd === "game_event") {
     const { kind, detail } = args as { kind: string; detail: string };
     return gameEvent(kind, detail);
@@ -518,3 +572,17 @@ mockIPC(
 );
 
 ReactDOM.createRoot(document.getElementById("host")!).render(React.createElement(App));
+
+// `&places=<spot id>` opens Characters → Places at that spot once the office is up (`&places=char`:
+// the first spot's "A character…" step), so the picker can be reviewed without a keyboard.
+const placesAt = params.get("places");
+if (placesAt)
+  setTimeout(() => {
+    window.dispatchEvent(new KeyboardEvent("keydown", { key: "c" }));
+    setTimeout(() => {
+      const rows = [...document.querySelectorAll<HTMLButtonElement>(".chars-place")];
+      const i = Math.max(0, SPOTS.findIndex((sp) => sp.id === placesAt));
+      rows[i]?.click();
+      if (placesAt === "char") setTimeout(() => [...document.querySelectorAll<HTMLButtonElement>(".decor-card")].find((b) => b.textContent?.includes("A character"))?.click(), 200);
+    }, 300);
+  }, 1500);

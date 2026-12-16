@@ -1,0 +1,15 @@
+{
+  "format": 1,
+  "items": [
+    { "id": "star-lantern", "kind": "decoration", "name": "Star lantern", "unlock": "starter" },
+    { "id": "plush-pile", "kind": "decoration", "name": "Plush pile", "unlock": "starter" },
+    { "id": "flower-planter", "kind": "decoration", "name": "Flower planter", "unlock": "starter" },
+    { "id": "balloon-bunch", "kind": "decoration", "name": "Balloon bunch", "unlock": "starter" },
+    { "id": "lightstick-vase", "kind": "decoration", "name": "Lightstick vase", "unlock": "starter" },
+    { "id": "cloud-lamp", "kind": "decoration", "name": "Cloud lamp", "unlock": "starter" },
+    { "id": "mirror-ball", "kind": "decoration", "name": "Mirror ball", "unlock": "achievement:tour-fan-meeting", "earn": "Play a show at the lounge karaoke" },
+    { "id": "gold-record", "kind": "decoration", "name": "Gold record display", "unlock": "achievement:tour-recording", "earn": "Play a show in a vocal booth" },
+    { "id": "fountain", "kind": "decoration", "name": "Terrace fountain", "unlock": "achievement:open-house", "earn": "Step into all seven areas (Open house)" },
+    { "id": "tour-banner", "kind": "decoration", "name": "World-tour banner", "unlock": "achievement:world-tour", "earn": "Play all five stops in all four cities (World tour)" }
+  ]
+}

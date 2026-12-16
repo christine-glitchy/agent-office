@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { GameView } from "../api";
 import { nextToasts, someoneNeedsYou } from "./toasts";
 
-const game = (milestones: Record<string, number>, mode: GameView["mode"] = "on", welcomed = true): GameView => ({ mode, milestones, tour: {}, visited: [], welcomed });
+const game = (milestones: Record<string, number>, mode: GameView["mode"] = "on", welcomed = true): GameView => ({ mode, milestones, tour: {}, visited: [], welcomed, unlocked: {}, openAll: false });
 
 describe("achievement toasts", () => {
   it("never announces what was already earned when the app opened", () => {

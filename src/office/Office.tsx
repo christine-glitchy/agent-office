@@ -28,6 +28,7 @@ export function Office({
   onAddRoom,
   onBook,
   onStaff,
+  onDecor,
 }: {
   snap: Snapshot;
   selected: string | null;
@@ -41,6 +42,8 @@ export function Office({
   onAddRoom: (dept?: string) => void;
   onBook: () => void;
   onStaff: (id: string) => void;
+  /** E at a decoration spot: the picker for it. */
+  onDecor: (spot: string) => void;
 }) {
   const host = useRef<HTMLDivElement>(null);
   const world = useRef<World | null>(null);
@@ -73,8 +76,8 @@ export function Office({
     return () => clearTimeout(t);
   }, [gameError]);
 
-  const cb = useRef({ onOpenAgent, onOpenCos, onHire, onAddRoom, onBook, onStaff, visit, perform });
-  cb.current = { onOpenAgent, onOpenCos, onHire, onAddRoom, onBook, onStaff, visit, perform };
+  const cb = useRef({ onOpenAgent, onOpenCos, onHire, onAddRoom, onBook, onStaff, onDecor, visit, perform });
+  cb.current = { onOpenAgent, onOpenCos, onHire, onAddRoom, onBook, onStaff, onDecor, visit, perform };
 
   useEffect(() => {
     const w = new World(host.current!, {
@@ -87,6 +90,7 @@ export function Office({
       onPerform: (stop) => cb.current.perform(stop),
       onArea: (a) => cb.current.visit(a),
       onStaff: (id) => cb.current.onStaff(id),
+      onDecor: (spot) => cb.current.onDecor(spot),
     });
     world.current = w;
     onWorld(w);
@@ -97,6 +101,11 @@ export function Office({
   useEffect(() => {
     world.current?.setData(snap.rooms, snap.agents, snap.cosName, selected, cosState, snap.roomStyles);
   }, [snap, selected, cosState]);
+
+  // What stands in the decoration spots; only a change redraws the furniture.
+  useEffect(() => {
+    world.current?.setDecor(snap.wardrobe?.decor);
+  }, [snap]);
 
   useEffect(() => {
     if (travel) world.current?.goTo(travel.id);
@@ -149,7 +158,9 @@ export function Office({
                 ? "Open the Agency Book"
                 : focus?.kind === "staff"
                   ? `Talk to the ${focus.name}`
-                  : null;
+                  : focus?.kind === "decor"
+                    ? "Decorate this spot"
+                    : null;
 
   return (
     <div className="office">

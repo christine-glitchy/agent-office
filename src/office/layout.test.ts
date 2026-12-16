@@ -6,7 +6,10 @@ import { describe, expect, it } from "vitest";
 import type { Room } from "../api";
 import { THEMES } from "../themes";
 import { DEPTS, deptsFor } from "../campus/departments";
-import { AMENITY, CT, ZONE, campusLayout } from "../campus/layout";
+import { AMENITY, CT, type CampusLayout, ZONE, campusLayout } from "../campus/layout";
+import { DECORATIONS, type DecorSpot, applyDecor, hiddenKind } from "../campus/decor";
+import { caseSpot, performSpots, trophyCases } from "../game/stops";
+import { staffSpots } from "../game/staff";
 import { FIT, Layout, T, ZOOM_LEVELS, fitScale, fitView, layoutOffice, zoomScale, zoomStep } from "./layout";
 import { NavGrid, navFor } from "./nav";
 
@@ -421,5 +424,98 @@ describe("fitting the map to the window", () => {
       }
     // Zoomed in as far as it goes, in does nothing.
     expect(zoomStep(ZOOM_LEVELS.length - 1, 1, 2.5)).toBe(ZOOM_LEVELS.length - 1);
+  });
+});
+
+// QA (Agent 06), Phase 3 batch 3A (D42): decoration spots as the World uses them. The World puts
+// decorations on the theme-dressed layout (`look`), not the bare one, so every check here goes
+// through each campus theme's dressing; and walking, rooms, stops, trophy cases and staff spots are
+// worked out from the undecorated look, which applying decorations must never disturb.
+describe("decoration spots on every campus mix, through every campus theme's dressing", { timeout: 60_000 }, () => {
+  const CAMPUS_THEMES = THEMES.filter((t) => t.campus);
+  const blockedCells = (nav: NavGrid) => Array.from((nav as unknown as { blocked: Uint8Array }).blocked).join("");
+  /** Every kind of value, in every spot at once: each original item (one per spot, in turn), people, characters, junk. */
+  const fills = (spots: DecorSpot[]): Record<string, string>[] => [
+    ...DECORATIONS.map((d) => Object.fromEntries(spots.map((s) => [s.id, `item:${d.id}`]))),
+    Object.fromEntries(spots.map((s, i) => [s.id, `item:${DECORATIONS[i % DECORATIONS.length].id}`])),
+    Object.fromEntries(spots.map((s) => [s.id, "person:@cos"])),
+    Object.fromEntries(spots.map((s) => [s.id, "standee:crew:s01"])),
+    Object.fromEntries(spots.map((s) => [s.id, "poster:nope:zz"])),
+    Object.fromEntries(spots.map((s) => [s.id, "plush:office-originals:o03"])),
+    Object.fromEntries(spots.map((s) => [s.id, "item:no-such-thing"])),
+  ];
+
+  it("Summer (not a campus) has no spots, dressed or not", () => {
+    const summer = THEMES.find((t) => !t.campus)!;
+    for (const { l } of offices().filter((_, i) => i % 5 === 0)) {
+      expect((l as Partial<CampusLayout>).decor).toBeUndefined();
+      expect((summer.dress(l, new Map()) as Partial<CampusLayout>).decor).toBeUndefined();
+    }
+  });
+
+  it.each(campuses())("$name: every spot is a blocking prop's footprint in every dressing", ({ l }) => {
+    const c = l as CampusLayout;
+    expect(c.decor.length).toBeGreaterThanOrEqual(9);
+    const fail: string[] = [];
+    for (const t of CAMPUS_THEMES) {
+      const look = t.dress(l, deptsFor(l.rooms.map((r) => r.room.id), {}));
+      for (const d of c.decor) {
+        const at = look.props.filter((p) => p.x === d.x && p.y === d.y && p.w === d.w && p.h === d.h && p.blocks);
+        if (at.length !== 1) fail.push(`${t.id} ${d.id}: ${at.length} blocking props on its footprint`);
+        // Nothing else blocking overlaps the footprint (so a decoration can't hide half of something).
+        const overlap = look.props.filter((p) => p.blocks && !at.includes(p) && p.x < d.x + d.w && d.x < p.x + p.w && p.y < d.y + d.h && d.y < p.y + p.h);
+        if (overlap.length) fail.push(`${t.id} ${d.id}: overlaps ${overlap.map((p) => p.kind).join(", ")}`);
+        // Not a door tile.
+        if (l.tiles[d.y * l.w + d.x] === T.DOOR) fail.push(`${t.id} ${d.id}: on a door`);
+      }
+    }
+    expect(fail).toEqual([]);
+  });
+
+  it.each(campuses().filter((_, i) => i % 4 === 0))("$name: any decoration leaves tiles, rooms, walking, stops, cases and staff identical", ({ l }) => {
+    const c = l as CampusLayout;
+    for (const t of CAMPUS_THEMES) {
+      const look = t.dress(l, deptsFor(l.rooms.map((r) => r.room.id), {}));
+      const tiles = look.tiles.join(",");
+      const rooms = JSON.stringify(look.rooms);
+      const propsBefore = JSON.stringify(look.props);
+      const nav = navFor(l, look);
+      const cells = blockedCells(nav);
+      // As the World computes them, from the undecorated look.
+      const spots = performSpots(l, look, nav);
+      const cases = trophyCases(look).map(caseSpot);
+      const staff = staffSpots(l, look, nav, spots);
+      for (const decor of fills(c.decor)) {
+        const { props, placed } = applyDecor(look.props, c.decor, decor);
+        const decorated = { ...look, props };
+        const nav2 = navFor(l, decorated);
+        expect(blockedCells(nav2), t.id).toBe(cells);
+        expect(decorated.tiles.join(","), t.id).toBe(tiles);
+        expect(JSON.stringify(decorated.rooms), t.id).toBe(rooms);
+        // Trophy cases are never a spot, so they keep their place (and identity, for the World's indexOf).
+        expect(trophyCases(decorated), t.id).toEqual(trophyCases(look));
+        expect(trophyCases(decorated).every((p, i) => p === trophyCases(look)[i]), t.id).toBe(true);
+        // Stops and staff found with the decorated nav are where they were (the World keeps the undecorated look).
+        expect(performSpots(l, look, nav2), t.id).toEqual(spots);
+        expect(staffSpots(l, look, nav2, spots), t.id).toEqual(staff);
+        // No decoration is drawn where its prop wasn't hidden: every placed spot hid exactly one prop.
+        for (const pl of placed) expect(props.filter((p) => p.kind === hiddenKind(pl.spot.id)), `${t.id} ${pl.spot.id}`).toHaveLength(1);
+      }
+      expect(JSON.stringify(look.props), "applyDecor changed the look in place").toBe(propsBefore);
+      expect(trophyCases(look).map(caseSpot)).toEqual(cases);
+    }
+  });
+
+  it.each(campuses().filter((_, i) => i % 10 === 0))("$name: no spot sits on a perform stop, a trophy case's viewing spot or a staff spot", ({ l }) => {
+    const c = l as CampusLayout;
+    const look = THEMES.find((t) => t.campus)!.dress(l, deptsFor(l.rooms.map((r) => r.room.id), {}));
+    const nav = navFor(l, look);
+    const spots = performSpots(l, look, nav);
+    const standing = [...spots, ...trophyCases(look).map(caseSpot), ...staffSpots(l, look, nav, spots)];
+    const inside = (d: DecorSpot, p: { x: number; y: number }) => p.x >= d.x && p.x <= d.x + d.w && p.y >= d.y && p.y <= d.y + d.h;
+    const fail = c.decor.flatMap((d) => standing.filter((p) => inside(d, p)).map((p) => `${d.id} at ${p.x},${p.y}`));
+    expect(fail).toEqual([]);
+    // The showcase stop (played from between the fan-corner standees) is there.
+    expect(spots.some((s) => s.stop === "showcase")).toBe(true);
   });
 });

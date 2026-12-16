@@ -55,6 +55,12 @@ Rust backend (src-tauri/src)                         React frontend (src)
 
 See `AGENT-ARCHITECTURE.md` for agents and routing, and `EXISTING-FUNCTIONALITY.md` for every
 command. Persistence is one JSON file, `office.json`, written whole on change.
+**(IDOLVERSE, batch 3A)** `game` and `wardrobe` are read leniently, entry by entry where it
+matters, so a damaged entry costs only itself; both keep fields from newer builds (`#[serde(flatten)]
+extra`). An unreadable file is backed up to `office.json.bad-<unix ms>` before defaults load, and
+saving is suspended for the session if that backup fails. Decorations and unlocks: commands
+`set_decor` and `open_all_extras`; the shared catalogue `src/game/extras.json` is read by Rust
+(`include_str!`) and TypeScript.
 
 ## Constraints
 

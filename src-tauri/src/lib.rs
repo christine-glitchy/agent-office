@@ -1319,6 +1319,32 @@ async fn set_character_name(sh: State<'_, Shared>, id: String, name: Option<Stri
     Ok(())
 }
 
+/// Puts something in a decoration spot (see `office::set_decor` for what can go there); no value
+/// or an empty one goes back to the spot's default.
+#[tauri::command]
+async fn set_decor(sh: State<'_, Shared>, slot: String, value: Option<String>) -> Res<()> {
+    let mut o = sh.office.lock().await;
+    if office::set_decor(&mut o.p, &slot, value.as_deref())? {
+        o.save();
+        drop(o);
+        sh.nudge();
+    }
+    Ok(())
+}
+
+/// "Open everything": every decoration becomes available, now and in future. One-way; no command
+/// turns it off.
+#[tauri::command]
+async fn open_all_extras(sh: State<'_, Shared>) -> Res<()> {
+    let mut o = sh.office.lock().await;
+    if o.p.game.open_all_extras() {
+        o.save();
+        drop(o);
+        sh.nudge();
+    }
+    Ok(())
+}
+
 /// Gives characters to people who don't have one yet; anyone who has one keeps it.
 #[tauri::command]
 async fn assign_looks(sh: State<'_, Shared>, looks: std::collections::HashMap<String, String>) -> Res<()> {
@@ -2098,6 +2124,12 @@ async fn poll(app: AppHandle, sh: Shared) {
             o.refresh_stable();
             let actions = o.take_cos_reply();
             let mut snap = o.snapshot();
+            // Achievements earned before their extras existed unlock them (on or quiet only).
+            // Cheap and idempotent, so it also catches up when the game is turned back on.
+            if o.p.game.grant_unlocks(now_ms()) {
+                o.save();
+                snap.game = o.p.game.view();
+            }
             // First launch: once the rooms are known, earn silently what's already true.
             // Waits while the game is off (see `Game::welcome`).
             if !o.p.game.welcomed && snap.connected {
@@ -2209,6 +2241,8 @@ pub fn run() {
             assign_looks,
             character_packs,
             set_character_name,
+            set_decor,
+            open_all_extras,
             set_game_mode,
             game_event,
             save_attachment,

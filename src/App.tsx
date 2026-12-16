@@ -21,6 +21,7 @@ import { Toasts } from "./ui/Toasts";
 import { CharacterGallery } from "./ui/CharacterGallery";
 import { AgencyBook } from "./ui/AgencyBook";
 import { StaffCard } from "./ui/StaffCard";
+import { DecorDialog } from "./ui/DecorPicker";
 import { STAFF, staffKey } from "./game/staff";
 import { someoneNeedsYou } from "./game/toasts";
 import { charactersReady, hasPack, setCharacterNames } from "./characters/registry";
@@ -40,6 +41,8 @@ type Open =
   | { kind: "name" }
   | { kind: "book" }
   | { kind: "staff"; id: string }
+  /** A decoration spot's picker, from E at the spot. */
+  | { kind: "decor"; spot: string }
   | null;
 
 function useNow(ms: number) {
@@ -204,6 +207,7 @@ export default function App() {
         onAddRoom={(dept?: string) => setOpen({ kind: "addroom", dept: dept as Dept | undefined })}
         onBook={openBook}
         onStaff={(id) => setOpen({ kind: "staff", id })}
+        onDecor={(spot) => setOpen({ kind: "decor", spot })}
       />
       <Hud
         snap={snap}
@@ -319,7 +323,7 @@ export default function App() {
       {open?.kind === "addroom" && (
         <AddRoomDialog host={host} dept={open.dept} onAdded={(path) => open.dept && setFiling({ path, dept: open.dept, at: Date.now() })} onClose={close} />
       )}
-      {open?.kind === "settings" && <SettingsDialog setup={snap.setup} theme={theme} gameMode={snap.game?.mode ?? null} onClose={close} />}
+      {open?.kind === "settings" && <SettingsDialog setup={snap.setup} theme={theme} gameMode={snap.game?.mode ?? null} openAll={!!snap.game?.openAll} onClose={close} />}
       {open?.kind === "staff" && (
         <StaffCard
           id={open.id}
@@ -332,6 +336,7 @@ export default function App() {
       )}
       {open?.kind === "book" && gameOn && <AgencyBook game={snap.game} city={theme} onClose={close} />}
       {open?.kind === "characters" && <CharacterGallery snap={snap} who={open.who} onClose={close} />}
+      {open?.kind === "decor" && <DecorDialog snap={snap} spot={open.spot} onClose={close} />}
       {open?.kind === "name" && <NameCosDialog name={snap.cosName} onClose={close} />}
       {quitting && <QuitDialog names={quitting} onClose={() => setQuitting(null)} />}
       {terminal && (

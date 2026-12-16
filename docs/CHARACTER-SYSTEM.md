@@ -167,6 +167,58 @@ Tests: `src/characters/expressions.test.ts` (schedule, emote rules, pop; and the
 a small fake canvas: feet unchanged, head one pixel higher, blink touching only the eye row, pack
 `frameTop`, with an original generated fixture, never the real pack).
 
+## Decorations (batch 3A, D42/D43, art as built)
+
+Spec: `docs/specs/phase3-batch3.md` (3A). Art in `src/campus/decor-art.ts` (Agent 02); spots,
+picker and drawing in the world are Agent 03's (`src/campus/decor.ts`, `world.ts`). Original art
+only, drawn in code in `P`, outlined like every prop; no PNGs, no saved-data change from the art.
+
+**Size.** Every sprite fits one decoration spot's 1 × 1 footprint: 16 art px wide, at most 32 tall,
+plus the one-pixel outline (so at most 18 × 34), bottom-aligned like a prop; `up` is its height
+above the tile (`img.height − 17`). Still art: nothing animates, so the quiet 4/s redraw is enough.
+
+**Original items** (`decorSprite(id)`, ids from `src/game/extras.json`, cached per theme like
+`propSprite`, `null` for an unknown id):
+
+| Id | Set | Look |
+| --- | --- | --- |
+| `star-lantern` | starter | Paper lantern in the theme's lamp colour with a star cut out, on a slim post |
+| `plush-pile` | starter | A sleepy cloud behind a heart (accent) and a ball plush, eyes closed, blush |
+| `flower-planter` | starter | Raised square planter on feet, slatted, with four tall round blooms |
+| `balloon-bunch` | starter | Heart, ball and star balloons on strings tied to a small weight |
+| `lightstick-vase` | starter | Vase with an accent band holding heart, star and round lightsticks |
+| `cloud-lamp` | starter | Floor lamp with a cloud for a shade, lit underneath, a pull cord |
+| `mirror-ball` | earned | Faceted mirror ball, lit top left, an accent reflection, on a stand |
+| `gold-record` | earned | Framed gold record (label in the accent) and gold name plate, on an easel |
+| `fountain` | earned | Stone birdbath fountain with a star on top and a curtain of water |
+| `tour-banner` | earned | Swallow-tailed banner between gold-tipped poles: a globe and four gold stars |
+
+**Any character** (always free, D38; cut in memory only from art the app already loaded):
+
+- `posterSprite(portrait)`: the portrait in an accent frame with a pale mat and a gold star sticker,
+  on a pole stand (16 × 30 art). The portrait is shrunk by a whole factor to fit 12 × 13.
+- `plushSprite(body)`: the standing frame halved (a larger whole factor only if it wouldn't fit) on
+  a buttoned cushion with a gold tag.
+- The shrink trims the empty margin, then each k × k block is one pixel if at least half filled, in
+  its most common colour (the darker on a tie, so eyes survive). A canvas that can't be read falls
+  back to plain nearest-neighbour scaling. Both are cached per (source canvas, theme) in a
+  `WeakMap`: drawing one is a single `drawImage`.
+- Standees stay `world.ts`'s `standee()` (Agent 03).
+
+**Status colours.** Every colour is picked through `safe(...)`: the first candidate at least ΔE 16
+(CIE76) from needs-you red, working blue, done green, the needs-you tag and the usage amber, with a
+fixed safe colour last; shades go through `tone()`, which does the same. Gold is a lemony
+`#f2cf3e` (the trophies' `#e8c25a` is 12.6 from the amber). The test's `statusSafe` holds every
+pixel of every item, poster and plush frame to ΔE ≥ 15 on all five themes.
+
+Tests: `src/campus/decor-art.test.ts` (fake canvas, generated fixtures, never the real pack): every
+catalogue item has a sprite on every theme; size limits; `statusSafe`; caching (same object twice,
+new per theme and per source); the shrink's block rule; the poster keeps the portrait's colours.
+
+**For review (Agent 01, Product Owner):** water in the pale themes (DREAM, SUMMER) is close to the
+basin's stone; how imported figures look as plushies after the 2:1 shrink (only the Product Owner
+can judge that, in the preview).
+
 ## Open questions for the Product Owner
 
 - Which official SKZOO and BT21 assets, under what licence, and confirmation they stay local.

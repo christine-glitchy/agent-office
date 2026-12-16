@@ -6,17 +6,19 @@ import { FIT, Layout, PITCH, type Rect, RoomBox, ZOOM_LEVELS, fitView, layoutOff
 import { themeDef } from "../themes";
 import { STATUS } from "../themes/status";
 import { type Dept, deptDef, deptsFor } from "../campus/departments";
-import { AMENITY, campusLayout } from "../campus/layout";
+import { AMENITY, type CampusLayout, campusLayout } from "../campus/layout";
+import { type Shown, applyDecor, decorKey, decorNear } from "../campus/decor";
+import { decorSprite, plushSprite, posterSprite } from "../campus/decor-art";
 import { pixelText } from "../campus/font";
 import { characterOf, framesFor, helperFrames as dressHelper, helperLookId, lookId } from "../characters/looks";
 import { STAFF, HELPERS_SHOWN, type StaffId, type StaffPlacement, isStaff, kindLabel, staffAtDesks, staffDef, staffSpots, staffWho } from "../game/staff";
-import { frameTop } from "../characters/registry";
+import { type Character, character, charactersGeneration, frameTop, spriteFrames, spritePortrait } from "../characters/registry";
 import { type Emote, EMOTE_MS, ZZZ_AFTER_MS, emoteFor, emotePhase, idleFrame, resting, seedOf } from "../characters/expressions";
 import { NavGrid, navFor } from "./nav";
 import { bulbGlow, emoteSprite, garlandStar, lampGlow, musicNote, plateColours, skyArt, spotlightBeam, tourMark, trophyCaseArt } from "../campus/art";
 import { type AreaId, FIRSTS, STOP_INFO, type StopId, TOUR, earnedCount, isCity, stopsDone } from "../game/achievements";
 import { type PerformSpot, areaAt, caseSpot, performSpots, trophyCases } from "../game/stops";
-import { Dir, Frames, P, SCREEN, TILE, chairSprite, currentTheme, deskSprite, floorLayer, outlined, propSprite, scene } from "./art";
+import { Dir, Frames, P, SCREEN, TILE, canvas, chairSprite, currentTheme, deskSprite, floorLayer, outlined, propSprite, scene } from "./art";
 
 export type Focus =
   | { kind: "agent"; id: string; name: string }
@@ -32,6 +34,8 @@ export type Focus =
   | { kind: "book" }
   /** One of the agency staff at their spot: E opens their card. */
   | { kind: "staff"; id: StaffId; name: string }
+  /** A decoration spot on the campus (D42): E opens the picker for it. */
+  | { kind: "decor"; spot: string; name: string }
   | null;
 
 export interface WorldEvents {
@@ -48,7 +52,20 @@ export interface WorldEvents {
   onArea(area: AreaId | null): void;
   /** E beside (or a click on) one of the agency staff. */
   onStaff(id: StaffId): void;
+  /** E at a decoration spot. */
+  onDecor?(spot: string): void;
 }
+
+/** A person's figure on a card, by whose it is (drawn live, as they look now) or a fixed frame. */
+type Cutout = { x: number; y: number; who: "you" | "cos" } | { x: number; y: number; img: HTMLCanvasElement };
+
+/** Characters' portraits as canvases for posters, by character generation and id. Decoded from
+ * the gallery's own data URL, so they arrive a moment later: null while loading or if it failed. */
+const PORTRAITS = new Map<string, HTMLCanvasElement | "loading" | "failed">();
+/** The character generation PORTRAITS holds, and how many portraits have finished decoding: part
+ * of every World's decoration key, so any World (not only the one that asked) redraws with them. */
+let portraitsGen = -1;
+let portraitsDecoded = 0;
 
 /** How long a show at a tour stop lasts. */
 const SHOW_MS = 5000;
@@ -239,6 +256,13 @@ export class World {
   private dpr = 0;
   private disposers: (() => void)[] = [];
   private props: { y: number; img: HTMLCanvasElement; x: number; top: number; trophy: "firsts" | "tour" | null }[] = [];
+  /** The layout as the theme dressed it, before decorations: stops, staff and walking use this. */
+  private look: Layout | null = null;
+  /** What stands in each decoration spot (`wardrobe.decor`), and the key it was last furnished for. */
+  private decor: Record<string, string> = {};
+  private decorAt = "";
+  /** Standees on the campus: the fan corner's, and any characters standing in decoration spots. */
+  private cutouts: Cutout[] = [];
   /** Where lamps light the ground (the foot of each lamp post or lamp), in art pixels. */
   private lampSpots: { x: number; y: number }[] = [];
   /** Each string-light bulb, in art pixels, and its index along its string (for the twinkle). */
@@ -369,6 +393,21 @@ export class World {
     this.dirty = true;
   }
 
+  /**
+   * What stands in the decoration spots. Only a change (or a character collection read again)
+   * redraws the furniture, once: never per frame, and the map, nav and stops stay as they are.
+   */
+  setDecor(decor: Record<string, string> | null | undefined) {
+    this.decor = decor ?? {};
+    if (this.decorKeyNow() === this.decorAt) return;
+    this.furnish();
+    this.dirty = true;
+  }
+
+  private decorKeyNow() {
+    return `${decorKey(this.decor)}#${charactersGeneration()}#${portraitsDecoded}`;
+  }
+
   /** A desk's helper spots, given whether its agent is up waving. */
   private helperSpots(r: Resident): HelperSpot[] {
     return r.w.home.pose === "wave" ? HELPER_SPOTS_WAVING : HELPER_SPOTS;
@@ -431,10 +470,15 @@ export class World {
     return trophyCaseArt(set, earnedCount(this.game, set === "firsts" ? FIRSTS : TOUR));
   }
 
-  /** A cardboard standee of a person's character, as they look now, on a little stand. */
-  private standee(g: CanvasRenderingContext2D, x: number, bottom: number, who: "you" | "cos") {
-    const cos = [...this.residents.values()].find((r) => r.agent.role === "cos");
-    const img = (who === "you" ? this.player.frames : cos?.w.frames)?.["down-0"];
+  /** A cardboard standee on a little stand: of a person's character as they look now ("you" or
+   * "cos"), or of any figure's frame. */
+  private standee(g: CanvasRenderingContext2D, x: number, bottom: number, who: "you" | "cos" | HTMLCanvasElement) {
+    let img: HTMLCanvasElement | undefined;
+    if (typeof who !== "string") img = who;
+    else {
+      const cos = [...this.residents.values()].find((r) => r.agent.role === "cos");
+      img = (who === "you" ? this.player.frames : cos?.w.frames)?.["down-0"];
+    }
     if (!img) return;
     // A white card edge round the figure, then the figure, then its stand.
     let edge = STANDEE_EDGES.get(img);
@@ -827,7 +871,6 @@ export class World {
     // Walls, solid furniture, desks and chairs: everything you can't walk through.
     const nav = navFor(l, look);
     this.nav = nav;
-    this.props = [];
     const cases = trophyCases(look);
     this.cases = cases.map(caseSpot);
     this.spots = performSpots(l, look, nav);
@@ -841,13 +884,8 @@ export class World {
     // A show goes on through a rebuild if its stop is still where you're standing.
     const sh = this.show;
     if (sh && !this.spots.some((sp) => sp.stop === sh.stop && Math.hypot(sp.x - sh.x, sp.y - sh.y) < 0.3)) this.show = null;
-    for (const p of look.props) {
-      const s = propSprite(p.kind);
-      if (!s) continue;
-      const bottom = (p.y + p.h) * TILE;
-      const k = cases.indexOf(p);
-      this.props.push({ y: p.y + p.h, img: s.img, x: (p.x - l.ox) * TILE - 1, top: bottom - s.img.height + 1, trophy: k === 0 ? "firsts" : k === 1 ? "tour" : null });
-    }
+    this.look = look;
+    this.furnish();
     // Soft light: a pool on the ground at each lamp's foot, and a halo behind each string-light bulb.
     this.lampSpots = look.props
       .filter((p) => p.kind === "lamp-post" || p.kind === "lamp")
@@ -900,6 +938,106 @@ export class World {
       this.player.dir = "up";
       this.cam = { x: this.player.x, y: this.player.y };
     }
+  }
+
+  /**
+   * The furniture to draw: the dressed layout's props, with whatever you've put in each decoration
+   * spot standing in for its prop (same footprint, so walking is unchanged), and the standees.
+   */
+  // Decorations only change what's drawn: stops, staff spots, trophy cases and nav must keep using
+  // the undecorated layout (the showcase stop is found by its "standee" props).
+  private furnish() {
+    const l = this.layout;
+    const look = this.look;
+    this.decorAt = this.decorKeyNow();
+    if (!l || !look) return;
+    const cases = trophyCases(look);
+    // What each value draws as, worked out once here.
+    const art = new Map<string, HTMLCanvasElement | "person" | null>();
+    const artOf = (s: Shown) => {
+      const k = JSON.stringify(s);
+      if (!art.has(k)) art.set(k, this.decorArt(s));
+      return art.get(k)!;
+    };
+    const { props, placed } = applyDecor(look.props, (l as Partial<CampusLayout>).decor ?? [], l.campus ? this.decor : null, (s) => artOf(s) !== null);
+    this.props = [];
+    // A picture standing with its bottom on row `bottom` (a footprint's bottom edge), x in art px.
+    const push = (img: HTMLCanvasElement, x: number, bottom: number, trophy: "firsts" | "tour" | null = null) =>
+      this.props.push({ y: bottom, img, x, top: bottom * TILE - img.height + 1, trophy });
+    for (const p of props) {
+      const s = propSprite(p.kind);
+      if (!s) continue;
+      const k = cases.indexOf(p);
+      push(s.img, (p.x - l.ox) * TILE - 1, p.y + p.h, k === 0 ? "firsts" : k === 1 ? "tour" : null);
+    }
+    const cutouts: Cutout[] = (l.standees ?? []).filter((st) => !placed.some((d) => d.spot.x === st.x && d.spot.y === st.y));
+    for (const d of placed) {
+      const a = artOf(d.shown);
+      if (a === "person" && d.shown.kind === "person") cutouts.push({ x: d.spot.x, y: d.spot.y + d.spot.h - 1, who: d.shown.who });
+      else if (a && a !== "person" && d.shown.kind === "standee") cutouts.push({ x: d.spot.x, y: d.spot.y + d.spot.h - 1, img: a });
+      else if (a && a !== "person") {
+        // Centred on its footprint, standing on its bottom edge.
+        const x = Math.round((d.spot.x - l.ox) * TILE + (d.spot.w * TILE - a.width) / 2);
+        push(a, x, d.spot.y + d.spot.h);
+      }
+    }
+    this.cutouts = cutouts;
+  }
+
+  /** What a decoration draws as: an image, "person" for a live standee of you or the chief of staff,
+   * or null when it can't be drawn (an unknown item, a character whose collection isn't here, or a
+   * drawn look), which shows the spot's own prop instead. */
+  private decorArt(s: Shown): HTMLCanvasElement | "person" | null {
+    if (s.kind === "person") return "person";
+    if (s.kind === "item") return decorSprite(s.id)?.img ?? null;
+    if (s.kind === "prop") return null;
+    const c = character(s.char);
+    const frame = c ? spriteFrames(c)?.["down-0"] : undefined;
+    if (!c || !frame) return null;
+    if (s.kind === "standee") return frame;
+    if (s.kind === "plush") return plushSprite(frame).img;
+    const portrait = this.portrait(c);
+    return portrait ? posterSprite(portrait).img : null;
+  }
+
+  /** A character's portrait as a canvas, for a poster; null until it's decoded (then the
+   * furniture is drawn again). */
+  private portrait(c: Character): HTMLCanvasElement | null {
+    const gen = charactersGeneration();
+    // Collections read again: the old portraits go.
+    if (gen !== portraitsGen) {
+      PORTRAITS.clear();
+      portraitsGen = gen;
+    }
+    const k = `${gen}:${c.fullId}`;
+    const hit = PORTRAITS.get(k);
+    if (hit && hit !== "loading" && hit !== "failed") return hit;
+    if (hit || typeof Image === "undefined") return null;
+    const url = spritePortrait(c);
+    if (!url) {
+      PORTRAITS.set(k, "failed");
+      return null;
+    }
+    PORTRAITS.set(k, "loading");
+    const img = new Image();
+    img.onload = () => {
+      // Read again meanwhile: this one's out of date.
+      if (portraitsGen !== gen) return;
+      const [cv, g] = canvas(img.naturalWidth, img.naturalHeight);
+      g.drawImage(img, 0, 0);
+      PORTRAITS.set(k, cv);
+      // Every World's key changes, so any World redraws on its next snapshot; this one now.
+      portraitsDecoded++;
+      this.furnish();
+      this.dirty = true;
+    };
+    img.onerror = () => {
+      if (portraitsGen !== gen) return;
+      PORTRAITS.set(k, "failed");
+      console.warn(`Couldn't draw ${c.name}'s poster: the portrait didn't decode.`);
+    };
+    img.src = url;
+    return null;
   }
 
   // ---- residents --------------------------------------------------------------------------
@@ -987,11 +1125,12 @@ export class World {
     else if (f.kind === "cos") this.ev.onCos();
     else if (f.kind === "hire") this.ev.onHire(f.roomId, f.roomName, f.slot);
     // The game's and the staff's E only work in the open world, not under a card.
-    else if ((f.kind === "perform" || f.kind === "book" || f.kind === "staff") && this.dialogOpen) return;
+    else if ((f.kind === "perform" || f.kind === "book" || f.kind === "staff" || f.kind === "decor") && this.dialogOpen) return;
     else if (f.kind === "perform") this.startShow(f.stop);
     else if (f.kind === "book") this.ev.onBook();
     else if (f.kind === "staff") this.ev.onStaff(f.id);
     else if (f.kind === "addroom") this.ev.onAddRoom(f.dept);
+    else if (f.kind === "decor") this.ev.onDecor?.(f.spot);
   }
 
   private toWorld(cx: number, cy: number) {
@@ -1137,6 +1276,14 @@ export class World {
         }
         if (!best && this.cases.some((c) => Math.hypot(c.x - this.player.x, c.y - this.player.y) < 1.4)) best = { kind: "book" };
       }
+    }
+    // Decoration spots come last: people and everything else win (D42). A tour stop or a trophy
+    // case gives way only when you're right up against a decoration (decorNear).
+    const spots = (this.layout as Partial<CampusLayout> | null)?.decor;
+    const b = best as Focus;
+    if ((!b || b.kind === "perform" || b.kind === "book") && !this.show && this.layout?.campus && spots) {
+      const d = decorNear(spots, this.player.x, this.player.y, !!b);
+      if (d) best = { kind: "decor", spot: d.id, name: d.name };
     }
     const key = best ? JSON.stringify(best) : "";
     if (key !== this.focusKey) {
@@ -1353,7 +1500,7 @@ export class World {
       const img = (p.trophy && this.trophyImage(p.trophy)) || p.img;
       list.push({ y: p.y, f: () => g.drawImage(img, p.x, p.y * TILE - img.height + 1) });
     }
-    for (const st of l.standees ?? []) list.push({ y: st.y + 1, f: () => this.standee(g, wx(st.x) + 8, (st.y + 1) * TILE - 2, st.who) });
+    for (const st of this.cutouts) list.push({ y: st.y + 1, f: () => this.standee(g, wx(st.x) + 8, (st.y + 1) * TILE - 2, "img" in st ? st.img : st.who) });
     const wall = l.display;
     if (wall) list.push({ y: wall.y + 1, f: () => this.activityWall(g, wx(wall.x), (wall.y + 1) * TILE, wall.w * TILE, now) });
 

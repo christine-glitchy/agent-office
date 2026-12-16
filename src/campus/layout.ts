@@ -16,6 +16,10 @@
 import type { Room } from "../api";
 import { type Layout, PITCH, type Prop, type RoomBox, T } from "../office/layout";
 import { DEPTS, type Dept, deptDef } from "./departments";
+import { type DecorSpot, type SpotId, spotInfo } from "./decor";
+
+/** A campus: the office's layout plus its decoration spots (D42), each an existing prop's footprint. */
+export type CampusLayout = Layout & { decor: DecorSpot[] };
 
 /** The campus's own floors and walls, after the office's five tile kinds. */
 export const CT = {
@@ -238,7 +242,7 @@ function outdoorsProps(tiles: Uint8Array, W: number, H: number, paths: number[])
   return [...out.filter((p) => !p.blocks), ...out.filter((p) => p.blocks)];
 }
 
-export function campusLayout(rooms: Room[], counts: Map<string, number>, depts: Map<string, Dept>): Layout {
+export function campusLayout(rooms: Room[], counts: Map<string, number>, depts: Map<string, Dept>): CampusLayout {
   const byDept = new Map<Dept, Room[]>(DEPTS.map((d) => [d.id, []]));
   for (const r of rooms) byDept.get(depts.get(r.id) ?? "performance")!.push(r);
   const plans = new Map(DEPTS.map((d) => [d.id, arrange(byDept.get(d.id)!, counts)]));
@@ -287,6 +291,13 @@ export function campusLayout(rooms: Room[], counts: Map<string, number>, depts: 
   const out: RoomBox[] = [];
   const props: Prop[] = [];
   const amenities: { dept: Dept; x0: number; y0: number; x1: number; y1: number }[] = [];
+  // Decoration spots: a decorative prop that's already here, which shows until you choose something
+  // else. Out of the layout's key: decorating never moves anything.
+  const decor: DecorSpot[] = [];
+  const spot = (id: SpotId, p: Prop | null) => {
+    const info = spotInfo(id)!;
+    if (p) decor.push({ id, name: info.name, x: p.x, y: p.y, w: p.w, h: p.h, default: info.default });
+  };
 
   /** A department building at x0, y0, its front door on the side facing the path. */
   const building = (d: Dept, x0: number, y0: number, door: "top" | "bottom") => {
@@ -360,7 +371,11 @@ export function campusLayout(rooms: Room[], counts: Map<string, number>, depts: 
   signs.push({ x: cx0 + CAFE_W / 2, y: yMid + 0.1, text: "COMEBACK CAFÉ" });
   const standees: NonNullable<Layout["standees"]> = [];
   {
-    const at = (kind: string, x: number, y: number, w = 1, h = 1, blocks = true) => props.push({ kind, x: cx0 + x, y: yMid + y, w, h, blocks });
+    const at = (kind: string, x: number, y: number, w = 1, h = 1, blocks = true) => {
+      const p: Prop = { kind, x: cx0 + x, y: yMid + y, w, h, blocks };
+      props.push(p);
+      return p;
+    };
     // The kitchen, behind the counter: its own tiled floor, the range, the fridge, the menu.
     at("kitchen-floor", 1, 1, 6, 3, false);
     at("menu-board", 4, 0, 2, 1, false);
@@ -376,10 +391,10 @@ export function campusLayout(rooms: Room[], counts: Map<string, number>, depts: 
     // Dining tables, clear of the way between the two doors.
     for (const [x, y] of [[2, 7], [5, 7], [8, 7], [2, 10], [5, 10], [8, 10]]) at("cafe-table", x, y);
     // The fan corner: life-size standees of you and your chief of staff, with plush and a lightstick.
-    at("standee", 11, 12);
-    at("standee", 13, 12);
-    at("plush", 12, 12);
-    at("lightstick", 10, 12);
+    spot("cafe-fan-left", at("standee", 11, 12));
+    spot("cafe-fan-right", at("standee", 13, 12));
+    spot("cafe-fan-plush", at("plush", 12, 12));
+    spot("cafe-fan-lightstick", at("lightstick", 10, 12));
     standees.push({ x: cx0 + 11, y: yMid + 12, who: "you" }, { x: cx0 + 13, y: yMid + 12, who: "cos" });
   }
 
@@ -408,17 +423,29 @@ export function campusLayout(rooms: Room[], counts: Map<string, number>, depts: 
   // Reception, with the chief of staff behind it, in the middle of the hall.
   const cy = ly0 + 7;
   const at = (kind: string, x: number, y: number, w = 1, h = 1, blocks = true): Prop => ({ kind, x: lx0 + x, y: ly0 + y, w, h, blocks });
+  const lobby = {
+    receptionLeft: { kind: "plant-big", x: cx - 4, y: cy + 1, w: 1, h: 1, blocks: true },
+    receptionRight: { kind: "plant-big", x: cx + 3, y: cy + 1, w: 1, h: 1, blocks: true },
+    exec: at("plant-big", 1, 1),
+    waiting: at("plant-big", 1, 12),
+    fame: at("lightstick", 22, 11),
+  };
+  spot("exec-plant", lobby.exec);
+  spot("lobby-reception-left", lobby.receptionLeft);
+  spot("lobby-reception-right", lobby.receptionRight);
+  spot("lobby-waiting", lobby.waiting);
+  spot("lobby-fame", lobby.fame);
   props.push(
     // The agency's logo in the marble, in front of reception: drawn first, under everything.
     at("logo-floor", cx - lx0 - 3, 9, 7, 4, false),
     { kind: "reception", x: cx - 2, y: cy + 1, w: 4, h: 1, blocks: true },
-    { kind: "plant-big", x: cx - 4, y: cy + 1, w: 1, h: 1, blocks: true },
-    { kind: "plant-big", x: cx + 3, y: cy + 1, w: 1, h: 1, blocks: true },
+    lobby.receptionLeft,
+    lobby.receptionRight,
     // Your office: the executive desk, with you in front of it, a bookcase and plants.
     at("desk-chair", 3, 1, 1, 1, false),
     at("exec-desk", 2, 2, 3),
     at("bookcase", 7, 1),
-    at("plant-big", 1, 1),
+    lobby.exec,
     at("lamp", 1, 4),
     at("plant-small", 7, 4),
     // The management workspace, under the activity wall.
@@ -434,11 +461,11 @@ export function campusLayout(rooms: Room[], counts: Map<string, number>, depts: 
     at("coffee-table", 2, 11, 3),
     at("armchair", 6, 10),
     at("armchair", 6, 11),
-    at("plant-big", 1, 12),
+    lobby.waiting,
     // The hall of fame, on the lounge's side.
     at("trophy-case", 16, 11, 2),
     at("trophy-case", 19, 11, 2),
-    at("lightstick", 22, 11),
+    lobby.fame,
     at("plant-big", 23, 12),
   );
 
@@ -455,11 +482,12 @@ export function campusLayout(rooms: Room[], counts: Map<string, number>, depts: 
     const [tx0, tx1] = [1, W - 2];
     const y = yDeck;
     const terrace: Prop[] = [];
-    const at = (kind: string, x: number, dy: number, w = 1, h = 1, blocks = true) => {
-      if (x < tx0 || x + w - 1 > tx1) return false;
-      if (terrace.some((p) => x < p.x + p.w && p.x < x + w && y + dy < p.y + p.h && p.y < y + dy + h)) return false;
-      terrace.push({ kind, x, y: y + dy, w, h, blocks });
-      return true;
+    const at = (kind: string, x: number, dy: number, w = 1, h = 1, blocks = true): Prop | null => {
+      if (x < tx0 || x + w - 1 > tx1) return null;
+      if (terrace.some((p) => x < p.x + p.w && p.x < x + w && y + dy < p.y + p.h && p.y < y + dy + h)) return null;
+      const p: Prop = { kind, x, y: y + dy, w, h, blocks };
+      terrace.push(p);
+      return p;
     };
     at("flower-bed", tx0 + 1, 1, 5, 2);
     at("flower-bed", tx0 + 1, 3, 5, 2);
@@ -479,8 +507,8 @@ export function campusLayout(rooms: Room[], counts: Map<string, number>, depts: 
       at("standee", tc - 11, 2);
     }
     if (at("photo-frame", tc + 10, 2, 2)) {
-      at("flower-box", tc + 9, 2);
-      at("flower-box", tc + 12, 2);
+      spot("deck-flower-left", at("flower-box", tc + 9, 2));
+      spot("deck-flower-right", at("flower-box", tc + 12, 2));
     }
     for (const m of [-1, 1]) {
       for (const d of [16, 20, 24]) at("parasol-table", tc + m * d, 1);
@@ -509,6 +537,7 @@ export function campusLayout(rooms: Room[], counts: Map<string, number>, depts: 
     amenities,
     standees,
     lights,
+    decor,
     display: { x: lx0 + 16, y: ly0 + 1, w: 7 },
     entrance: { x: cx + 3.5, y: cy + 3 },
     cos: { x: cx, y: cy + 0.95 },

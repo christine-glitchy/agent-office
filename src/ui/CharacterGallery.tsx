@@ -22,6 +22,7 @@ import { characterOf, portraitFor } from "../characters/looks";
 import { themeDef } from "../themes";
 import { STAFF, staffKey, staffWho } from "../game/staff";
 import { Dialog } from "./Dialog";
+import { DecorPicker, PLACES, shownAt } from "./DecorPicker";
 
 type Person = { key: string; label: string; who: { name: string; role: string } | "you"; staff?: boolean };
 
@@ -58,6 +59,12 @@ export function CharacterGallery({ snap, who, onClose }: { snap: Snapshot; who?:
   useSyncExternalStore(onCharacters, charactersVersion);
   const list = useMemo(() => people(snap), [snap]);
   const [sel, setSel] = useState(who && list.some((p) => p.key === who) ? who : "@you");
+  // A decoration spot picked under Places (instead of a person): the picker shows on the right.
+  const [place, setPlace] = useState<string | null>(null);
+  const pick = (key: string) => {
+    setPlace(null);
+    setSel(key);
+  };
   const [error, setError] = useState<string | null>(null);
   const [reloading, setReloading] = useState(false);
   // Names saved but not yet back in a snapshot: full id → name (null: back to the file's).
@@ -203,7 +210,7 @@ export function CharacterGallery({ snap, who, onClose }: { snap: Snapshot; who?:
         {list
           .filter((p) => !p.staff)
           .map((p) => (
-            <button key={p.key} role="radio" aria-checked={p.key === sel} className="chars-person" onClick={() => setSel(p.key)}>
+            <button key={p.key} role="radio" aria-checked={!place && p.key === sel} className="chars-person" onClick={() => pick(p.key)}>
               <img src={portraitFor(p.who)} alt="" width={28} height={28} />
               <span>{p.label}</span>
             </button>
@@ -216,62 +223,95 @@ export function CharacterGallery({ snap, who, onClose }: { snap: Snapshot; who?:
         {list
           .filter((p) => p.staff)
           .map((p) => (
-            <button key={p.key} role="radio" aria-checked={p.key === sel} className="chars-person" onClick={() => setSel(p.key)}>
+            <button key={p.key} role="radio" aria-checked={!place && p.key === sel} className="chars-person" onClick={() => pick(p.key)}>
               <img src={portraitFor(p.who)} alt="" width={28} height={28} />
               <span>{p.label}</span>
             </button>
           ))}
       </div>
 
-      <div className="chars-toolbar">
-        <span className="quiet">What {person.label} looks like</span>
-        <button className="btn ghost" onClick={reload} disabled={reloading} title={`Read the collections in ${PACKS_DIR} again`}>
-          {reloading ? "Reloading…" : "Reload collections"}
-        </button>
+      <h3 className="chars-group" id="chars-places">
+        Places
+      </h3>
+      <div className="chars-people" role="radiogroup" aria-labelledby="chars-places">
+        {PLACES.map((pl) => {
+          const now = shownAt(pl.id, snap);
+          return (
+            <button
+              key={pl.id}
+              role="radio"
+              aria-checked={place === pl.id}
+              aria-label={`${pl.name}: ${now.value ? now.label : `as it was (${now.label.toLowerCase()})`}`}
+              className="chars-person chars-place"
+              onClick={() => setPlace(pl.id)}
+            >
+              {now.pic ? <img src={now.pic.src} alt="" height={28} /> : <span className="decor-thumb empty" aria-hidden="true" />}
+              <span>{pl.name}</span>
+            </button>
+          );
+        })}
       </div>
 
-      <div className="chars-grid" role="radiogroup" aria-label={`What ${person.label} looks like: drawn`}>
-        <div className="chars-card-wrap">
-          <button className="chars-card" role="radio" aria-checked={wearing === DRAWN} onClick={() => dress(DRAWN)}>
-            <span className="chars-figure drawn">
-              <img src={portraitURL(person.who === "you" ? { name: "you", role: "you" } : person.who)} alt="" />
-            </span>
-            <b>Drawn</b>
-            <span className="quiet">The office's own look, from their name</span>
-          </button>
-        </div>
-      </div>
+      {place ? (
+        <>
+          <div className="chars-toolbar">
+            <span className="quiet">What stands at {PLACES.find((p) => p.id === place)?.name}</span>
+          </div>
+          <DecorPicker key={place} snap={snap} spot={place} />
+        </>
+      ) : (
+        <>
+          <div className="chars-toolbar">
+            <span className="quiet">What {person.label} looks like</span>
+            <button className="btn ghost" onClick={reload} disabled={reloading} title={`Read the collections in ${PACKS_DIR} again`}>
+              {reloading ? "Reloading…" : "Reload collections"}
+            </button>
+          </div>
 
-      {cols.map((col) => {
-        const shown = offered(col, worn);
-        return (
-          <section key={col.id} className="chars-collection" aria-labelledby={`chars-col-${col.id}`}>
-            <h3 className="chars-group chars-col-head" id={`chars-col-${col.id}`}>
-              <span>{col.name}</span>
-              <span className={`chars-chip ${col.provenance}`} title={collectionTitle(col)}>
-                {PROVENANCE[col.provenance]}
-              </span>
-              <span className="quiet chars-count">
-                {shown.length} character{shown.length === 1 ? "" : "s"}
-              </span>
-            </h3>
-            <div className="chars-grid" role="radiogroup" aria-labelledby={`chars-col-${col.id}`}>
-              {shown.map(card)}
+          <div className="chars-grid" role="radiogroup" aria-label={`What ${person.label} looks like: drawn`}>
+            <div className="chars-card-wrap">
+              <button className="chars-card" role="radio" aria-checked={wearing === DRAWN} onClick={() => dress(DRAWN)}>
+                <span className="chars-figure drawn">
+                  <img src={portraitURL(person.who === "you" ? { name: "you", role: "you" } : person.who)} alt="" />
+                </span>
+                <b>Drawn</b>
+                <span className="quiet">The office's own look, from their name</span>
+              </button>
             </div>
-          </section>
-        );
-      })}
+          </div>
 
-      {!hasPack() && (
-        <div className="chars-empty">
-          <b>No character collections found</b>
-          <p className="quiet">
-            Collections live on this Mac, in <code>{PACKS_DIR}</code>, one folder each. Cut your own sprite sheet into one with{" "}
-            <code>python3 scripts/import-characters.py "sheet.png" --collection my-crew --licence "…"</code>, then press Reload collections (an imported collection needs a note on its licence). They never go
-            into the app or the repo.
-          </p>
-          <p className="quiet">Everyone keeps the look you picked for them: it comes back as soon as its collection does.</p>
-        </div>
+          {cols.map((col) => {
+            const shown = offered(col, worn);
+            return (
+              <section key={col.id} className="chars-collection" aria-labelledby={`chars-col-${col.id}`}>
+                <h3 className="chars-group chars-col-head" id={`chars-col-${col.id}`}>
+                  <span>{col.name}</span>
+                  <span className={`chars-chip ${col.provenance}`} title={collectionTitle(col)}>
+                    {PROVENANCE[col.provenance]}
+                  </span>
+                  <span className="quiet chars-count">
+                    {shown.length} character{shown.length === 1 ? "" : "s"}
+                  </span>
+                </h3>
+                <div className="chars-grid" role="radiogroup" aria-labelledby={`chars-col-${col.id}`}>
+                  {shown.map(card)}
+                </div>
+              </section>
+            );
+          })}
+
+          {!hasPack() && (
+            <div className="chars-empty">
+              <b>No character collections found</b>
+              <p className="quiet">
+                Collections live on this Mac, in <code>{PACKS_DIR}</code>, one folder each. Cut your own sprite sheet into one with{" "}
+                <code>python3 scripts/import-characters.py "sheet.png" --collection my-crew --licence "…"</code>, then press Reload collections (an imported collection needs a note on its licence). They never go
+                into the app or the repo.
+              </p>
+              <p className="quiet">Everyone keeps the look you picked for them: it comes back as soon as its collection does.</p>
+            </div>
+          )}
+        </>
       )}
     </Dialog>
   );
