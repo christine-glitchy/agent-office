@@ -869,7 +869,7 @@ export function lookFor(seed: string, overrides: Partial<Look> = {}): Look {
 const EYE = "#2a2630";
 const SHOE = "#2a2630";
 
-function front(g: Ctx, L: Look, step: number, wave: number, dy = 0) {
+function front(g: Ctx, L: Look, step: number, wave: number, dy = 0, shut = false) {
   const r = (x: number, y: number, w: number, h: number, c: string) => rect(g, x + 1, y + 1 + dy, w, h, c);
   if (wave < 0) {
     const lf = step === 1 ? 0 : step === -1 ? -1 : 0;
@@ -910,8 +910,14 @@ function front(g: Ctx, L: Look, step: number, wave: number, dy = 0) {
   r(4, 3, 8, 5, L.skin);
   r(5, 2, 6, 1, L.skin);
   r(5, 8, 6, 1, L.skin);
-  r(6, 6, 1, 1, EYE);
-  r(9, 6, 1, 1, EYE);
+  if (shut) {
+    // Eyes closed: a short lid line where each eye was.
+    r(5, 6, 2, 1, lid(L.skin));
+    r(9, 6, 2, 1, lid(L.skin));
+  } else {
+    r(6, 6, 1, 1, EYE);
+    r(9, 6, 1, 1, EYE);
+  }
   r(7, 8, 2, 1, L.skinLo);
   hairFront(r, L);
 }
@@ -993,7 +999,7 @@ function back(g: Ctx, L: Look, step: number, sit: number, dy = 0) {
   }
 }
 
-function side(g: Ctx, L: Look, step: number) {
+function side(g: Ctx, L: Look, step: number, shut = false) {
   const r = (x: number, y: number, w: number, h: number, c: string) => rect(g, x + 1, y + 1, w, h, c);
   if (step === 0) {
     r(6, 18, 4, 5, L.pants);
@@ -1015,7 +1021,8 @@ function side(g: Ctx, L: Look, step: number) {
   r(6, 2, 5, 1, L.skin);
   r(6, 8, 5, 1, L.skin);
   r(12, 6, 1, 1, L.skin);
-  r(10, 5, 1, 1, EYE);
+  if (shut) r(10, 5, 2, 1, lid(L.skin));
+  else r(10, 5, 1, 1, EYE);
   r(7, 6, 1, 1, L.skinLo);
   r(6, 1, 5, 1, L.hair);
   r(5, 2, 7, 2, L.hair);
@@ -1029,13 +1036,35 @@ function side(g: Ctx, L: Look, step: number) {
   }
 }
 
+/** The colour of a closed eye's lid line: the face's own colour, well darkened, so it reads as
+ * shut rather than as a missing eye. */
+const lid = (face: string) => shade(face, -0.42);
+
+// A figure's frame is 18 × 26 before its outline; everything is drawn one pixel in from the edge.
+const FIG_W = 18;
+const FIG_H = 26;
+/** The row a breath stretches at: the middle of the body, under the arms' shoulders and above the
+ * hands, so the head and chest rise one pixel and the legs and feet stay where they are. */
+const BREATH_ROW = 14;
+
+/** `draw`, breathing in: everything above BREATH_ROW one pixel higher, that row doubled to close
+ * the gap, everything below where it was. Same canvas, same feet. */
+function breathing(draw: (g: Ctx) => void): (g: Ctx) => void {
+  return (g) => {
+    const [c, cg] = canvas(FIG_W, FIG_H);
+    draw(cg);
+    g.drawImage(c, 0, 0, FIG_W, BREATH_ROW + 1, 0, -1, FIG_W, BREATH_ROW + 1);
+    g.drawImage(c, 0, BREATH_ROW, FIG_W, FIG_H - BREATH_ROW, 0, BREATH_ROW, FIG_W, FIG_H - BREATH_ROW);
+  };
+}
+
 function frame(draw: (g: Ctx) => void, mirror = false): HTMLCanvasElement {
-  const [c, g] = canvas(18, 26);
+  const [c, g] = canvas(FIG_W, FIG_H);
   draw(g);
   let img = c;
   if (mirror) {
-    const [m, mg] = canvas(18, 26);
-    mg.translate(18, 0);
+    const [m, mg] = canvas(FIG_W, FIG_H);
+    mg.translate(FIG_W, 0);
     mg.scale(-1, 1);
     mg.drawImage(c, 0, 0);
     img = m;
@@ -1043,7 +1072,8 @@ function frame(draw: (g: Ctx) => void, mirror = false): HTMLCanvasElement {
   return outlined({ img, up: 0 }).img;
 }
 
-/** Every pose a person needs: four directions with a three-step walk, typing, and waving. */
+/** Every pose a person needs: four directions with a three-step walk, a breath and a blink for
+ * standing still, typing, and waving. */
 export function personFrames(L: Look): Frames {
   const f: Frames = {};
   for (const [k, step] of [
@@ -1056,6 +1086,15 @@ export function personFrames(L: Look): Frames {
     f[`right-${k}`] = frame((g) => side(g, L, step));
     f[`left-${k}`] = frame((g) => side(g, L, step), true);
   }
+  // Standing still: a breath (C-P5) and a blink. From behind there are no eyes to close.
+  f["down-idle"] = frame(breathing((g) => front(g, L, 0, -1)));
+  f["up-idle"] = frame(breathing((g) => back(g, L, 0, -1)));
+  f["right-idle"] = frame(breathing((g) => side(g, L, 0)));
+  f["left-idle"] = frame(breathing((g) => side(g, L, 0)), true);
+  f["down-blink"] = frame((g) => front(g, L, 0, -1, 0, true));
+  f["up-blink"] = f["up-0"];
+  f["right-blink"] = frame((g) => side(g, L, 0, true));
+  f["left-blink"] = frame((g) => side(g, L, 0, true), true);
   f["sit-0"] = frame((g) => back(g, L, 0, 0, 2));
   f["sit-1"] = frame((g) => back(g, L, 0, 1, 2));
   f["wave-0"] = frame((g) => front(g, L, 0, 0));
@@ -1094,7 +1133,7 @@ function dogLook(L: Look): Dog {
   };
 }
 
-function dogFront(g: Ctx, L: Look, step: number, wave: number, dy = 0) {
+function dogFront(g: Ctx, L: Look, step: number, wave: number, dy = 0, shut = false) {
   const r = (x: number, y: number, w: number, h: number, c: string) => rect(g, x + 1, y + 1 + dy, w, h, c);
   const D = dogLook(L);
   const lf = wave < 0 && step === 1 ? -1 : 0;
@@ -1139,8 +1178,13 @@ function dogFront(g: Ctx, L: Look, step: number, wave: number, dy = 0) {
   r(12, 3, 2, 6, D.ear);
   r(2, 9, 1, 1, D.ear);
   r(13, 9, 1, 1, D.ear);
-  r(6, 4, 1, 1, EYE);
-  r(9, 4, 1, 1, EYE);
+  if (shut) {
+    r(5, 4, 2, 1, lid(D.fur));
+    r(9, 4, 2, 1, lid(D.fur));
+  } else {
+    r(6, 4, 1, 1, EYE);
+    r(9, 4, 1, 1, EYE);
+  }
   r(6, 6, 4, 3, D.furHi);
   r(7, 6, 2, 1, NOSE);
   if (wave >= 0 || step === 0) r(8, 9, 1, 1, TONGUE);
@@ -1191,7 +1235,7 @@ function dogBack(g: Ctx, L: Look, step: number, sit: number, dy = 0) {
   }
 }
 
-function dogSide(g: Ctx, L: Look, step: number) {
+function dogSide(g: Ctx, L: Look, step: number, shut = false) {
   const r = (x: number, y: number, w: number, h: number, c: string) => rect(g, x + 1, y + 1, w, h, c);
   const D = dogLook(L);
   // Tail out behind, wagging as it walks.
@@ -1220,7 +1264,8 @@ function dogSide(g: Ctx, L: Look, step: number) {
   r(12, 5, 3, 3, D.furHi);
   r(14, 5, 1, 1, NOSE);
   if (step === 0) r(13, 8, 1, 1, TONGUE);
-  r(10, 4, 1, 1, EYE);
+  if (shut) r(10, 4, 2, 1, lid(D.fur));
+  else r(10, 4, 1, 1, EYE);
   r(5, 3, 3, 6, D.ear);
   if (D.bow) {
     r(7, 0, 2, 2, BOW);
@@ -1241,6 +1286,14 @@ function dogFrames(L: Look): Frames {
     f[`right-${k}`] = frame((g) => dogSide(g, L, step));
     f[`left-${k}`] = frame((g) => dogSide(g, L, step), true);
   }
+  f["down-idle"] = frame(breathing((g) => dogFront(g, L, 0, -1)));
+  f["up-idle"] = frame(breathing((g) => dogBack(g, L, 0, -1)));
+  f["right-idle"] = frame(breathing((g) => dogSide(g, L, 0)));
+  f["left-idle"] = frame(breathing((g) => dogSide(g, L, 0)), true);
+  f["down-blink"] = frame((g) => dogFront(g, L, 0, -1, 0, true));
+  f["up-blink"] = f["up-0"];
+  f["right-blink"] = frame((g) => dogSide(g, L, 0, true));
+  f["left-blink"] = frame((g) => dogSide(g, L, 0, true), true);
   f["sit-0"] = frame((g) => dogBack(g, L, 0, 0, 2));
   f["sit-1"] = frame((g) => dogBack(g, L, 0, 1, 2));
   f["wave-0"] = frame((g) => dogFront(g, L, 0, 0));

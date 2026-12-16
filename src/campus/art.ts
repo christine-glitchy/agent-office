@@ -4,6 +4,7 @@
 
 import { type Sprite, P, TILE, canvas, chairSprite, currentTheme, leaves, outlined, rect, rng, rug, shade, tinyHeart } from "../office/art";
 import { pixelText, textWidth } from "./font";
+import type { Emote } from "../characters/expressions";
 import type { PlateColours, SkyColours } from "../themes/palettes";
 import type { Layout } from "../office/layout";
 
@@ -548,6 +549,40 @@ export function garlandStar(): HTMLCanvasElement {
     const col = P.lampShade[0];
     paintMask(g, ["..#..", "#####", ".###.", ".###.", "#...#"], 0, 0, () => col);
     rect(g, 2, 1, 1, 2, shade(col, 0.55));
+    return outlined({ img: c, up: 0 }).img;
+  });
+}
+
+// ---- emotes (C-P6, part A of D39) ---------------------------------------------------------------
+
+/** The emotes' shapes, original pixel art: a note ♪, a four-point sparkle, a small z over a big Z,
+ * and a heart. "#" is the body, "o" a glint. */
+const EMOTES: Record<Emote, string[]> = {
+  note: ["...#...", "...##..", "...#.#.", "...#..#", ".###...", "#o##...", ".##...."],
+  sparkle: ["...#...", "...#...", "..###..", "###o###", "..###..", "...#...", "...#..."],
+  zzz: [".....###", "......#.", ".....###", "#####...", "...#....", "..#.....", ".#......", "#####..."],
+  heart: [".##.##.", "#o#####", "#######", ".#####.", "..###..", "...#..."],
+};
+
+/**
+ * A tiny emote to pop over a head for a moment (C-P6): a note ♪ when an agent starts working, a
+ * sparkle when one finishes, a zzz after a long idle, a heart over you after a show. 6 to 8 art px
+ * a side in the theme's colours, outlined like every sprite, so it reads on every theme's floor
+ * (8 to 10 px in all). Cached per theme. Draw it at whole-pixel zoom, bottom-left at the anchor.
+ */
+export function emoteSprite(e: Emote): HTMLCanvasElement {
+  const k: Emote = e in EMOTES ? e : "note";
+  return cached(`emote:${k}`, () => {
+    const rows = EMOTES[k];
+    const body =
+      k === "note" ? accentHi() : k === "sparkle" ? shade(P.lampShade[0], 0.35) : k === "zzz" ? P.keys : accent();
+    const glint = k === "zzz" ? body : "#ffffff";
+    // The small z sits a shade back, so the big Z reads first.
+    const back = shade(body, -0.14);
+    const [c, g] = canvas(rows[0].length, rows.length);
+    paintMask(g, rows.map((r) => r.replace(/o/g, "#")), 0, 0, (u, v) =>
+      rows[v][u] === "o" ? glint : k === "zzz" && v < 3 ? back : body,
+    );
     return outlined({ img: c, up: 0 }).img;
   });
 }

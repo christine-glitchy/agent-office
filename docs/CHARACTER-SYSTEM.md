@@ -1,6 +1,6 @@
 # Character system
 
-Owner: Agent 02 (Character & Asset Designer). As built on 2026-12-15; Phase 3 batch 1 (D38) in progress.
+Owner: Agent 02 (Character & Asset Designer). As built on 2026-12-15; Phase 3 batch 1 (D38) built; batch 2 part A (life, D39) built 2026-12-16.
 
 ## What exists
 
@@ -15,6 +15,10 @@ Owner: Agent 02 (Character & Asset Designer). As built on 2026-12-15; Phase 3 ba
 - **Frames** (`src/characters/registry.ts`): from one standing pose, walk (lifted steps, mirrored
   for left), sit-and-type (top of the figure above the chair, with a typing bob) and wave, each
   outlined in the theme's outline colour; portraits for dialogs.
+- **Life** (batch 2 part A, D39; see "Life: breathing, blinking and emotes" below): standing people
+  breathe and drawn figures blink (`${dir}-idle`, `${dir}-blink` frames, scheduled by
+  `src/characters/expressions.ts`); tiny original emotes (`emoteSprite` in `src/campus/art.ts`) pop
+  over a head for 2 s on a real state change.
 - **Looks** (`src/characters/looks.ts`): `looks` in `office.json` maps a person (`@you`, `@cos`, or
   an agent's name) to a character id, or `drawn`. Anyone without one is handed an unworn character
   (stable hash; shared only once all are worn). Choosing one never changes anyone else's.
@@ -117,6 +121,52 @@ source file name, used to recognise a redrawn character on re-import. Full ids a
 averaging to `--height` px tall with edges kept crisp (each pixel solid or clear); portrait is a
 square from the top of the figure, 32 px. One pose is enough; walk, sit and wave are derived.
 
+## Life: breathing, blinking and emotes (batch 2 part A, D39, as built)
+
+Spec: `docs/specs/phase3-batch2.md`. Part B (supplied poses and expressions from a collection's own
+files) is deferred and not built. No saved-data change, no dependency, original art only.
+
+### Frames (C-P5, derived part)
+
+| Frame | Drawn figures (`personFrames`, `dogFrames` in `src/office/art.ts`) | Pack figures (`spriteFrames` in `registry.ts`) |
+| --- | --- | --- |
+| `${dir}-idle` (down, up, left, right) | Breath: rows above canvas row 14 (mid-body, under the shoulders, above the hands) drawn one pixel higher, row 14 doubled to close the gap, legs and feet untouched. Left is the mirrored right. | Same breath, split at 62% of the figure's height (below a chibi's head, well above the feet). `frameTop` is one pixel higher, as for a walking step. |
+| `${dir}-blink` | Eyes closed: each eye becomes a 2 × 1 lid line in the face's colour darkened 42% (fur for dogs). `up-blink` is the same canvas as `up-0` (no eyes from behind). | None: a sheet's front view has no eyes-closed drawing. `world.ts` falls back to `${dir}-0`. |
+
+All frames keep the size of `${dir}-0` and are bottom-centred, so hit boxes, name tags and bubbles
+stay put. Breathing is a pixel stretch of the body, never a lift of the whole sprite.
+
+### Schedule (`idleFrame(t, seed)`, `src/characters/expressions.ts`)
+
+Pure and deterministic. Each walker (seed) has its own cycle of 4.4–5.6 s (50 ms steps) and its own
+phase. In each cycle: one breath (`idle`, 0.8 s, starting 0–0.35 s in), then one blink (`blink`,
+300 ms, starting 2–2.75 s in). So breaths come every 4–6 s, blinks every 3.65–6.35 s, a blink never
+touches a breath, and different seeds drift out of step. At the quiet redraw (every 250 ms, or about
+266.7 ms on a 60 Hz display) a breath shows for 3 or 4 ticks and a blink for 1 or 2, never 0.
+`seedOf(id)` gives a walker's seed from their id (the FNV-1a `hash` exported from `looks.ts`).
+In `spriteFrames`, down, up and right share one canvas per frame (`-0`, `-1`, `-2`, `-idle`). Reduce Motion: the caller shows `-0` only.
+
+### Emotes (C-P6, part A)
+
+| Emote | When (`emoteFor(prev, next, idleFor)`) | Art (`emoteSprite`, outlined, cached per theme) |
+| --- | --- | --- |
+| `note` | `starting`, `idle` or `done` → `working` (D40: a replied agent stays `done` until it works again); not from `needs_you` or `waiting` | Eighth note ♪, 7 × 7, `chairHi` with a white glint |
+| `sparkle` | `working` → `done` | Four-point star, 7 × 7, `lampShade[0]` lightened, white centre |
+| `zzz` | `idle` → `idle` or `done` → `done` with `idleFor ≥ ZZZ_AFTER_MS` (10 min). `idleFor` is the resting stretch's length: `resting(a)` is `idle`, or `done` and read (no ✓) (D40). Caller fires it once per stretch | Small z over a big Z, 8 × 8, `keys` (small z a shade darker) |
+| `heart` | Fired by the caller (finishing a show at the arch), not by `emoteFor` | Heart, 7 × 6, `chair` with a white glint |
+
+- Never on a first sighting (`prev` undefined: app start, character reload) and never when the new
+  state is `needs_you` or `waiting`.
+- `emotePhase(age, calm)` over `EMOTE_MS` (2 s): half size for the first 250 ms (one quiet tick),
+  full size to 1.5 s, then alpha falls linearly to 0 by 2 s; `null` from 2 s. Calm (Reduce Motion):
+  full size throughout, the same fade.
+- Wiring (state per person, placement upper right of the head, Reduce Motion, Summer) is Agent 03's
+  in `world.ts`; placement and contrast are Agent 01's review.
+
+Tests: `src/characters/expressions.test.ts` (schedule, emote rules, pop; and the frames themselves on
+a small fake canvas: feet unchanged, head one pixel higher, blink touching only the eye row, pack
+`frameTop`, with an original generated fixture, never the real pack).
+
 ## Open questions for the Product Owner
 
 - Which official SKZOO and BT21 assets, under what licence, and confirmation they stay local.
@@ -135,7 +185,7 @@ square from the top of the figure, 32 px. One pose is enough; walk, sit and wave
 
 Agent 02, 2026-12-16, under D37 (proposals first). **C-P1 to C-P4 were approved as the first batch
 (D38, `docs/specs/phase3-batch1.md`) and are in progress; where that spec differs from this proposal,
-the spec wins.** C-P5 to C-P10 are not built or approved. It covers
+the spec wins.** C-P5 and C-P6 part A are built (batch 2, D39, above); their part B and C-P7 to C-P10 are not built or approved. It covers
 the roadmap's Phase 3 scope: collections (original vs imported, labelled), the three roles, wardrobe,
 richer animation and expressions, character names, and local support for the Product Owner's
 official SKZOO and BT21 assets (D21, D23). It builds on what exists (above) and lines up with Agent

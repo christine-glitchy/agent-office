@@ -218,6 +218,9 @@ function frame(w: number, h: number, draw: (g: CanvasRenderingContext2D) => void
 const SEATED = 0.64;
 // How far above their feet the bottom of what shows sits, so they sit in the chair, not on the floor.
 const SEAT = 6;
+// Where a breath stretches a pack figure, as a share of its height from the top: below a chibi's
+// big head, in the body, well above the feet.
+const BREATH = 0.62;
 
 /** Frame sets for the current theme only: outlines are drawn in the theme's colour, so a new theme
  * empties it rather than keeping every theme's frames for everyone. */
@@ -245,11 +248,21 @@ export function spriteFrames(c: Character): Frames | null {
     ["2", 1],
   ] as const) {
     const stand = (g: CanvasRenderingContext2D) => g.drawImage(body, 0, 1 - lift);
-    f[`down-${k}`] = frame(w, h, stand, 1 - lift);
-    f[`up-${k}`] = frame(w, h, stand, 1 - lift);
-    f[`right-${k}`] = frame(w, h, stand, 1 - lift);
+    // One front view serves down, up and right alike, so they share one canvas (and its frameTop).
+    f[`down-${k}`] = f[`up-${k}`] = f[`right-${k}`] = frame(w, h, stand, 1 - lift);
     f[`left-${k}`] = frame(w, h, stand, 1 - lift, true);
   }
+  // Standing still, breathing in (C-P5): everything above the middle of the body one pixel higher,
+  // the row at the middle doubled to close the gap, the legs and feet where they were. Same canvas,
+  // so the figure stays bottom-centred; its top is a pixel higher, like a walking step's. No blink:
+  // a front view cut from a sheet has no eyes-closed drawing (supplied poses are part B).
+  const mid = Math.min(h - 1, Math.max(1, Math.round(h * BREATH)));
+  const breathe = (g: CanvasRenderingContext2D) => {
+    g.drawImage(body, 0, 0, w, mid + 1, 0, 0, w, mid + 1);
+    g.drawImage(body, 0, mid, w, h - mid, 0, mid + 1, w, h - mid);
+  };
+  f["down-idle"] = f["up-idle"] = f["right-idle"] = frame(w, h, breathe, 0);
+  f["left-idle"] = frame(w, h, breathe, 0, true);
   const shown = Math.round(h * SEATED);
   for (const [k, lift] of [
     ["0", 0],

@@ -1,7 +1,7 @@
 // The walkable pixel office: a 2D canvas world built from the live snapshot. It redraws every
 // frame only while something moves, and drops to a slow tick when the office is quiet.
 
-import { type Agent, type GameView, type Room, areaColor } from "../api";
+import { type Agent, type AgentState, type GameView, type Room, areaColor } from "../api";
 import { FIT, Layout, PITCH, type Rect, RoomBox, ZOOM_LEVELS, fitView, layoutOffice, zoomScale, zoomStep } from "./layout";
 import { themeDef } from "../themes";
 import { STATUS } from "../themes/status";
@@ -11,8 +11,9 @@ import { pixelText } from "../campus/font";
 import { characterOf, framesFor, helperFrames as dressHelper, helperLookId, lookId } from "../characters/looks";
 import { STAFF, HELPERS_SHOWN, type StaffId, type StaffPlacement, isStaff, kindLabel, staffAtDesks, staffDef, staffSpots, staffWho } from "../game/staff";
 import { frameTop } from "../characters/registry";
+import { type Emote, EMOTE_MS, ZZZ_AFTER_MS, emoteFor, emotePhase, idleFrame, resting, seedOf } from "../characters/expressions";
 import { NavGrid, navFor } from "./nav";
-import { bulbGlow, garlandStar, lampGlow, musicNote, plateColours, skyArt, spotlightBeam, tourMark, trophyCaseArt } from "../campus/art";
+import { bulbGlow, emoteSprite, garlandStar, lampGlow, musicNote, plateColours, skyArt, spotlightBeam, tourMark, trophyCaseArt } from "../campus/art";
 import { type AreaId, FIRSTS, STOP_INFO, type StopId, TOUR, earnedCount, isCity, stopsDone } from "../game/achievements";
 import { type PerformSpot, areaAt, caseSpot, performSpots, trophyCases } from "../game/stops";
 import { Dir, Frames, P, SCREEN, TILE, chairSprite, currentTheme, deskSprite, floorLayer, outlined, propSprite, scene } from "./art";
@@ -54,6 +55,14 @@ const SHOW_MS = 5000;
 
 type Pose = "stand" | "sit" | "wave";
 
+/** How long an idle stretch lasts before its zzz. Always ZZZ_AFTER_MS in the app; only the design
+ * preview's `&life` shortens it (through zzzAfterForPreview), so the zzz can be seen there. */
+let zzzAfter = ZZZ_AFTER_MS;
+/** Preview only: shorten the wait before a zzz (ms). Never called by the app. */
+export function zzzAfterForPreview(ms: number) {
+  zzzAfter = Math.max(1, ms);
+}
+
 class Walker {
   x = 0;
   y = 0;
@@ -62,6 +71,8 @@ class Walker {
   onArrive: (() => void) | null = null;
   t = Math.random() * 10;
   home = { x: 0, y: 0, dir: "down" as Dir, pose: "stand" as Pose };
+  /** Their own beat for breathing and blinking (residents get one from their agent's id). */
+  seed = Math.floor(Math.random() * 0x7fffffff);
   constructor(
     public frames: Frames,
     public speed = 3.2,
@@ -100,12 +111,17 @@ class Walker {
     return true;
   }
 
-  image(moving: boolean): HTMLCanvasElement {
+  /** Their figure now. Standing still they breathe and blink on their own beat at time `now` (ms);
+   * with `now` null (Reduce Motion, or measuring where their head is) they hold the plain frame. */
+  image(moving: boolean, now: number | null = null): HTMLCanvasElement {
     if (moving) return this.frames[`${this.dir}-${[1, 0, 2, 0][Math.floor(this.t * 8) % 4]}`];
     const pose = this.home.pose;
     if (pose === "sit") return this.frames[`sit-${Math.floor(this.t * 7) % 2}`];
     if (pose === "wave") return this.frames[`wave-${Math.floor(this.t * 3) % 2}`];
-    return this.frames[`${this.dir}-0`];
+    const still = this.frames[`${this.dir}-0`];
+    if (now === null) return still;
+    const f = idleFrame(now, this.seed);
+    return f === "0" ? still : (this.frames[`${this.dir}-${f}`] ?? still);
   }
 }
 
@@ -264,6 +280,16 @@ export class World {
   /** How far you've scrolled the view away from yourself, in tiles. Walking snaps it back. */
   private pan = { x: 0, y: 0 };
   private calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  /** The emote over each person's head ("you" for the player, "cos" for the chief of staff), and
+   * when it popped (performance.now() ms). At most one each; a newer one replaces the older. */
+  private emotes = new Map<string, { emote: Emote; start: number }>();
+  /** Each agent's state in the last snapshot, so only changes seen while the app is open fire. */
+  private prevState = new Map<string, AgentState>();
+  /** Each resting agent's current resting stretch (D40: idle, or done and read): the state it's in,
+   * when it began, and whether its zzz has shown. */
+  private idleSince = new Map<string, { state: AgentState; since: number; zzz: boolean }>();
+  /** When the tick last looked for idle stretches due a zzz (about once a second). */
+  private zzzChecked = 0;
 
   constructor(
     private host: HTMLElement,
@@ -382,19 +408,21 @@ export class World {
     this.dirty = true;
   }
 
-  private endShow() {
+  /** Ends the show; one that ran its full time (not cut short by walking off or Esc) earns a heart. */
+  private endShow(completed = false) {
     if (!this.show) return;
     this.show = null;
+    if (completed) this.emotes.set("you", { emote: "heart", start: performance.now() });
     this.dirty = true;
   }
 
   /** The player's figure: waving to the audience while on stage, still under Reduce Motion. */
-  private playerImage(moving: boolean): HTMLCanvasElement {
+  private playerImage(moving: boolean, now: number | null = null): HTMLCanvasElement {
     if (this.show && !moving) {
       const f = this.player.frames;
       return (this.calm ? f["wave-0"] : f[`wave-${Math.floor(this.player.t * 3) % 2}`]) ?? f["down-0"];
     }
-    return this.player.image(moving);
+    return this.player.image(moving, now);
   }
 
   /** A trophy case filled with what you've earned; null (the plain case) when the game is off. */
@@ -573,6 +601,9 @@ export class World {
     this.cv.height = Math.round(this.cssH * this.dpr);
     this.cv.style.width = `${this.cssW}px`;
     this.cv.style.height = `${this.cssH}px`;
+    // Setting the size clears the canvas: paint it again now, before the browser shows a frame,
+    // rather than on the next animation frame (a blank frame while resizing, or a blank capture).
+    if (this.layout) this.draw(performance.now(), this.player.walking);
     this.dirty = true;
   }
 
@@ -682,9 +713,72 @@ export class World {
       }
     }
     this.selected = selected && selected === this.cosId ? "cos" : selected;
+    // Only real agents react: not the stand-in chief of staff drawn when there isn't one.
+    this.react(cos ? [...workers, cosAgent] : workers);
     this.waitingRooms = new Set(workers.filter((a) => a.state === "needs_you" || a.state === "waiting").map((a) => a.roomId));
     this.first = false;
     this.dirty = true;
+  }
+
+  /**
+   * Emotes for what changed since the last snapshot. The first snapshot (and anyone who just
+   * appeared) only records where things stand, so opening the app or a new World sets nobody off;
+   * reloading characters or rebuilding the map doesn't touch these maps, so it fires nothing either.
+   * The zzz isn't decided here but by the tick's own clock (sleepy()), so a quiet office still gets it.
+   */
+  private react(agents: Agent[]) {
+    const now = performance.now();
+    const here = new Set<string>();
+    for (const a of agents) {
+      here.add(a.id);
+      const prev = this.first ? undefined : this.prevState.get(a.id);
+      this.prevState.set(a.id, a.state);
+      // A resting stretch (D40) starts when they're first seen resting, go idle, or have their done
+      // result read (so reading an hour-old result doesn't pop a zzz at once), and ends when they stop
+      // resting. Each gets at most one zzz, from sleepy().
+      const rest = this.idleSince.get(a.id);
+      if (!resting(a)) this.idleSince.delete(a.id);
+      else if (!rest || rest.state !== a.state) this.idleSince.set(a.id, { state: a.state, since: now, zzz: false });
+      if (prev === undefined) continue;
+      const e = emoteFor(prev, a.state, 0);
+      if (e && e !== "zzz") this.emotes.set(a.id, { emote: e, start: now });
+    }
+    for (const id of [...this.prevState.keys()]) if (!here.has(id)) this.prevState.delete(id);
+    for (const id of [...this.idleSince.keys()]) if (!here.has(id)) this.idleSince.delete(id);
+    for (const id of [...this.emotes.keys()]) if (id !== "you" && !here.has(id)) this.emotes.delete(id);
+  }
+
+  /**
+   * The time emotes run on. Their start times come from performance.now() (a snapshot has no frame
+   * time), and a frame's timestamp is the same timeline but can lag far behind it (headless virtual
+   * time; frames paused while the window is hidden), which once kept the zzz check from ever running.
+   * The later of the two never runs behind an emote's start.
+   */
+  private clock(frame: number): number {
+    return Math.max(frame, performance.now());
+  }
+
+  /** A zzz for each resting stretch that has run long enough, once a stretch, and never over a badge.
+   * The rule itself is emoteFor's, asked with the agent's own state; the resting time is scaled so a
+   * preview's shorter wait still meets it. */
+  private sleepy(now: number) {
+    for (const [id, idle] of this.idleSince) {
+      if (idle.zzz) continue;
+      const r = this.residents.get(id);
+      if (!r || r.leaving || this.badgeMark(r.agent)) continue;
+      const st = r.agent.state;
+      if (emoteFor(st, st, ((now - idle.since) * ZZZ_AFTER_MS) / zzzAfter) !== "zzz") continue;
+      idle.zzz = true;
+      this.emotes.set(id, { emote: "zzz", start: now });
+    }
+  }
+
+  /** The badge over an agent's head ("dots", "?", "!", "✓"), or "" for none. */
+  private badgeMark(a: Agent): string {
+    if (a.role === "cos") return { idle: "", busy: "dots", asking: "?", brief: "!" }[this.cosState];
+    if (a.state === "needs_you" || a.state === "waiting") return a.state === "waiting" ? "!" : "?";
+    if (a.state === "working") return "dots";
+    return a.state === "done" && a.unread ? "✓" : "";
   }
 
   goTo(agentId: string) {
@@ -822,6 +916,7 @@ export class World {
     let r = this.residents.get(a.id);
     if (!r) {
       const w = new Walker(framesFor(a));
+      w.seed = seedOf(a.id);
       r = { agent: a, w, look: lookId(a), roomId: a.roomId, slot, leaving: false };
       this.residents.set(a.id, r);
       // Everyone simply appears at their desk: new hires included, no walking in.
@@ -1081,12 +1176,17 @@ export class World {
 
   private tick = (now: number) => {
     this.raf = requestAnimationFrame(this.tick);
-    const dt = Math.min(0.05, (now - this.last) / 1000);
+    // `last` starts as performance.now(), which a frame's time can trail: never a step backwards.
+    const dt = Math.max(0, Math.min(0.05, (now - this.last) / 1000));
     this.last = now;
+    // Shows and emotes are timed from performance.now(): measure them on the same clock.
+    const clock = this.clock(now);
     const moving = this.movePlayer(dt);
     // Walking away (or being sent somewhere) ends a show, as does its time running out.
     const sh = this.show;
-    if (sh && (moving || this.player.walking || Math.hypot(this.player.x - sh.x, this.player.y - sh.y) > 0.05 || now - sh.start > SHOW_MS)) this.endShow();
+    // Only a show that runs its full time counts as finished (and earns a heart).
+    if (sh && (moving || this.player.walking || Math.hypot(this.player.x - sh.x, this.player.y - sh.y) > 0.05)) this.endShow();
+    else if (sh && clock - sh.start > SHOW_MS) this.endShow(true);
     else if (sh && !this.calm) this.dirty = true;
     // Stepping into a campus area, for Open house.
     const area = this.layout ? areaAt(this.layout, this.player.x, this.player.y) : null;
@@ -1102,6 +1202,14 @@ export class World {
       r.w.t += dt;
     }
     this.player.t += dt;
+    // About once a second, any idle stretch now due its zzz gets it. Nothing redraws unless one pops.
+    if (clock - this.zzzChecked >= 1000) {
+      this.zzzChecked = clock;
+      this.sleepy(clock);
+    }
+    // An emote showing redraws at the animated rate for its two seconds, then the quiet tick resumes.
+    for (const [id, e] of this.emotes) if (clock - e.start >= EMOTE_MS) this.emotes.delete(id);
+    if (this.emotes.size) animated = true;
     // A refit after a panel opened or closed: the scale steps a quarter at a time toward the fit.
     if (this.fitShown !== null) {
       const want = this.fitScale();
@@ -1193,6 +1301,8 @@ export class World {
     }
 
     const s = this.scale();
+    // Breathing and blinking: the time to pick idle frames at, or null to hold still (Reduce Motion).
+    const life = this.calm ? null : now;
     // The sky behind the map, in screen space: at least one device pixel per sky pixel (so a small
     // fit scale doesn't build a huge canvas), whole sky pixels otherwise. Cached per theme, size and
     // twinkle frame, which steps about once a second on the idle tick (still when calm). The moon
@@ -1286,7 +1396,7 @@ export class World {
           g.fillStyle = "rgba(40,25,15,0.25)";
           g.fillRect(px - 4, py - 1, 8, 2);
           g.fillRect(px - 3, py + 1, 6, 1);
-          const img = st.w.image(false);
+          const img = st.w.image(false, life);
           g.drawImage(img, px - Math.floor(img.width / 2), py - img.height + 2);
         },
       });
@@ -1337,7 +1447,7 @@ export class World {
           }
           // Feet on the spot, whatever size the figure is.
           if (!p.r && this.show) this.stageGlow(g, px, py, now);
-          const img = p.r ? p.w.image(moving) : this.playerImage(moving);
+          const img = p.r ? p.w.image(moving, life) : this.playerImage(moving, life);
           g.drawImage(img, px - Math.floor(img.width / 2), py - img.height + 2);
         },
       });
@@ -1391,12 +1501,17 @@ export class World {
     if (!this.compact() && l.campus) for (const t of helperTags) this.nameTag(g, sx(t.x), t.above ? sy(t.y) - t.above * z - 15 : sy(t.y) + 3, t.text, "rgba(28,26,36,0.55)", null, true);
     // At the whole-campus zoom staff tags crowd each other (two stand close in the lounge): hidden, like helpers'.
     if (!this.compact()) for (const st of staffHere) this.nameTag(g, sx(st.w.x), sy(st.w.y) + 3, staffDef(st.id)!.role, scene().cosTag);
+    // Emotes go on top of every tag, badge and bubble, in a pass of their own after this loop.
+    const emoting: { id: string; x: number; head: number }[] = [];
     for (const p of people) {
       const x = sx(p.w.x);
       const feet = sy(p.w.y);
-      // The top of their head, however tall they are and whether they're sitting.
+      // The top of their head, however tall they are and whether they're sitting (measured on the
+      // still frame, so badges, bubbles and emotes don't rise and fall with each breath).
       const img = p.r ? p.w.image(p.w.walking) : this.playerImage(playerMoving);
       const head = feet - (img.height - 2 - frameTop(img)) * z;
+      const id = p.r ? p.r.agent.id : "you";
+      if (this.emotes.has(id)) emoting.push({ id, x, head });
       if (!p.r) {
         this.nameTag(g, x, feet + 3, "You", "rgba(28,26,36,0.72)");
         continue;
@@ -1421,20 +1536,12 @@ export class World {
       const talking = this.dialogOpen && this.selected === a.id;
       if (isFocus && !talking && a.brief?.headline && !cos) this.speech(g, x, head - 4, a.brief.headline, needs);
       else {
-        const mark = cos
-          ? { idle: "", busy: "dots", asking: "?", brief: "!" }[this.cosState]
-          : needs
-            ? a.state === "waiting"
-              ? "!"
-              : "?"
-            : a.state === "working"
-              ? "dots"
-              : a.state === "done" && a.unread
-                ? "✓"
-                : "";
+        const mark = this.badgeMark(a);
         if (mark) this.badge(g, x, head - 4, mark, now);
       }
     }
+    const clock = this.clock(now);
+    for (const e of emoting) this.emote(g, e.id, e.x, e.head, clock);
   }
 
   /** A soft pool of light at your feet while you perform. */
@@ -1448,7 +1555,7 @@ export class World {
   /** The show: a spotlight from above and music notes rising round you; held still under Reduce Motion. */
   private showLights(g: CanvasRenderingContext2D, x: number, feet: number, now: number) {
     const beam = spotlightBeam();
-    const t = this.show ? now - this.show.start : 0;
+    const t = this.show ? Math.max(0, this.clock(now) - this.show.start) : 0;
     g.save();
     g.globalAlpha = this.calm ? 1 : 0.85 + 0.15 * Math.sin(t / 300);
     g.drawImage(beam, x - Math.floor(beam.width / 2), feet + 3 - beam.height);
@@ -1671,6 +1778,37 @@ export class World {
     g.textAlign = "center";
     g.fillText(text, left + nw / 2, y + 8.5);
     g.textAlign = "left";
+  }
+
+  /**
+   * A person's emote, if one is showing: to the upper right of their head (CSS px x, head), just
+   * right of where a badge sits (badges reach 13 px either side of x and 2–26 px above the head),
+   * so both show at once. Drawn in device pixels at a whole number of them per sprite pixel, scaled
+   * and faded by emotePhase: a pop, or a still fade under Reduce Motion.
+   */
+  private emote(g: CanvasRenderingContext2D, id: string, x: number, head: number, clock: number) {
+    const e = this.emotes.get(id);
+    if (!e) return;
+    const ph = emotePhase(Math.max(0, clock - e.start), this.calm);
+    if (!ph) {
+      this.emotes.delete(id);
+      return;
+    }
+    const img = emoteSprite(e.emote);
+    const dpr = this.dpr;
+    // Device px per sprite px at full size: with the zoom, but kept between 2 and 3 CSS px, about a
+    // badge's size, so it reads when zoomed out and doesn't dwarf the badge zoomed in.
+    const full = Math.min(Math.round(3 * dpr), Math.max(Math.round(2 * dpr), Math.round(this.scale())));
+    const m = Math.max(1, Math.round(full * ph.scale));
+    // Anchored at the bottom centre of its full-size box, so the pop grows out of one spot.
+    const cx = Math.round((x + 16) * dpr + (img.width * full) / 2);
+    const bottom = Math.round((head - 8) * dpr);
+    g.save();
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    g.imageSmoothingEnabled = false;
+    g.globalAlpha = Math.max(0, Math.min(1, ph.alpha));
+    g.drawImage(img, cx - Math.round((img.width * m) / 2), bottom - img.height * m, img.width * m, img.height * m);
+    g.restore();
   }
 
   private badge(g: CanvasRenderingContext2D, x: number, y: number, mark: string, now: number) {

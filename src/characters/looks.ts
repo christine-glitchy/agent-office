@@ -56,7 +56,8 @@ export function portraitFor(who: Who): string {
   return (c && spritePortrait(c)) || portraitURL(who === "you" ? { name: "you", role: "you" } : who);
 }
 
-function hash(s: string) {
+/** A stable 32-bit FNV-1a hash of a string. */
+export function hash(s: string) {
   let h = 2166136261;
   for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619);
   return h >>> 0;

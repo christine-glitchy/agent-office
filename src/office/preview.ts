@@ -12,6 +12,7 @@ import type { Agent, CosRequest, GameMode, GameView, Room, Snapshot } from "../a
 import { AREAS, CITIES, STOPS } from "../game/achievements";
 import { canvas, figureFrames, lookForAgent } from "./art";
 import type { RawPack } from "../characters/manifest";
+import { zzzAfterForPreview } from "./world";
 
 // Character collections. The app reads them from the app data folder through `character_packs`;
 // here, the dev pack in src/characters/pack/ (if this Mac has one; this file is the preview's own
@@ -355,6 +356,38 @@ const screen = [
   "  \x1b[38;5;245m⏵⏵ auto mode on\x1b[0m",
 ].join("\r\n");
 const toB64 = (t: string) => btoa(String.fromCharCode(...new TextEncoder().encode(t)));
+
+// `&life` shows the batch 2 emotes without waiting on real agents, with the zzz after 6 s of rest
+// instead of 10 minutes. Hugo works (note), finishes (sparkle and ✓), has his result read, rests
+// until his zzz, then is sent more work (the done → working note, D40), round and round. Dex rests
+// idle until his zzz, then works for 3 s every 20 s, so a new idle stretch and zzz come round. (The
+// heart is the app's own: play a show at a tour stop and let it run its 5 s.) Never in the app or
+// the plain preview.
+if (params.has("life")) {
+  zzzAfterForPreview(6000);
+  const set = (id: string, state: Agent["state"], unread = false) => {
+    snap.agents = snap.agents.map((a) =>
+      a.id === id ? { ...a, state, unread, activity: state === "working" ? "Edit: src/sync.ts" : null, updatedAt: Date.now() } : a,
+    );
+    emit("snapshot", { ...snap });
+  };
+  const hugo: [Agent["state"], boolean, number][] = [
+    ["working", false, 3000],
+    ["done", true, 3000],
+    ["done", false, 8000],
+  ];
+  let step = 0;
+  const next = () => {
+    const [state, unread, ms] = hugo[step++ % hugo.length];
+    set("a4", state, unread);
+    setTimeout(next, ms);
+  };
+  setTimeout(next, 3000);
+  setInterval(() => {
+    set("a9", "working");
+    setTimeout(() => set("a9", "idle"), 3000);
+  }, 20000);
+}
 
 mockIPC(
   (cmd, args) => {

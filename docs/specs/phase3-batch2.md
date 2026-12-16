@@ -39,9 +39,9 @@ state change from the snapshot, and only when that change happens while the app 
 
 | Moment | Emote | Notes |
 | --- | --- | --- |
-| An agent goes `starting`/`idle` → `working` | note ♪ | Beside the "…" badge, which stays. |
+| An agent goes `starting`/`idle`/`done` → `working` (`done` added by D40) | note ♪ | Beside the "…" badge, which stays. |
 | An agent goes `working` → `done` | sparkle | Beside the ✓ badge, which stays. |
-| An agent has been `idle` for 10 minutes | zzz | Once per idle stretch, only with no badge showing. |
+| An agent has been resting for 10 minutes: `idle`, or `done` and read (D40) | zzz | Once per resting stretch, which starts when it became idle or was read; only with no badge showing. |
 | You finish a show at the arch (existing) | heart | Over you. |
 
 - Emotes never fire for `needs_you` or `waiting`. The existing "?" and "!" badges and the red tag
