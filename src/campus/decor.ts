@@ -14,7 +14,8 @@ export interface Extra {
   id: string;
   kind: string;
   name: string;
-  /** "starter", or "achievement:<id>" (more kinds later, like seasonal events). */
+  /** "starter", "achievement:<id>", or "season:<event>" (arrives the first time the app is open
+   * during that event: D44). */
   unlock: string;
   /** How to earn it, in plain words, for anything not a starter. */
   earn?: string;
@@ -28,10 +29,20 @@ export const extraById = (id: string) => EXTRAS.find((e) => e.id === id);
 /** What the game knows about extras: as `GameView` has it (any of it may be missing in old data). */
 export type Unlocks = { mode?: string; unlocked?: Record<string, number> | null; openAll?: boolean | null } | null | undefined;
 
-/** Whether an extra can be chosen: a starter, earned, or everything's been opened. Earned extras
- * stay available whatever the game mode. */
+/** Whether an extra can be chosen: a starter, earned (or arrived with its event: in `unlocked`
+ * too), or everything's been opened. Earned extras stay available whatever the game mode. */
 export function available(item: Extra, game: Unlocks): boolean {
   return item.unlock === "starter" || game?.unlocked?.[item.id] != null || !!game?.openAll;
+}
+
+/** Whether an extra arrives with a campus event (D44): never toasted, available once arrived. */
+export const seasonal = (item: Extra) => item.unlock.startsWith("season:");
+
+/** How to get an extra not yet yours, in plain words: "Earn it: …", or for an event's item its own
+ * "Arrives with …" line (nothing to do but have the app open during the event). */
+export function howToGet(item: Extra): string {
+  if (seasonal(item)) return item.earn ?? "Arrives with a campus event";
+  return `Earn it: ${item.earn ?? "keep playing"}`;
 }
 
 /** The decorations to list in the picker: in On and Quiet, everything (unearned ones show how to

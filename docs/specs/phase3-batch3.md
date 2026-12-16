@@ -91,7 +91,7 @@ if the file still fails to parse, copy it to `office.json.bad-<time>` before any
   campus costs no more; acceptance: idle CPU of the installed app rises by at most about one point.
 - **Reduce Motion**: a still frame, half density. **Summer's dream house**: none.
 - **Settings → Seasons and weather** (after Theme): Seasonal looks On/Off, Weather Off/Gentle/Full
-  (Gentle ≤ 60 particles, Full ≤ 150, half density at the whole-campus zoom; D42), Hemisphere.
+  (Gentle ≤ 60 particles, Full ≤ 150, spread per outdoor area; D42, D45), Hemisphere.
   Defaults: On, Gentle, Automatic. Independent of the game switch.
 - **Seasonal decoration items** (snow globe, trophy display, garland, …) arrive the first time the
   app is open during their event, stay for good, placeable all year; included in Open everything. They arrive in every game mode,

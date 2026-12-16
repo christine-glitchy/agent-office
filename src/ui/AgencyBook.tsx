@@ -3,7 +3,7 @@ import { type Achievement, CITIES, FIRSTS, STOPS, STOP_INFO, TOUR } from "../gam
 import { Dialog } from "./Dialog";
 import { EmptyState } from "./EmptyState";
 import { OpenAll } from "./OpenAll";
-import { DECORATIONS, available } from "../campus/decor";
+import { DECORATIONS, available, howToGet } from "../campus/decor";
 
 const day = (ms: number) => new Date(ms).toLocaleDateString([], { day: "numeric", month: "short", year: "numeric" });
 
@@ -130,7 +130,7 @@ export function AgencyBook({ game, city, onClose }: { game: GameView; city: stri
                 </span>
                 <span className="book-text">
                   <b>{d.name}</b>
-                  <span className="quiet">{have ? (d.unlock === "starter" ? "Yours from the start" : "Yours") : `Earn it: ${d.earn ?? "keep playing"}`}</span>
+                  <span className="quiet">{have ? (d.unlock === "starter" ? "Yours from the start" : "Yours") : howToGet(d)}</span>
                 </span>
                 {!have && <span className="sr-only">Not earned yet</span>}
               </li>

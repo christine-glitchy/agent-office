@@ -142,28 +142,100 @@ pub struct Extra {
     pub kind: String,
     #[allow(dead_code)]
     pub name: String,
-    /// "starter", or "achievement:<milestone id>".
+    /// "starter", "achievement:<milestone id>" or "season:<event id>".
     pub unlock: String,
     #[allow(dead_code)]
     #[serde(default)]
     pub earn: Option<String>,
 }
 
-#[derive(Deserialize)]
+/// A seasonal event in the catalogue, on the same dates every year in both hemispheres. `from`
+/// and `to` are "MM-DD", inclusive; a window whose `to` is before its `from` wraps the new year.
+#[derive(Deserialize, Clone, Debug, PartialEq)]
+pub struct SeasonEvent {
+    pub id: String,
+    #[allow(dead_code)]
+    pub name: String,
+    pub from: String,
+    pub to: String,
+}
+
+#[derive(Deserialize, Default)]
 struct Catalogue {
     #[allow(dead_code)]
     format: u32,
     items: Vec<Extra>,
+    #[serde(default)]
+    events: Vec<SeasonEvent>,
 }
 
 const CATALOGUE_JSON: &str = include_str!("../../src/game/extras.json");
 
 /// The extras catalogue, parsed once. Empty if it can't be read (a test makes sure it can).
-static CATALOGUE: LazyLock<Vec<Extra>> =
-    LazyLock::new(|| serde_json::from_str::<Catalogue>(CATALOGUE_JSON).map(|c| c.items).unwrap_or_default());
+static CATALOGUE: LazyLock<Catalogue> =
+    LazyLock::new(|| serde_json::from_str::<Catalogue>(CATALOGUE_JSON).unwrap_or_default());
 
 pub fn extras() -> &'static [Extra] {
-    &CATALOGUE
+    &CATALOGUE.items
+}
+
+pub fn events() -> &'static [SeasonEvent] {
+    &CATALOGUE.events
+}
+
+const DAY_MS: i64 = 86_400_000;
+const HOUR_MS: i64 = 3_600_000;
+
+/// Days since 1970-01-01 of a proleptic Gregorian date (Howard Hinnant's `days_from_civil`).
+fn days_from_civil(y: i64, m: u32, d: u32) -> i64 {
+    let y = if m <= 2 { y - 1 } else { y };
+    let era = y.div_euclid(400);
+    let yoe = y - era * 400;
+    let mp = (m as i64 + 9) % 12;
+    let doy = (153 * mp + 2) / 5 + d as i64 - 1;
+    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+    era * 146_097 + doe - 719_468
+}
+
+fn days_in_month(y: i64, m: u32) -> u32 {
+    match m {
+        1 | 3 | 5 | 7 | 8 | 10 | 12 => 31,
+        4 | 6 | 9 | 11 => 30,
+        _ if (y % 4 == 0 && y % 100 != 0) || y % 400 == 0 => 29,
+        _ => 28,
+    }
+}
+
+fn two_digits(s: &str) -> Option<u32> {
+    (s.len() == 2 && s.bytes().all(|b| b.is_ascii_digit())).then(|| s.parse().ok()).flatten()
+}
+
+/// "MM-DD" as (month, day), any day that some year has (so "02-29" is fine).
+fn parse_month_day(s: &str) -> Option<(u32, u32)> {
+    let (m, d) = s.split_once('-')?;
+    let (m, d) = (two_digits(m)?, two_digits(d)?);
+    ((1..=12).contains(&m) && d >= 1 && d <= days_in_month(2000, m)).then_some((m, d))
+}
+
+/// A real calendar date "YYYY-MM-DD" as (year, month, day).
+fn parse_date(s: &str) -> Option<(i64, u32, u32)> {
+    let (y, md) = s.split_once('-')?;
+    if y.len() != 4 || !y.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    let y: i64 = y.parse().ok()?;
+    let (m, d) = parse_month_day(md)?;
+    (d <= days_in_month(y, m)).then_some((y, m, d))
+}
+
+/// Whether month-day `md` falls in the inclusive window `from..=to`, wrapping the new year when
+/// `to` comes before `from`.
+fn in_window(md: (u32, u32), from: (u32, u32), to: (u32, u32)) -> bool {
+    if from <= to {
+        from <= md && md <= to
+    } else {
+        md >= from || md <= to
+    }
 }
 
 /// Whether `id` is an achievement the game can award.
@@ -237,6 +309,37 @@ impl Game {
         extras().iter().any(|item| {
             item.id == id && (self.open_all || item.unlock == "starter" || self.unlocked.contains_key(id))
         })
+    }
+
+    /// An event's season has arrived on the user's local `date` ("YYYY-MM-DD", worked out by the
+    /// frontend, since the backend has no time zones): its items join `unlocked`, stamped `now`.
+    /// The event must be in the catalogue, the date real, inside the event's window (wrapping the
+    /// new year) and, taken at its noon, within 36 hours of `now` (every time zone's today is).
+    /// Works in every game mode, Off included, with no toast or milestone (D44). Items already
+    /// there keep their first date. Says whether anything was added.
+    pub fn season_arrived(&mut self, event: &str, date: &str, now: i64) -> Result<bool, String> {
+        let ev = events().iter().find(|e| e.id == event).ok_or_else(|| format!("There's no seasonal event called \"{event}\"."))?;
+        let (y, m, d) = parse_date(date).ok_or_else(|| format!("\"{date}\" isn't a date (YYYY-MM-DD)."))?;
+        let (from, to) = match (parse_month_day(&ev.from), parse_month_day(&ev.to)) {
+            (Some(f), Some(t)) => (f, t),
+            _ => return Err(format!("The dates for {event} can't be read.")),
+        };
+        if !in_window((m, d), from, to) {
+            return Err(format!("{date} isn't during {event} ({} to {}).", ev.from, ev.to));
+        }
+        let noon = days_from_civil(y, m, d) * DAY_MS + DAY_MS / 2;
+        if (noon - now).abs() > 36 * HOUR_MS {
+            return Err(format!("{date} isn't today's date."));
+        }
+        let tag = format!("season:{event}");
+        let mut changed = false;
+        for item in extras().iter().filter(|i| i.unlock == tag) {
+            if !self.unlocked.contains_key(&item.id) {
+                self.unlocked.insert(item.id.clone(), now);
+                changed = true;
+            }
+        }
+        Ok(changed)
     }
 
     /// "Open everything". One-way: nothing turns it off. Says whether it changed.
@@ -501,13 +604,24 @@ mod tests {
         for item in extras() {
             assert_eq!(item.kind, "decoration", "{}", item.id);
             assert!(!item.id.is_empty() && item.id.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-'), "{}", item.id);
-            match item.unlock.strip_prefix("achievement:") {
-                Some(m) => {
-                    assert!(is_milestone(m), "{} names an unknown achievement {m}", item.id);
-                    assert!(!COMMAND_FIRSTS.iter().any(|(_, f)| *f == m), "{} is earned through work", item.id);
-                }
-                None => assert_eq!(item.unlock, "starter", "{}", item.id),
+            if let Some(m) = item.unlock.strip_prefix("achievement:") {
+                assert!(is_milestone(m), "{} names an unknown achievement {m}", item.id);
+                assert!(!COMMAND_FIRSTS.iter().any(|(_, f)| *f == m), "{} is earned through work", item.id);
+            } else if let Some(e) = item.unlock.strip_prefix("season:") {
+                assert!(events().iter().any(|ev| ev.id == e), "{} names an unknown event {e}", item.id);
+            } else {
+                assert_eq!(item.unlock, "starter", "{}", item.id);
             }
+        }
+        assert_eq!(events().len(), c.events.len());
+        assert!(!events().is_empty());
+        let mut eids: Vec<&str> = events().iter().map(|e| e.id.as_str()).collect();
+        eids.sort();
+        eids.dedup();
+        assert_eq!(eids.len(), events().len(), "event ids are unique");
+        for e in events() {
+            assert!(parse_month_day(&e.from).is_some() && parse_month_day(&e.to).is_some(), "{} dates", e.id);
+            assert!(extras().iter().any(|i| i.unlock == format!("season:{}", e.id)), "{} brings at least one item", e.id);
         }
         assert!(is_milestone("tour-fan-meeting") && is_milestone("open-house") && is_milestone("world-tour"));
         assert!(!is_milestone("tour-encore") && !is_milestone("nope"));
@@ -545,7 +659,7 @@ mod tests {
             g.milestones.insert(m.into(), 1);
         }
         assert!(g.grant_unlocks(5));
-        let expected: Vec<&str> = extras().iter().filter(|i| i.unlock != "starter").map(|i| i.id.as_str()).collect();
+        let expected: Vec<&str> = extras().iter().filter(|i| i.unlock.starts_with("achievement:")).map(|i| i.id.as_str()).collect();
         let mut got: Vec<&str> = g.unlocked.keys().map(String::as_str).collect();
         got.sort();
         let mut expected = expected;
@@ -645,5 +759,121 @@ mod tests {
         assert_eq!(back["badges"], v["badges"]);
         assert_eq!(back["streak"], 4);
         assert!(serde_json::to_value(g.view()).unwrap().get("badges").is_none(), "not in the view");
+    }
+
+    /// Unix ms at `h` o'clock UTC on a date.
+    fn at(y: i64, m: u32, d: u32, h: i64) -> i64 {
+        days_from_civil(y, m, d) * DAY_MS + h * HOUR_MS
+    }
+
+    fn items_of(event: &str) -> Vec<String> {
+        let tag = format!("season:{event}");
+        extras().iter().filter(|i| i.unlock == tag).map(|i| i.id.clone()).collect()
+    }
+
+    #[test]
+    fn calendar_arithmetic() {
+        assert_eq!(days_from_civil(1970, 1, 1), 0);
+        assert_eq!(days_from_civil(2000, 3, 1), 11_017);
+        assert_eq!(days_from_civil(2026, 12, 17), 20_804);
+        assert_eq!(days_from_civil(2027, 1, 1) - days_from_civil(2026, 12, 31), 1);
+        assert_eq!(parse_date("2028-02-29"), Some((2028, 2, 29)));
+        for bad in ["2027-02-29", "2026-13-01", "2026-00-10", "2026-04-31", "26-12-17", "2026-1-17", "2026-12-17x", "", "2026/12/17", "+026-12-17"] {
+            assert_eq!(parse_date(bad), None, "{bad}");
+        }
+        assert_eq!(parse_month_day("02-29"), Some((2, 29)));
+        assert_eq!(parse_month_day("02-30"), None);
+    }
+
+    #[test]
+    fn a_season_brings_its_items_in_its_window() {
+        let items = items_of("fan-love-week");
+        assert!(!items.is_empty());
+        let mut g = Game::default();
+        assert!(items.iter().all(|i| !g.available(i)), "not starters");
+        assert!(!g.grant_unlocks(1), "not granted by achievements");
+        // Before and after the window: refused, nothing added.
+        assert!(g.season_arrived("fan-love-week", "2027-02-07", at(2027, 2, 7, 12)).unwrap_err().contains("isn't during"));
+        assert!(g.season_arrived("fan-love-week", "2027-02-22", at(2027, 2, 22, 12)).is_err());
+        assert!(g.unlocked.is_empty());
+        // First and last day.
+        assert_eq!(g.season_arrived("fan-love-week", "2027-02-08", at(2027, 2, 8, 3)), Ok(true));
+        let mut got: Vec<String> = g.unlocked.keys().cloned().collect();
+        got.sort();
+        let mut want = items.clone();
+        want.sort();
+        assert_eq!(got, want, "only that event's items");
+        assert!(items.iter().all(|i| g.available(i)));
+        let mut h = Game::default();
+        assert_eq!(h.season_arrived("fan-love-week", "2027-02-21", at(2027, 2, 21, 23)), Ok(true));
+    }
+
+    #[test]
+    fn year_end_awards_wraps_the_new_year() {
+        for (y, m, d) in [(2026, 12, 15), (2026, 12, 31), (2027, 1, 1), (2027, 1, 3), (2027, 1, 7)] {
+            let mut g = Game::default();
+            let date = format!("{y:04}-{m:02}-{d:02}");
+            assert_eq!(g.season_arrived("year-end-awards", &date, at(y, m, d, 12)), Ok(true), "{date}");
+            assert_eq!(g.unlocked.len(), items_of("year-end-awards").len());
+        }
+        for (y, m, d) in [(2027, 1, 8), (2026, 12, 14), (2026, 6, 1)] {
+            let mut g = Game::default();
+            let date = format!("{y:04}-{m:02}-{d:02}");
+            assert!(g.season_arrived("year-end-awards", &date, at(y, m, d, 12)).is_err(), "{date}");
+            assert!(g.unlocked.is_empty());
+        }
+    }
+
+    #[test]
+    fn the_date_must_be_today_somewhere() {
+        let mut g = Game::default();
+        // Local date one day either side of the UTC date is fine (time zones run UTC-12 to UTC+14).
+        assert_eq!(g.season_arrived("year-end-awards", "2026-12-18", at(2026, 12, 17, 0)), Ok(true));
+        let mut g = Game::default();
+        assert_eq!(g.season_arrived("year-end-awards", "2026-12-16", at(2026, 12, 17, 23)), Ok(true));
+        // Exactly 36 hours from the date's noon is the edge.
+        let mut g = Game::default();
+        assert_eq!(g.season_arrived("year-end-awards", "2026-12-20", at(2026, 12, 20, 12) + 36 * HOUR_MS), Ok(true));
+        let mut g = Game::default();
+        let late = g.season_arrived("year-end-awards", "2026-12-20", at(2026, 12, 20, 12) + 36 * HOUR_MS + 1);
+        assert!(late.unwrap_err().contains("today"));
+        assert!(g.season_arrived("year-end-awards", "2026-12-20", at(2026, 12, 20, 12) - 36 * HOUR_MS - 1).is_err());
+        // A right month-day in another year.
+        assert!(g.season_arrived("year-end-awards", "2025-12-20", at(2026, 12, 20, 12)).is_err());
+        assert!(g.unlocked.is_empty());
+    }
+
+    #[test]
+    fn bad_events_and_dates_are_refused() {
+        let mut g = Game::default();
+        let now = at(2026, 12, 17, 12);
+        assert!(g.season_arrived("christmas", "2026-12-17", now).unwrap_err().contains("no seasonal event"));
+        assert!(g.season_arrived("", "2026-12-17", now).is_err());
+        for bad in ["2026-12-32", "17-12-2026", "today", "2026-12-17T00:00"] {
+            assert!(g.season_arrived("year-end-awards", bad, now).unwrap_err().contains("isn't a date"), "{bad}");
+        }
+        assert!(g.unlocked.is_empty());
+    }
+
+    #[test]
+    fn seasons_arrive_in_every_mode_silently_and_once() {
+        for mode in [GameMode::On, GameMode::Quiet, GameMode::Off] {
+            let mut g = Game { mode, ..Default::default() };
+            assert_eq!(g.season_arrived("year-end-awards", "2026-12-17", at(2026, 12, 17, 9)), Ok(true), "{mode:?}");
+            assert!(g.milestones.is_empty(), "no milestone");
+            let first = g.unlocked.clone();
+            assert!(first.values().all(|t| *t == at(2026, 12, 17, 9)));
+            // Again (later that day, or the next): nothing new, first dates kept.
+            assert_eq!(g.season_arrived("year-end-awards", "2026-12-18", at(2026, 12, 18, 9)), Ok(false));
+            assert_eq!(g.unlocked, first);
+            assert!(!g.open_all);
+        }
+        // Open everything doesn't fake arriving, and arriving doesn't open everything.
+        let mut g = Game::default();
+        g.open_all_extras();
+        assert!(items_of("costume-party").iter().all(|i| g.available(i)));
+        assert!(g.unlocked.is_empty());
+        assert_eq!(g.season_arrived("costume-party", "2026-10-31", at(2026, 10, 31, 12)), Ok(true));
+        assert!(g.open_all);
     }
 }

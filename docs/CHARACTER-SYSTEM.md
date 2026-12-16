@@ -219,6 +219,93 @@ new per theme and per source); the shrink's block rule; the poster keeps the por
 basin's stone; how imported figures look as plushies after the 2:1 shrink (only the Product Owner
 can judge that, in the preview).
 
+**Seasonal items (batch 3B, D44).** Same size rules, same `safe()` colours, same tests (the
+per-theme test walks every `decoration` in the catalogue, so these are covered automatically):
+
+| Id | Event | Look |
+| --- | --- | --- |
+| `trophy-display` | Year-End Awards | Gold cup with a star on top and an accent ribbon, on a stone pedestal with a plaque |
+| `gold-garland` | Year-End Awards | A little arch on a plinth wound with evergreen, gold baubles, a gold star at the top |
+| `letter-board` | Fan Love Week | Cork board on an easel, pinned with letters sealed with hearts and a note |
+| `heart-lightstick` | Fan Love Week | A big heart lightstick, lit, standing in a holder |
+| `festival-lantern` | Campus Festival | Wooden stand with two round paper lanterns (accent, lamp colour) on gold tassels |
+| `stall-sign` | Campus Festival | A-frame board under an accent-and-white awning, a cup and a bun chalked on it |
+| `pumpkin-lantern` | Costume Party | Carved pumpkin lit warm inside, on a wooden crate (orange held clear of the needs-you red and the amber) |
+| `costume-rack` | Costume Party | Rolling rail: an accent cape, a sparkly dress, a striped top, a top hat on the rail |
+
+## Seasons and weather (batch 3B, D42–D44, art as built)
+
+Spec: `docs/specs/phase3-batch3.md` (3B). Art in `src/campus/season-art.ts` and
+`src/campus/weather-art.ts` (Agent 02); the calendar, settings and wiring are Agent 03's
+(`src/campus/season.ts`, `src/office/weather.ts`, `src/office/art.ts`, `world.ts`). Original art,
+drawn in code in `P`, every colour through `safe()`; deterministic (hashes, never `Math.random`).
+Summer's dream house never wears any of it (every function draws nothing / returns null there).
+
+Types (exported from `season-art.ts`): `Season`, `EventId`, `Weather`, `Scene { season, event }`.
+
+**Ground, `seasonFloor(g, layout, scene)`**, baked onto the floor layer once per scene (zero cost per
+frame), campus only, paint only (tiles and walking untouched):
+
+| | Spring | Summer | Autumn | Winter | Year-End Awards (any season) |
+| --- | --- | --- | --- | --- | --- |
+| Lawn | petal flecks, a few blooms | as today | 10% warm cast (D45), leaf litter | drifts over about half (value noise, dithered edges, a shadow line), a ridge along each path | |
+| Paths | petals at the edges | | a few leaves at the edges | swept clear | carpet (below) |
+| Deck | a few petals | | a few leaves | dusted only where it meets a wall or the hedge | banner on the stage |
+| Hedge | small blooms | | warm leaves | snow cap | fairy lights every 6 px |
+| Flower beds, wildflower patches | fuller blooms | | warm blooms (beds) | snow mounds with evergreen sprigs | a bow on each bed's corners |
+
+- **Carpet**: two tiles wide, from the top of the main path to the lobby's front door (found from the
+  layout: `lobbyApproach(l)`), gold rope on gold posts either side, in each theme's accent (D45):
+  Pink Venom and Dream their chair colour deepened (raspberry, dusty mauve), Euphoria rose gold
+  `#c48d7e`, Midnight violet `#7a5cf0`. Never red, so it can't read as needs-you.
+- **Banner**: "AWARDS" on an accent cloth, gold hems and stars (`stageBanner(scene)`, 48 × 17), baked
+  along the back edge of the stage, so performers stand in front of it. The 3×5 font has no W; the
+  banner draws its own.
+- Snow is `mix(white, skyHi, 8%)`; MIDNIGHT's is moonlit periwinkle, never mixed toward the black sky
+  (D45): snow `#dce3f7`, edge `#c3c8ea`, shadow `#9a98d0`. Autumn colours are
+  each theme's greens mixed half way to a warm triad; fairy lights are warm white and the theme's lamp
+  and accent (MIDNIGHT: white and violet).
+
+**Props, `seasonProp(kind, scene)`**: a variant the same size, anchor and `up` as the plain sprite,
+built from it (from `CAMPUS_ART` and `outlined`, not `propSprite`, which calls this), cached per
+theme and scene; `null` keeps the plain one. Lamp posts: a ribbon bow (spring), a snow-capped
+finial and head (winter), a wreath under the head and fairy lights wound down the post (Awards).
+Garden trees and bushes: blossom (spring), autumn colours, snow caps (winter). Flower boxes,
+parasol tables and the photo arch: snow caps in winter. Additions past the silhouette get the
+usual one-pixel outline.
+
+**Weather, `drawWeather(g, kind, rects, px, step, density, calm)`**: over the visible outdoor rects
+(device px), clipped to them, at `px` device px per art px, `step` advancing 4 times a second.
+Particles live in a 96 × 96 art-px pattern tile laid from the screen's top left, so positions are a
+pure function of (particle, step) and the fall loops every 192 steps without a seam. Density is per
+art pixel of outdoors (a smaller view draws fewer); caps: Gentle 60, Full 150, halved when `calm`,
+which is also a single still frame. No extra halving at the whole-campus zoom (D45). The cap is
+shared out between the outdoor rects by area before drawing, so a lower region (the terrace) always
+gets its share. At the whole-campus zoom (an art pixel under 1.5 device px) near flakes, petals and
+leaves are at least 2 device px. No per-frame allocation. Returns how many it drew.
+
+| Kind | Look |
+| --- | --- |
+| snow | far 1 px flakes (2 px a step), near 2 px flakes (4 px a step, 1 px sway); on pale ground a one-art-px shade under each near flake at 0.5 alpha: Dream `#b9a9d6`, Euphoria `#d9b8a8`, Pink Venom `#c9c5cf` |
+| rain | soft 1-px streaks 5 art px long, leaning, never dots; Dream and Euphoria in the sky's own colour at 0.38 (Euphoria's sky is 12.3 from working blue, so a safe darker stand-in), elsewhere the sky lifted toward white at 0.3 |
+| petals, leaves | 2–3 px petals in the theme's blossom; leaves in the autumn colours, slower |
+| cloudy | one very light shade (8%) over each rect, nothing else |
+| sun | still, stepped light shafts, 0.09 wide / 0.12 core on Dream and Euphoria, 0.07 / 0.09 elsewhere; MIDNIGHT: 8–12 fireflies twinkling on a 4-step cycle (all lit when calm) |
+| clear | nothing; on MIDNIGHT and PINK VENOM a shooting star crossing in 4 steps about every 90 s (none when calm) |
+
+Tests: `src/campus/season-art.test.ts` (every season × event × theme draws, deterministically, in safe
+colours; summer's dream house and the office never dressed; winter covers 35–65% of the lawn and
+leaves paths clear; the carpet's run, colour and rope; prop variants' size, anchor and new colours;
+caching; the banner) and `src/campus/weather-art.test.ts` (inside the rects and under the caps at
+every scale, step and setting; safe colours on all five themes; deterministic; loops; calm still and
+half; scales with area; rain streaks; cloudy, clear, sun). Each test file carries its own small fake
+canvas and `statusSafe`; a shared helper would need its own owner.
+
+**For review (Agent 01, Product Owner):** after the D45 fixes, Dream's sun shafts and Euphoria's
+rain are still faint at the whole-campus zoom in the contact sheets; pending a design check in the
+app before going stronger. The other events (Fan Love Week, Campus Festival, Costume Party)
+dress the ground with nothing yet, only their items.
+
 ## Open questions for the Product Owner
 
 - Which official SKZOO and BT21 assets, under what licence, and confirmation they stay local.

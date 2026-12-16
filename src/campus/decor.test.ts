@@ -5,7 +5,8 @@ import { describe, expect, it } from "vitest";
 import type { Room } from "../api";
 import { DEPTS, deptsFor } from "./departments";
 import { type CampusLayout, campusLayout } from "./layout";
-import { DECORATIONS, EXTRAS, SPOTS, type Shown, applyDecor, available, decorKey, decorNear, hiddenKind, listed, resolve, unlockLine, unlockedBy, whereIs } from "./decor";
+import { DECORATIONS, EXTRAS, SPOTS, type Shown, applyDecor, available, decorKey, decorNear, hiddenKind, howToGet, listed, resolve, seasonal, unlockLine, unlockedBy, whereIs } from "./decor";
+import { EVENTS } from "./season";
 import { navFor } from "../office/nav";
 import { caseSpot, performSpots, trophyCases } from "../game/stops";
 import { FIRSTS, TOUR } from "../game/achievements";
@@ -157,7 +158,7 @@ describe("decoration values", () => {
 describe("the catalogue", () => {
   it("has six starters and four earned through campus play, each from an achievement that exists", () => {
     expect(DECORATIONS.filter((d) => d.unlock === "starter")).toHaveLength(6);
-    const earned = DECORATIONS.filter((d) => d.unlock !== "starter");
+    const earned = DECORATIONS.filter((d) => d.unlock.startsWith("achievement:"));
     expect(earned).toHaveLength(4);
     const ids = new Set([...FIRSTS, ...TOUR].map((a) => a.id));
     for (const d of earned) {
@@ -187,6 +188,37 @@ describe("the catalogue", () => {
     expect(unlockedBy("tour-fan-meeting", { unlocked: { "mirror-ball": 5 } }).map((e) => e.id)).toEqual(["mirror-ball"]);
     expect(unlockedBy("tour-fan-meeting", { unlocked: {} })).toEqual([]);
     expect(unlockedBy("debut", { unlocked: { "mirror-ball": 5 } })).toEqual([]);
+  });
+
+  it("has eight items that arrive with the four events, two each, saying when", () => {
+    const events = new Set<string>(EVENTS.map((e) => e.id));
+    const items = DECORATIONS.filter(seasonal);
+    expect(items).toHaveLength(8);
+    expect(DECORATIONS.filter((d) => d.unlock !== "starter" && !d.unlock.startsWith("achievement:") && !seasonal(d))).toEqual([]);
+    for (const d of items) {
+      expect(events.has(d.unlock.slice(7)), d.unlock).toBe(true);
+      expect(d.earn).toMatch(/^Arrives with /);
+      expect(howToGet(d)).toBe(d.earn);
+    }
+    expect(howToGet(DECORATIONS.find((d) => d.id === "mirror-ball")!)).toBe("Earn it: Play a show at the lounge karaoke");
+  });
+
+  it("makes an event's items available only once they've arrived, or everything's open", () => {
+    const globe = DECORATIONS.find((d) => d.unlock === "season:year-end-awards")!;
+    expect(available(globe, null)).toBe(false);
+    expect(available(globe, { mode: "on", unlocked: {} })).toBe(false);
+    expect(available(globe, { mode: "off", unlocked: { [globe.id]: 1 } })).toBe(true);
+    expect(available(globe, { mode: "quiet", openAll: true })).toBe(true);
+    expect(listed({ mode: "off", unlocked: {} }).some(seasonal)).toBe(false);
+    expect(listed({ mode: "on" }).filter(seasonal)).toHaveLength(8);
+  });
+
+  it("never toasts an event's items", () => {
+    const g = { unlocked: Object.fromEntries(DECORATIONS.filter(seasonal).map((d) => [d.id, 1])) };
+    for (const e of EVENTS) {
+      expect(unlockedBy(e.id, g)).toEqual([]);
+      expect(unlockLine(e.id, g)).toBeUndefined();
+    }
   });
 
   it("adds a line to the achievement's toast for what it unlocked, unless everything's open", () => {

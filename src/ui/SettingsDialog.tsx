@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { GameMode, Setup, api } from "../api";
+import { GameMode, Scenery, Setup, api } from "../api";
+import { autoHemisphere, systemTimeZone } from "../campus/season";
 import { THEMES, themeDef } from "../themes";
 import { Dialog } from "./Dialog";
 import { OpenAll } from "./OpenAll";
@@ -15,6 +16,12 @@ const GAME_MODES: { id: GameMode; label: string; line: string }[] = [
   { id: "on", label: "On", line: "Earn Firsts and play the Concert Tour, with a quiet note when you earn something." },
   { id: "quiet", label: "Quiet", line: "Still earned and kept in the Agency Book (J), but no notes pop up." },
   { id: "off", label: "Off", line: "Nothing is earned and the Book, trophies and tour are hidden. What you've earned is kept." },
+];
+
+const WEATHER: { id: Scenery["weather"]; label: string }[] = [
+  { id: "off", label: "Off" },
+  { id: "gentle", label: "Gentle" },
+  { id: "full", label: "Full" },
 ];
 
 const names = (list: string[]) => (list.length === 1 ? list[0] : `${list.slice(0, -1).join(", ")} and ${list[list.length - 1]}`);
@@ -38,12 +45,15 @@ function hostLine(s: Setup): string {
 export function SettingsDialog({
   setup,
   theme,
+  scenery,
   gameMode,
   openAll = false,
   onClose,
 }: {
   setup: Setup;
   theme: string;
+  /** Settings → Seasons and weather (missing from an older backend: the defaults). */
+  scenery?: Scenery | null;
   gameMode: GameMode | null;
   /** Everything's been opened ("Open everything", one-way). */
   openAll?: boolean;
@@ -68,6 +78,18 @@ export function SettingsDialog({
   };
 
   const showCmux = setup.host === "cmux" || setup.cmux;
+  const sc: Scenery = { seasonal: true, weather: "gentle", hemisphere: "auto", ...(scenery ?? {}) };
+  const setScenery = (next: Partial<Scenery>) => {
+    const v = { ...sc, ...next };
+    run(() => api.setScenery(v.seasonal, v.weather, v.hemisphere));
+  };
+  const guessed = autoHemisphere(systemTimeZone()) === "south" ? "Southern" : "Northern";
+  const HEMISPHERES: { id: Scenery["hemisphere"]; label: string }[] = [
+    { id: "auto", label: `Automatic (${guessed})` },
+    { id: "north", label: "Northern" },
+    { id: "south", label: "Southern" },
+  ];
+  const calm = typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
 
   return (
     <Dialog
@@ -108,6 +130,55 @@ export function SettingsDialog({
             </button>
           ))}
         </div>
+      </section>
+
+      <section className="setting" aria-labelledby="scenery-head">
+        <h3 id="scenery-head">Seasons and weather</h3>
+        <div className="setting-row">
+          <span id="scenery-looks">Seasonal looks</span>
+          <div className="seg" role="group" aria-labelledby="scenery-looks" aria-describedby="scenery-looks-line">
+            {[true, false].map((on) => (
+              <button key={String(on)} aria-pressed={sc.seasonal === on} onClick={() => setScenery({ seasonal: on })} disabled={busy}>
+                {on ? "On" : "Off"}
+              </button>
+            ))}
+          </div>
+        </div>
+        <p className="quiet" id="scenery-looks-line">
+          The campus dresses for the time of year (blossom in spring, warm leaves in autumn, snow in winter) and for events like the Year-End Awards.
+        </p>
+        <div className="setting-row">
+          <span id="scenery-weather">Weather</span>
+          <div className="seg" role="group" aria-labelledby="scenery-weather" aria-describedby="scenery-weather-line">
+            {WEATHER.map((w) => (
+              <button key={w.id} aria-pressed={sc.weather === w.id} onClick={() => setScenery({ weather: w.id })} disabled={busy}>
+                {w.label}
+              </button>
+            ))}
+          </div>
+        </div>
+        <p className="quiet" id="scenery-weather-line">
+          Made up on this Mac, one kind a day, outdoors only; Gentle is a light sprinkle, Full a little more. It never uses the internet.
+        </p>
+        {(sc.seasonal || sc.weather !== "off") && (
+          <>
+            <div className="setting-row">
+              <span id="scenery-hemi">Seasons follow</span>
+              <div className="seg" role="group" aria-labelledby="scenery-hemi" aria-describedby="scenery-hemi-line">
+                {HEMISPHERES.map((h) => (
+                  <button key={h.id} aria-pressed={sc.hemisphere === h.id} onClick={() => setScenery({ hemisphere: h.id })} disabled={busy}>
+                    {h.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <p className="quiet" id="scenery-hemi-line">
+              Winter starts in December in the north, in June in the south. Automatic goes by your Mac's time zone.
+            </p>
+          </>
+        )}
+        {calm && sc.weather !== "off" && <p className="quiet">Reduce Motion is on, so the weather holds still: a few flakes or petals, nothing falling.</p>}
+        {themeDef(theme).id === "summer" && <p className="quiet">Summer's dream house stays sunny all year.</p>}
       </section>
 
       {gameMode && (

@@ -127,7 +127,7 @@ below is that app's; the IDOLVERSE additions are marked **(IDOLVERSE)**.
   `Persisted` struct in `office.rs`: names, managed agents, requests, room names, order and hidden
   rooms, folders, saved sessions, briefing, desks, titles, host, cmux password, Claude path,
   notifications, and **(IDOLVERSE)** `theme`, `room_styles`, `looks`, `game`, `wardrobe` (names,
-  `decor`)), the contracts, attachments, screens. **(IDOLVERSE, 3A)** If `office.json` can't be read or
+  `decor`), `scenery` (3B: seasonal looks, weather, hemisphere)), the contracts, attachments, screens. **(IDOLVERSE, 3A)** If `office.json` can't be read or
   parsed it is first copied to `office.json.bad-<unix ms>` in the same folder; if that copy fails, the
   app doesn't save for that session, so the original is never overwritten.
 - **`~/.agent-office/`**: hook session files, `usage.json`, `statusline-before.json`.

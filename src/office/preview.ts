@@ -11,9 +11,10 @@ import { setScreenBase } from "../api";
 import type { Agent, CosRequest, GameMode, GameView, Room, Snapshot } from "../api";
 import { AREAS, CITIES, STOPS } from "../game/achievements";
 import { DECORATIONS, EXTRAS, SPOTS, available } from "../campus/decor";
+import { EVENTS, inWindow, overrideSceneForPreview } from "../campus/season";
 import { canvas, figureFrames, lookForAgent } from "./art";
 import type { RawPack } from "../characters/manifest";
-import { zzzAfterForPreview } from "./world";
+import { benchForPreview, zzzAfterForPreview } from "./world";
 
 // Character collections. The app reads them from the app data folder through `character_packs`;
 // here, the dev pack in src/characters/pack/ (if this Mac has one; this file is the preview's own
@@ -257,6 +258,26 @@ if (!game.welcomed)
     emit("snapshot", { ...snap });
   }, 1500);
 
+// Seasons and weather (D42). The snapshot has the app's defaults unless `&density=gentle|full|off`,
+// `&seasonal=off` or `&hemisphere=north|south` say otherwise. `&season=spring|summer|autumn|winter`,
+// `&event=<event id>|none` and `&weather=<kind>` force what the date would pick, so every look can be
+// screenshotted on any day. (A forced event's items arrive as the app would, the first time.)
+const scenery: Snapshot["scenery"] = {
+  seasonal: params.get("seasonal") !== "off",
+  weather: (["off", "gentle", "full"].includes(params.get("density") ?? "") ? params.get("density") : "gentle") as Snapshot["scenery"]["weather"],
+  hemisphere: (["north", "south"].includes(params.get("hemisphere") ?? "") ? params.get("hemisphere") : "auto") as Snapshot["scenery"]["hemisphere"],
+};
+{
+  const season = params.get("season");
+  const event = params.get("event");
+  const weather = params.get("weather");
+  overrideSceneForPreview({
+    ...(["spring", "summer", "autumn", "winter"].includes(season ?? "") ? { season: season as "spring" } : {}),
+    ...(event === "none" ? { event: null } : event && EVENTS.some((e) => e.id === event) ? { event: event as (typeof EVENTS)[number]["id"] } : {}),
+    ...(weather && ["clear", "cloudy", "rain", "petals", "leaves", "snow", "sun"].includes(weather) ? { weather } : {}),
+  });
+}
+
 /** Mirrors the backend's game_event, so the preview earns things as the app would. */
 function gameEvent(kind: string, detail: string): GameView {
   const g = snap.game;
@@ -321,6 +342,7 @@ const snap: Snapshot = {
   briefingBusy: false,
   // A screen left by an agent no longer in the office; a kit example stands in for it.
   game,
+  scenery,
   earlierScreens: params.get("empty") !== null ? [] : [{ path: "examples/dashboard", title: "Dark mode tokens", updatedAt: Date.now() - 26 * 3_600_000, agent: "Hugo", room: "web-app" }],
   saved: [
     { id: "0b86e6b1-4542-4adc-a368-bcbfed609610", name: "Ring article edit", roomId: "room-0", savedAt: Date.now() - 3 * 3_600_000, open: false },
@@ -493,6 +515,29 @@ mockIPC(
     emit("snapshot", { ...snap });
     return null;
   }
+  if (cmd === "set_scenery") {
+    // As the backend: values off the fixed lists are refused.
+    const { seasonal, weather, hemisphere } = args as unknown as Snapshot["scenery"];
+    if (typeof seasonal !== "boolean" || !["off", "gentle", "full"].includes(weather) || !["auto", "north", "south"].includes(hemisphere))
+      throw "That isn't a seasons and weather setting.";
+    snap.scenery = { seasonal, weather, hemisphere };
+    emit("snapshot", { ...snap });
+    return null;
+  }
+  if (cmd === "season_arrived") {
+    // As the backend, but any date is let in when the preview forces an event (&event=), so the
+    // arrival can be seen on any day. Silent: the items join `unlocked`, nothing toasts.
+    const { event, date } = args as { event: string; date: string };
+    const ev = EVENTS.find((e) => e.id === event);
+    if (!ev) throw `There's no such event: ${event}`;
+    if (!/^\d{4}-\d\d-\d\d$/.test(date)) throw `That isn't a date: ${date}`;
+    if (!params.get("event") && !inWindow(date.slice(5), ev.from, ev.to)) throw `${ev.name} isn't on ${date}.`;
+    const items = EXTRAS.filter((e) => e.unlock === `season:${event}` && snap.game.unlocked?.[e.id] == null);
+    if (!items.length) return false;
+    snap.game = { ...snap.game, unlocked: { ...snap.game.unlocked, ...Object.fromEntries(items.map((e) => [e.id, Date.now()])) } };
+    emit("snapshot", { ...snap });
+    return true;
+  }
   if (cmd === "open_all_extras") {
     snap.game = { ...snap.game, openAll: true };
     emit("snapshot", { ...snap });
@@ -586,3 +631,28 @@ if (placesAt)
       if (placesAt === "char") setTimeout(() => [...document.querySelectorAll<HTMLButtonElement>(".decor-card")].find((b) => b.textContent?.includes("A character"))?.click(), 200);
     }, 300);
   }, 1500);
+
+// `&zoom=<steps>`: once the campus is up, zoom in that many steps (as pressing + does), for close-up
+// screenshots; with `&bench`, the timing then runs zoomed in.
+const zoomSteps = Math.max(0, Math.min(8, Math.floor(Number(params.get("zoom")) || 0)));
+if (zoomSteps)
+  setTimeout(() => {
+    for (let i = 0; i < zoomSteps; i++) document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "+", bubbles: true }));
+  }, 1500);
+
+// `&bench`: once the campus is up, times idle frames with no weather and with each kind falling
+// (Full, or `&density=gentle`), and shows the result in a box at the top left (and the console), so
+// the cost of weather can be measured. `&bench=<frames>`, 200 by default.
+if (params.has("bench"))
+  setTimeout(() => {
+    const n = Math.max(20, Number(params.get("bench")) || 200);
+    const density = scenery.weather === "gentle" ? "gentle" : "full";
+    const r = benchForPreview([null, "snow", "rain", "petals", "leaves", "sun", "cloudy", null], density, n);
+    const text = r ? `draw() ms/frame over ${n} (${density}): ` + Object.entries(r).map(([k, v]) => `${k} ${v.toFixed(3)}`).join(", ") : "No world to time.";
+    console.log(text);
+    const pre = document.createElement("pre");
+    pre.id = "bench";
+    pre.textContent = text;
+    pre.style.cssText = "position:fixed;left:8px;top:48px;z-index:99;background:#fff;color:#000;padding:6px;font:12px monospace;white-space:pre-wrap;max-width:60vw";
+    document.body.appendChild(pre);
+  }, 2500);

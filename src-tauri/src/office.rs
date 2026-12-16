@@ -128,6 +128,88 @@ pub struct Persisted {
     /// decor). A damaged entry is dropped on its own rather than costing the rest of the office.
     #[serde(default, deserialize_with = "lenient")]
     pub wardrobe: Wardrobe,
+    /// Seasons and weather on the campus. A damaged value reads as its default.
+    #[serde(default, deserialize_with = "lenient")]
+    pub scenery: Scenery,
+}
+
+/// The weather settings: none, a little (the default) or more.
+pub const WEATHERS: [&str; 3] = ["off", "gentle", "full"];
+/// Which half of the world the seasons follow: from the Mac's time zone (the default), or chosen.
+pub const HEMISPHERES: [&str; 3] = ["auto", "north", "south"];
+
+/// Settings → Seasons and weather. Every field is read leniently: a missing or damaged one, or a
+/// value that isn't on its list, reads as the default.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[serde(default, rename_all = "camelCase")]
+pub struct Scenery {
+    /// Seasonal looks on the campus (blossom, leaves, snow). On by default.
+    #[serde(deserialize_with = "bool_or_true")]
+    pub seasonal: bool,
+    /// One of `WEATHERS`.
+    #[serde(deserialize_with = "weather_or_default")]
+    pub weather: String,
+    /// One of `HEMISPHERES`.
+    #[serde(deserialize_with = "hemisphere_or_default")]
+    pub hemisphere: String,
+    /// Fields a newer build added, kept as they are so saving here doesn't lose them.
+    #[serde(flatten)]
+    pub extra: serde_json::Map<String, Value>,
+}
+
+impl Default for Scenery {
+    fn default() -> Self {
+        Scenery { seasonal: true, weather: "gentle".into(), hemisphere: "auto".into(), extra: Default::default() }
+    }
+}
+
+/// What the frontend sees of `Scenery`.
+#[derive(Serialize, Clone, Debug, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct SceneryView {
+    pub seasonal: bool,
+    pub weather: String,
+    pub hemisphere: String,
+}
+
+impl Scenery {
+    pub fn view(&self) -> SceneryView {
+        SceneryView { seasonal: self.seasonal, weather: self.weather.clone(), hemisphere: self.hemisphere.clone() }
+    }
+}
+
+fn bool_or_true<'de, D: serde::Deserializer<'de>>(d: D) -> Result<bool, D::Error> {
+    Ok(Value::deserialize(d)?.as_bool().unwrap_or(true))
+}
+
+/// `v` if it's a string on `list`, else `default`.
+fn one_of(v: Value, list: &[&str], default: &str) -> String {
+    v.as_str().filter(|s| list.contains(s)).unwrap_or(default).to_string()
+}
+
+fn weather_or_default<'de, D: serde::Deserializer<'de>>(d: D) -> Result<String, D::Error> {
+    Ok(one_of(Value::deserialize(d)?, &WEATHERS, "gentle"))
+}
+
+fn hemisphere_or_default<'de, D: serde::Deserializer<'de>>(d: D) -> Result<String, D::Error> {
+    Ok(one_of(Value::deserialize(d)?, &HEMISPHERES, "auto"))
+}
+
+/// Settings → Seasons and weather. `weather` must be one of `WEATHERS` and `hemisphere` one of
+/// `HEMISPHERES`. Says whether anything changed.
+pub fn set_scenery(p: &mut Persisted, seasonal: bool, weather: &str, hemisphere: &str) -> Result<bool, String> {
+    if !WEATHERS.contains(&weather) {
+        return Err(format!("Weather can be off, gentle or full, not \"{weather}\"."));
+    }
+    if !HEMISPHERES.contains(&hemisphere) {
+        return Err(format!("The hemisphere can be auto, north or south, not \"{hemisphere}\"."));
+    }
+    let s = &mut p.scenery;
+    let changed = s.seasonal != seasonal || s.weather != weather || s.hemisphere != hemisphere;
+    s.seasonal = seasonal;
+    s.weather = weather.to_string();
+    s.hemisphere = hemisphere.to_string();
+    Ok(changed)
 }
 
 /// Everything about characters that's yours rather than the pack's. Every field has a default, so
@@ -452,6 +534,8 @@ pub struct Snapshot {
     pub game: crate::game::GameView,
     /// Names you gave characters and, later, the rest of the wardrobe.
     pub wardrobe: Wardrobe,
+    /// Settings → Seasons and weather.
+    pub scenery: SceneryView,
 }
 
 #[derive(Serialize, Clone)]
@@ -1507,6 +1591,7 @@ impl Office {
             looks: self.p.looks.clone(),
             game: self.p.game.view(),
             wardrobe: self.p.wardrobe.clone(),
+            scenery: self.p.scenery.view(),
             usage: self.live.usage.clone(),
             mcp: self.live.mcp_servers.clone(),
             briefing: self.p.briefing.clone(),
@@ -2226,6 +2311,63 @@ mod tests {
     }
 
     #[test]
+    fn scenery_loads_with_without_and_damaged() {
+        let dir = std::env::temp_dir().join(format!("ao-office-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let defaults = json!({"seasonal": true, "weather": "gentle", "hemisphere": "auto"});
+        // Saved before seasons: loads unchanged, with the defaults.
+        std::fs::write(dir.join("office.json"), r#"{"cosName":"Raggy","theme":"midnight","game":{"milestones":{"debut":1}}}"#).unwrap();
+        let mut o = Office::load(dir.clone());
+        assert_eq!(o.p.scenery, Scenery::default());
+        assert_eq!(o.p.theme, "midnight");
+        assert_eq!(serde_json::to_value(o.snapshot()).unwrap()["scenery"], defaults);
+        // With it: round trip, and it reaches the snapshot (without unknown fields).
+        assert_eq!(set_scenery(&mut o.p, false, "full", "south"), Ok(true));
+        o.p.scenery.extra.insert("rainbow".into(), json!(3));
+        o.save();
+        let o = Office::load(dir.clone());
+        assert!(!o.p.scenery.seasonal);
+        assert_eq!((o.p.scenery.weather.as_str(), o.p.scenery.hemisphere.as_str()), ("full", "south"));
+        assert_eq!(o.p.scenery.extra["rainbow"], 3, "a newer build's field is kept");
+        assert_eq!(serde_json::to_value(o.snapshot()).unwrap()["scenery"], json!({"seasonal": false, "weather": "full", "hemisphere": "south"}));
+        // Unknown or damaged values read as their defaults, each on its own.
+        for (scenery, want) in [
+            (r#"{"seasonal":false,"weather":"storm","hemisphere":"west"}"#, json!({"seasonal": false, "weather": "gentle", "hemisphere": "auto"})),
+            (r#"{"seasonal":"no","weather":"off","hemisphere":7}"#, json!({"seasonal": true, "weather": "off", "hemisphere": "auto"})),
+            (r#"{"weather":null,"hemisphere":"north"}"#, json!({"seasonal": true, "weather": "gentle", "hemisphere": "north"})),
+            (r#"{"weather":"FULL"}"#, defaults.clone()),
+            (r#""sunny""#, defaults.clone()),
+            (r#"[1,2]"#, defaults.clone()),
+            (r#"null"#, defaults.clone()),
+        ] {
+            std::fs::write(dir.join("office.json"), format!(r#"{{"cosName":"Raggy","wardrobe":{{"names":{{"s01":"Jo"}}}},"scenery":{scenery}}}"#)).unwrap();
+            let o = Office::load(dir.clone());
+            assert_eq!(o.p.cos_name, "Raggy", "{scenery}");
+            assert_eq!(o.p.wardrobe.names["s01"], "Jo", "{scenery}");
+            assert_eq!(serde_json::to_value(o.snapshot()).unwrap()["scenery"], want, "{scenery}");
+        }
+        assert!(!dir.read_dir().unwrap().any(|e| e.unwrap().file_name().to_string_lossy().contains(".bad-")), "no file was unreadable");
+        std::fs::remove_dir_all(dir).ok();
+    }
+
+    #[test]
+    fn set_scenery_takes_only_the_fixed_lists() {
+        let mut p = Persisted::default();
+        assert_eq!(p.scenery, Scenery::default());
+        assert!(p.scenery.seasonal);
+        assert_eq!(set_scenery(&mut p, true, "gentle", "auto"), Ok(false), "unchanged");
+        for (w, h) in [("storm", "auto"), ("", "auto"), ("Gentle", "auto"), ("gentle", "east"), ("gentle", ""), ("full", "North")] {
+            assert!(set_scenery(&mut p, false, w, h).is_err(), "{w} {h}");
+        }
+        assert_eq!(p.scenery, Scenery::default(), "a refused change changes nothing");
+        assert_eq!(set_scenery(&mut p, true, "off", "auto"), Ok(true));
+        assert_eq!(set_scenery(&mut p, true, "off", "north"), Ok(true));
+        assert_eq!(set_scenery(&mut p, false, "off", "north"), Ok(true));
+        assert_eq!(set_scenery(&mut p, false, "off", "north"), Ok(false));
+        assert_eq!(p.scenery.view(), SceneryView { seasonal: false, weather: "off".into(), hemisphere: "north".into() });
+    }
+
+    #[test]
     fn decor_and_unlocks_load_with_without_and_damaged() {
         let dir = std::env::temp_dir().join(format!("ao-office-{}", uuid::Uuid::new_v4()));
         std::fs::create_dir_all(&dir).unwrap();
@@ -2467,6 +2609,7 @@ mod qa_batch3a {
     /// An office saved by the build before 3A: every field a value, none of decor/unlocked/openAll.
     fn old_office() -> Value {
         let mut v = serde_json::to_value(Persisted::default()).unwrap();
+        v.as_object_mut().unwrap().remove("scenery");
         v["cosName"] = json!("Raggy");
         v["theme"] = json!("midnight");
         v["looks"] = json!({"@you": "s01", "@cos": "crew:s05"});
@@ -2491,6 +2634,7 @@ mod qa_batch3a {
         expected["wardrobe"]["decor"] = json!({});
         expected["game"]["unlocked"] = json!({});
         expected["game"]["openAll"] = json!(false);
+        expected["scenery"] = json!({"seasonal": true, "weather": "gentle", "hemisphere": "auto"});
         assert_eq!(saved, expected);
         assert_eq!(backups(&d), 0);
         std::fs::remove_dir_all(d).ok();
@@ -2684,5 +2828,106 @@ mod qa_batch3a {
         assert_eq!(saved["game"]["streak"], 4);
         assert_eq!(saved["game"]["unlocked"]["future-item"], 9, "an unlock a newer build added is kept");
         std::fs::remove_dir_all(d).ok();
+    }
+}
+
+// ---- Phase 3 batch 3B tests written by QA (Agent 06) ----
+#[cfg(test)]
+mod qa_batch3b {
+    use super::*;
+    use crate::game::{GameMode, extras};
+    use serde_json::json;
+
+    const DAY: i64 = 86_400_000;
+    const HOUR: i64 = 3_600_000;
+    /// Days since 1970-01-01: 2026-12-17 is 20_804 (checked in game.rs's calendar test).
+    const DEC_17_2026: i64 = 20_804;
+
+    fn tmp() -> PathBuf {
+        let d = std::env::temp_dir().join(format!("ao-qa3b-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&d).unwrap();
+        d
+    }
+
+    /// An office saved by the 3A build: decorations, unlocks and Open everything, but no `scenery`.
+    fn office_3a() -> Value {
+        let mut v = serde_json::to_value(Persisted::default()).unwrap();
+        v.as_object_mut().unwrap().remove("scenery");
+        v["cosName"] = json!("Raggy");
+        v["theme"] = json!("dream");
+        v["wardrobe"] = json!({"names": {"crew:s05": "Mina"}, "decor": {"lobby-plant": "item:star-lantern"}});
+        v["game"] = json!({"mode": "off", "milestones": {"debut": 1}, "tour": {}, "visited": [], "welcomed": true, "unlocked": {"gold-record": 5}, "openAll": false});
+        v
+    }
+
+    fn year_end_items() -> Vec<String> {
+        extras().iter().filter(|i| i.unlock == "season:year-end-awards").map(|i| i.id.clone()).collect()
+    }
+
+    #[test]
+    fn a_3a_office_loads_with_the_scenery_defaults_and_saves_only_that_addition() {
+        let d = tmp();
+        let old = office_3a();
+        assert!(old.get("scenery").is_none());
+        std::fs::write(d.join("office.json"), serde_json::to_vec_pretty(&old).unwrap()).unwrap();
+        let o = Office::load(d.clone());
+        assert_eq!(o.p.scenery, Scenery::default());
+        let snap = serde_json::to_value(o.snapshot()).unwrap();
+        assert_eq!(snap["scenery"], json!({"seasonal": true, "weather": "gentle", "hemisphere": "auto"}));
+        o.save();
+        let saved: Value = serde_json::from_slice(&std::fs::read(d.join("office.json")).unwrap()).unwrap();
+        let mut expected = old.clone();
+        expected["scenery"] = json!({"seasonal": true, "weather": "gentle", "hemisphere": "auto"});
+        assert_eq!(saved, expected, "only `scenery` was added");
+        assert!(!d.read_dir().unwrap().any(|e| e.unwrap().file_name().to_string_lossy().contains(".bad-")));
+        std::fs::remove_dir_all(d).ok();
+    }
+
+    #[test]
+    fn scenery_and_arrived_items_survive_a_restart_with_the_game_off() {
+        let d = tmp();
+        std::fs::write(d.join("office.json"), serde_json::to_vec(&office_3a()).unwrap()).unwrap();
+        let mut o = Office::load(d.clone());
+        assert_eq!(o.p.game.mode, GameMode::Off);
+        assert_eq!(set_scenery(&mut o.p, false, "full", "south"), Ok(true));
+        let now = DEC_17_2026 * DAY + 9 * HOUR;
+        assert_eq!(o.p.game.season_arrived("year-end-awards", "2026-12-17", now), Ok(true));
+        o.save();
+        let o = Office::load(d.clone());
+        assert_eq!((o.p.scenery.seasonal, o.p.scenery.weather.as_str(), o.p.scenery.hemisphere.as_str()), (false, "full", "south"));
+        for id in year_end_items() {
+            assert_eq!(o.p.game.unlocked.get(&id), Some(&now), "{id} kept its first date");
+        }
+        assert_eq!(o.p.game.unlocked.get("gold-record"), Some(&5), "earlier unlocks kept");
+        assert!(o.p.game.milestones.len() == 1, "no milestone from arriving");
+        assert_eq!(o.p.wardrobe.decor.get("lobby-plant").map(String::as_str), Some("item:star-lantern"));
+        std::fs::remove_dir_all(d).ok();
+    }
+
+    #[test]
+    fn the_first_and_last_minutes_of_year_end_in_the_farthest_time_zones() {
+        let mut g = crate::game::Game::default();
+        // UTC+14 at 00:30 on 15 Dec local: still 14 Dec 10:30 in UTC.
+        let dec15 = DEC_17_2026 - 2;
+        assert_eq!(g.season_arrived("year-end-awards", "2026-12-15", (dec15 - 1) * DAY + 10 * HOUR + 30 * 60_000), Ok(true));
+        // UTC-12 at 23:59 on 7 Jan local: already 8 Jan 11:59 in UTC.
+        let mut g = crate::game::Game::default();
+        let jan7 = DEC_17_2026 + 21;
+        assert_eq!(g.season_arrived("year-end-awards", "2027-01-07", (jan7 + 1) * DAY + 11 * HOUR + 59 * 60_000), Ok(true));
+        // The local day after the window is refused even though the UTC day is still inside it.
+        let mut g = crate::game::Game::default();
+        assert!(g.season_arrived("year-end-awards", "2027-01-08", jan7 * DAY + 13 * HOUR).is_err());
+        assert!(g.unlocked.is_empty());
+    }
+
+    #[test]
+    fn open_everything_then_arriving_keeps_both() {
+        let mut p = Persisted::default();
+        assert!(p.game.open_all_extras());
+        assert_eq!(p.game.season_arrived("year-end-awards", "2026-12-17", DEC_17_2026 * DAY + 12 * HOUR), Ok(true));
+        assert!(p.game.open_all);
+        let back: Persisted = serde_json::from_value(serde_json::to_value(&p).unwrap()).unwrap();
+        assert!(back.game.open_all);
+        assert_eq!(back.game.unlocked.len(), year_end_items().len());
     }
 }

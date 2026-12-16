@@ -5,6 +5,7 @@ import { Layout, T, tileAt } from "./layout";
 import { type ThemeId, themeDef } from "../themes";
 import { PALETTES } from "../themes/palettes";
 import { CAMPUS_ART, campusEdge, campusFloor, campusTile } from "../campus/art";
+import { type Scene, seasonFloor, seasonProp } from "../campus/season-art";
 
 export const TILE = 16;
 
@@ -100,6 +101,24 @@ export function setTheme(t: ThemeId): boolean {
   Object.assign(P, structuredClone(PALETTES[t]));
   propCache.clear();
   portraits.clear();
+  return true;
+}
+
+// What the campus wears for the time of year (D42): plain until the app says otherwise, and always
+// plain in Summer's dream house. Props and the floor are cached per scene; characters per theme.
+let sceneNow: Scene | null = null;
+/** What the campus wears now: null for the plain campus (seasonal looks off, or Summer). */
+export const currentScene = (): Scene | null => sceneNow;
+/** What every scenery-dressed cache keys on: the theme, the season and the event. */
+export const sceneKey = () => `${theme}|${sceneNow?.season ?? ""}|${sceneNow?.event ?? ""}`;
+
+/** Dresses the campus for a season and event from here on (null: the plain campus). Like setTheme,
+ * says whether anything changed; only a change clears the prop cache, never a frame. */
+export function setScenery(s: Scene | null): boolean {
+  const next = s?.season ? { season: s.season, event: s.event ?? null } : null;
+  if (next?.season === sceneNow?.season && next?.event === sceneNow?.event) return false;
+  sceneNow = next;
+  propCache.clear();
   return true;
 }
 
@@ -333,6 +352,8 @@ export function floorLayer(l: Layout): HTMLCanvasElement {
       g.fillRect(X(p.x) + 1, (p.y + p.h) * TILE - 3, p.w * TILE - 2, 3);
     }
   }
+  // The season's ground (blossom, leaves, snow; paths swept), baked in once per scene: the campus only.
+  if (l.campus && sceneNow) seasonFloor(g, l, sceneNow);
   return c;
 }
 
@@ -588,10 +609,15 @@ const PROP_ART: Record<string, () => Sprite> = {
 };
 const propCache = new Map<string, Sprite>();
 export function propSprite(kind: string): Sprite | null {
+  const cached = propCache.get(kind);
+  if (cached) return cached;
   const art = (theme === "summer" && SUMMER_ART[kind]) || CAMPUS_ART[kind] || PROP_ART[kind];
   if (!art) return null;
-  if (!propCache.has(kind)) propCache.set(kind, outlined(art()));
-  return propCache.get(kind)!;
+  // A season's variant of a plain prop (a blossoming tree, a snow-capped lamp post), if it has one.
+  const dressed = theme !== "summer" && sceneNow ? seasonProp(kind, sceneNow) : null;
+  const s = dressed ?? outlined(art());
+  propCache.set(kind, s);
+  return s;
 }
 
 /** Adds the dark one-pixel outline that gives everything its pixel-game edge. */

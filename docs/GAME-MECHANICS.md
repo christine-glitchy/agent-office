@@ -261,7 +261,7 @@ each field lenient so a damaged entry costs only itself; `Game` keeps unknown fi
 | `wardrobe.decor` | Map spot id → `item:<id>` \| `standee:<charId>` \| `poster:<charId>` \| `plush:<charId>` \| `person:@you`/`@cos`, `{}` | 3A | Not under `game`, so Off never undecorates. No entry = the spot's default prop. Spot ids format-checked (`[a-z0-9-]{1,32}`, ≤ 32 entries). |
 | `game.unlocked` | Map extra id → unix ms, `{}` | 3A (seasonal items 3B) | Only grows; a rebalance never removes an item. |
 | `game.openAll` | bool, `false` | 3A | One-way. |
-| `scenery` (top level) | `{ seasonal: bool = true, weather: "off" \| "gentle" \| "full" = "gentle", hemisphere: "auto" \| "north" \| "south" = "auto" }` | 3B | Independent of the game switch. Field names are proposals for Agents 04/07. |
+| `scenery` (top level) | `{ seasonal: bool = true, weather: "off" \| "gentle" \| "full" = "gentle", hemisphere: "auto" \| "north" \| "south" = "auto" }` | 3B | Independent of the game switch. Built as specified. |
 
 Caps and awards are applied **in the backend** (one `game_event(kind)` command plus hooks inside the
 existing commands), validated against a fixed list of kinds, and saved with the normal debounced save.

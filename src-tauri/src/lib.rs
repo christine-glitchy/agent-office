@@ -1345,6 +1345,33 @@ async fn open_all_extras(sh: State<'_, Shared>) -> Res<()> {
     Ok(())
 }
 
+/// Settings → Seasons and weather: seasonal looks on or off, weather "off", "gentle" or "full",
+/// hemisphere "auto", "north" or "south".
+#[tauri::command]
+async fn set_scenery(sh: State<'_, Shared>, seasonal: bool, weather: String, hemisphere: String) -> Res<()> {
+    let mut o = sh.office.lock().await;
+    if office::set_scenery(&mut o.p, seasonal, &weather, &hemisphere)? {
+        o.save();
+        drop(o);
+        sh.nudge();
+    }
+    Ok(())
+}
+
+/// A seasonal event is on, by the user's local `date` ("YYYY-MM-DD", from the frontend): its
+/// decorations arrive, in any game mode, silently. Says whether anything new arrived.
+#[tauri::command]
+async fn season_arrived(sh: State<'_, Shared>, event: String, date: String) -> Res<bool> {
+    let mut o = sh.office.lock().await;
+    let changed = o.p.game.season_arrived(&event, &date, now_ms())?;
+    if changed {
+        o.save();
+        drop(o);
+        sh.nudge();
+    }
+    Ok(changed)
+}
+
 /// Gives characters to people who don't have one yet; anyone who has one keeps it.
 #[tauri::command]
 async fn assign_looks(sh: State<'_, Shared>, looks: std::collections::HashMap<String, String>) -> Res<()> {
@@ -2243,6 +2270,8 @@ pub fn run() {
             set_character_name,
             set_decor,
             open_all_extras,
+            set_scenery,
+            season_arrived,
             set_game_mode,
             game_event,
             save_attachment,

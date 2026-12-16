@@ -6,7 +6,9 @@ import { FIT, Layout, PITCH, type Rect, RoomBox, ZOOM_LEVELS, fitView, layoutOff
 import { themeDef } from "../themes";
 import { STATUS } from "../themes/status";
 import { type Dept, deptDef, deptsFor } from "../campus/departments";
-import { AMENITY, type CampusLayout, campusLayout } from "../campus/layout";
+import { AMENITY, CT, type CampusLayout, campusLayout } from "../campus/layout";
+import type { Weather } from "../campus/season-art";
+import { drawWeather } from "../campus/weather-art";
 import { type Shown, applyDecor, decorKey, decorNear } from "../campus/decor";
 import { decorSprite, plushSprite, posterSprite } from "../campus/decor-art";
 import { pixelText } from "../campus/font";
@@ -18,7 +20,7 @@ import { NavGrid, navFor } from "./nav";
 import { bulbGlow, emoteSprite, garlandStar, lampGlow, musicNote, plateColours, skyArt, spotlightBeam, tourMark, trophyCaseArt } from "../campus/art";
 import { type AreaId, FIRSTS, STOP_INFO, type StopId, TOUR, earnedCount, isCity, stopsDone } from "../game/achievements";
 import { type PerformSpot, areaAt, caseSpot, performSpots, trophyCases } from "../game/stops";
-import { Dir, Frames, P, SCREEN, TILE, canvas, chairSprite, currentTheme, deskSprite, floorLayer, outlined, propSprite, scene } from "./art";
+import { Dir, Frames, P, SCREEN, TILE, canvas, chairSprite, currentTheme, deskSprite, floorLayer, outlined, propSprite, scene, sceneKey } from "./art";
 
 export type Focus =
   | { kind: "agent"; id: string; name: string }
@@ -78,6 +80,29 @@ let zzzAfter = ZZZ_AFTER_MS;
 /** Preview only: shorten the wait before a zzz (ms). Never called by the app. */
 export function zzzAfterForPreview(ms: number) {
   zzzAfter = Math.max(1, ms);
+}
+
+/**
+ * Preview only (`&bench`): times `n` idle frames of the world on screen with each weather given
+ * (null: none), so the cost of weather can be measured. Never called by the app.
+ */
+let liveWorld: World | null = null;
+export function benchForPreview(kinds: (Weather | null)[], density: "gentle" | "full", n: number): Record<string, number> | null {
+  const w = liveWorld as unknown as { draw(now: number, moving: boolean): void; setWeather: World["setWeather"]; weather: unknown; weatherDrawn: number } | null;
+  if (!w) return null;
+  const was = w.weather as { kind: Weather; density: "gentle" | "full" } | null;
+  const out: Record<string, number> = {};
+  for (const k of kinds) {
+    w.setWeather(k, density);
+    let now = performance.now();
+    for (let i = 0; i < 10; i++) w.draw((now += 250), false);
+    const t0 = performance.now();
+    for (let i = 0; i < n; i++) w.draw((now += 250), false);
+    out[k ?? "none"] = (performance.now() - t0) / n;
+    out[`${k ?? "none"} particles`] = k ? w.weatherDrawn : 0;
+  }
+  w.setWeather(was?.kind ?? null, was?.density ?? null);
+  return out;
 }
 
 class Walker {
@@ -234,6 +259,16 @@ export class World {
   private player = new Walker(framesFor("you"), 7);
   private playerLook = lookId("you");
   private theme = currentTheme();
+  /** The theme, season and event the floor and furniture were last dressed for (D42). */
+  private sceneAt = sceneKey();
+  /** What falls outdoors, and how much (D42); null: nothing, at no cost. */
+  private weather: { kind: Weather; density: "gentle" | "full" } | null = null;
+  /** The open-air tiles (lawn, paths, terrace) as a few rectangles, per layout; and the same in
+   * device px for the view they were last placed for. */
+  private outdoor: { l: Layout; tiles: Rect[] } | null = null;
+  private outdoorView: { l: Layout; s: number; scaled: Rect[]; pool: Rect[]; rects: Rect[] } | null = null;
+  /** Particles in the last frame drawn (for the preview's measurements). */
+  weatherDrawn = 0;
   private depts = new Map<string, Dept>();
   private deptKey = "";
   private signs: NonNullable<Layout["signs"]> = [];
@@ -320,6 +355,7 @@ export class World {
     private ev: WorldEvents,
   ) {
     host.appendChild(this.cv);
+    liveWorld = this;
     this.listen(window, "keydown", (e: KeyboardEvent) => {
       if (isTyping(e.target) || e.metaKey || e.ctrlKey || e.altKey) return;
       const k = e.key.toLowerCase();
@@ -402,6 +438,88 @@ export class World {
     if (this.decorKeyNow() === this.decorAt) return;
     this.furnish();
     this.dirty = true;
+  }
+
+  /**
+   * What falls outdoors, and how much (D42): null for nothing, which costs nothing. Only a change
+   * redraws; weather never asks for frames of its own; it steps with the quiet tick.
+   */
+  setWeather(kind: Weather | null, density: "gentle" | "full" | null) {
+    const next = kind && kind !== "clear" && density ? { kind, density } : null;
+    if (next?.kind === this.weather?.kind && next?.density === this.weather?.density) return;
+    this.weather = next;
+    this.dirty = true;
+  }
+
+  /**
+   * Dresses the campus again if the season or event changed since it was last dressed (App works
+   * the scene out on every snapshot and every 30 s, so a new day is seen even when nothing else
+   * changes). Rebuilds once; the same scene does nothing.
+   */
+  refreshScene() {
+    if (!this.layout || currentTheme() !== this.theme || sceneKey() === this.sceneAt) return;
+    this.rebuild(this.layout);
+    this.dirty = true;
+  }
+
+  /** The open-air tiles of a layout as rectangles: each row's runs of lawn, path and terrace, with
+   * runs that line up row after row merged, so a campus is a few dozen rects. Never inside a
+   * building (their floors are other tiles). */
+  private outdoorTiles(l: Layout): Rect[] {
+    if (this.outdoor?.l === l) return this.outdoor.tiles;
+    const open = (t: number) => t === CT.GRASS || t === CT.PATH || t === CT.DECK;
+    const out: Rect[] = [];
+    let above = new Map<string, Rect>();
+    for (let j = 0; j < l.h; j++) {
+      const row = new Map<string, Rect>();
+      for (let i = 0; i < l.w; ) {
+        if (!open(l.tiles[j * l.w + i])) {
+          i++;
+          continue;
+        }
+        const i0 = i;
+        while (i < l.w && open(l.tiles[j * l.w + i])) i++;
+        const k = `${i0}:${i}`;
+        let r = above.get(k);
+        if (r) r.h++;
+        else out.push((r = { x: i0, y: j, w: i - i0, h: 1 }));
+        row.set(k, r);
+      }
+      above = row;
+    }
+    this.outdoor = { l, tiles: out };
+    return out;
+  }
+
+  /**
+   * The open-air rectangles on screen, in device px, for a view (scale `s`, offset `tx`, `ty`), cut
+   * to the canvas. The rects at the scale are worked out once per layout and scale; the offset only
+   * moves them, into a pool reused frame to frame, so walking and panning allocate nothing.
+   */
+  private outdoorRects(l: Layout, s: number, tx: number, ty: number): Rect[] {
+    if (this.outdoorView?.l !== l || this.outdoorView.s !== s) {
+      const scaled = this.outdoorTiles(l).map((t) => ({ x: Math.round(t.x * TILE * s), y: Math.round(t.y * TILE * s), w: Math.round(t.w * TILE * s), h: Math.round(t.h * TILE * s) }));
+      this.outdoorView = { l, s, scaled, pool: scaled.map(() => ({ x: 0, y: 0, w: 0, h: 0 })), rects: [] };
+    }
+    const v = this.outdoorView;
+    const W = this.cv.width;
+    const H = this.cv.height;
+    v.rects.length = 0;
+    for (let i = 0; i < v.scaled.length; i++) {
+      const t = v.scaled[i];
+      const x0 = Math.max(0, t.x + tx);
+      const y0 = Math.max(0, t.y + ty);
+      const x1 = Math.min(W, t.x + t.w + tx);
+      const y1 = Math.min(H, t.y + t.h + ty);
+      if (x1 <= x0 || y1 <= y0) continue;
+      const r = v.pool[i];
+      r.x = x0;
+      r.y = y0;
+      r.w = x1 - x0;
+      r.h = y1 - y0;
+      v.rects.push(r);
+    }
+    return v.rects;
   }
 
   private decorKeyNow() {
@@ -652,6 +770,7 @@ export class World {
   }
 
   dispose() {
+    if (liveWorld === this) liveWorld = null;
     cancelAnimationFrame(this.raf);
     this.disposers.forEach((d) => d());
     this.cv.remove();
@@ -668,7 +787,9 @@ export class World {
     this.depts = depts;
     this.deptKey = deptKey;
     if (currentTheme() !== this.theme) this.retheme();
-    else if (refurnish && this.layout) this.rebuild(this.layout);
+    // A new season or event (or the seasonal looks switched): the ground and furniture are dressed
+    // again, once. Never per frame: the key only changes with the date or the setting.
+    else if ((refurnish || sceneKey() !== this.sceneAt) && this.layout) this.rebuild(this.layout);
     // Sorted by area so people in the same area sit together.
     const workers = agents
       .filter((a) => a.role === "worker" && rooms.some((r) => r.id === a.roomId))
@@ -862,6 +983,7 @@ export class World {
     // A theme's dressing keeps every room, desk and door, and changes what stands around them.
     const look = this.theme ? themeDef(this.theme).dress(l, this.depts) : l;
     this.signs = look.signs ?? [];
+    this.sceneAt = sceneKey();
     this.floor = floorLayer(look);
     if (furnished !== currentTheme()) {
       DESK = outlined(deskSprite());
@@ -1606,6 +1728,15 @@ export class World {
     // The star garland: still, whatever the motion setting.
     if (this.garland) g.drawImage(this.garland.img, this.garland.x, this.garland.y);
     if (this.show) this.showLights(g, Math.round(wx(this.player.x)), Math.round(this.player.y * TILE), now);
+    // Weather (D42): over the open air only, over the props and people and under every plate, tag,
+    // badge, bubble and emote below. It steps four times a second on whatever frames are drawn
+    // anyway and never asks for more; a still frame at half density under Reduce Motion.
+    if (this.weather && l.campus) {
+      g.setTransform(1, 0, 0, 1, 0, 0);
+      // The same setting at every zoom (D45: no thinning at the fit): the art spreads particles by
+      // outdoor area under a hard cap (60 Gentle, 150 Full).
+      this.weatherDrawn = drawWeather(g, this.weather.kind, this.outdoorRects(l, s, tx, ty), s, Math.floor(this.clock(now) / 250), this.weather.density, this.calm);
+    }
 
     // Screen-space labels on top, at full resolution.
     g.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);

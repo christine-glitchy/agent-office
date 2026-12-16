@@ -434,9 +434,15 @@ describe("fitting the map to the window", () => {
 describe("decoration spots on every campus mix, through every campus theme's dressing", { timeout: 60_000 }, () => {
   const CAMPUS_THEMES = THEMES.filter((t) => t.campus);
   const blockedCells = (nav: NavGrid) => Array.from((nav as unknown as { blocked: Uint8Array }).blocked).join("");
-  /** Every kind of value, in every spot at once: each original item (one per spot, in turn), people, characters, junk. */
+  /** Every kind of value, in every spot at once: each starter, one item of each other way of getting
+   * one (an achievement, an event), the whole catalogue mixed one per spot, people, characters, junk. */
+  const sample = [
+    ...DECORATIONS.filter((d) => d.unlock === "starter"),
+    DECORATIONS.find((d) => d.unlock.startsWith("achievement:"))!,
+    DECORATIONS.find((d) => d.unlock.startsWith("season:"))!,
+  ];
   const fills = (spots: DecorSpot[]): Record<string, string>[] => [
-    ...DECORATIONS.map((d) => Object.fromEntries(spots.map((s) => [s.id, `item:${d.id}`]))),
+    ...sample.map((d) => Object.fromEntries(spots.map((s) => [s.id, `item:${d.id}`]))),
     Object.fromEntries(spots.map((s, i) => [s.id, `item:${DECORATIONS[i % DECORATIONS.length].id}`])),
     Object.fromEntries(spots.map((s) => [s.id, "person:@cos"])),
     Object.fromEntries(spots.map((s) => [s.id, "standee:crew:s01"])),

@@ -2,15 +2,15 @@
 // Characters → Places. "As it was" (the spot's own prop), the original decorations (unearned ones
 // faded, with how to earn them), and "A character…": a standee, poster or plush of anyone.
 
-import { useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Snapshot, api } from "../api";
-import { DECORATIONS, type Extra, SPOTS, available, listed, resolve, spotInfo, whereIs } from "../campus/decor";
+import { DECORATIONS, type Extra, SPOTS, available, howToGet, listed, resolve, seasonal, spotInfo, whereIs } from "../campus/decor";
 import { decorSprite, plushSprite } from "../campus/decor-art";
 import { canvas, currentTheme, propSprite } from "../office/art";
 import { portraitFor } from "../characters/looks";
 import { type Character, character, charactersVersion, collections, displayName, hasPack, onCharacters, spriteFrames, spriteFull, spritePortrait } from "../characters/registry";
 import { themeDef } from "../themes";
-import { Dialog } from "./Dialog";
+import { Dialog, addEscapeStep } from "./Dialog";
 
 type Pic = { src: string; w: number; h: number } | null;
 
@@ -129,19 +129,33 @@ export function DecorPicker({ snap, spot, onStep }: { snap: Snapshot; spot: stri
   const charsRef = useRef(chars);
   charsRef.current = chars;
 
-  // Escape while choosing a character goes back a step, not out of the picker. Registered before
-  // the dialog's own Escape (layout effects run first).
-  useLayoutEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key !== "Escape" || !charsRef.current) return;
-      e.stopImmediatePropagation();
-      e.preventDefault();
-      setChars(null);
-      onStep?.(false);
-    };
-    window.addEventListener("keydown", onKey, true);
-    return () => window.removeEventListener("keydown", onKey, true);
-  }, [onStep]);
+  const stepOnRef = useRef(onStep);
+  stepOnRef.current = onStep;
+  // Escape while choosing a character goes back a step, not out of the picker: the card asks its
+  // steps first (whenever this mounted, even inside an already open gallery).
+  useEffect(
+    () =>
+      addEscapeStep(() => {
+        if (!charsRef.current) return false;
+        setChars(null);
+        stepOnRef.current?.(false);
+        return true;
+      }),
+    [],
+  );
+
+  // Focus follows the step: into the character step's first control when it opens (the card you
+  // clicked has gone), and back onto "A character…" when it closes.
+  const stepRef = useRef<HTMLDivElement>(null);
+  const charCardRef = useRef<HTMLButtonElement>(null);
+  const wasChoosing = useRef(false);
+  useEffect(() => {
+    const choosing = chars !== null;
+    if (choosing === wasChoosing.current) return;
+    wasChoosing.current = choosing;
+    if (choosing) (stepRef.current?.querySelector<HTMLButtonElement>('button[aria-pressed="true"]') ?? stepRef.current?.querySelector("button"))?.focus();
+    else charCardRef.current?.focus();
+  }, [chars]);
 
   if (!info) return <p className="warn">This spot isn't on the campus any more.</p>;
   const now = shownAt(spot, snap);
@@ -171,7 +185,7 @@ export function DecorPicker({ snap, spot, onStep }: { snap: Snapshot; spot: stri
     const here = current === value;
     const from = whereIs(decor, value);
     const elsewhere = open && !here && from && from !== spot ? from : null;
-    const line = !open ? `☆ Earn it: ${d.earn ?? "keep playing"}` : here ? "Here now" : elsewhere ? `In ${spotName(elsewhere)} · moves here` : " ";
+    const line = !open ? `☆ ${howToGet(d)}` : here ? "Here now" : elsewhere ? `In ${spotName(elsewhere)} · moves here` : " ";
     return (
       <button
         key={d.id}
@@ -179,8 +193,8 @@ export function DecorPicker({ snap, spot, onStep }: { snap: Snapshot; spot: stri
         aria-pressed={here}
         aria-disabled={!open || undefined}
         aria-busy={busy === value || undefined}
-        aria-label={`${d.name}. ${open ? (here ? "Here now" : elsewhere ? `In ${spotName(elsewhere)}, moves here` : "Place it here") : `Not yet earned. Earn it: ${d.earn ?? ""}`}`}
-        onClick={() => (open ? !here && place(value, `the ${d.name.toLowerCase()}`) : setStatus(`Not yet earned. Earn it: ${d.earn ?? "keep playing"}.`))}
+        aria-label={`${d.name}. ${open ? (here ? "Here now" : elsewhere ? `In ${spotName(elsewhere)}, moves here` : "Place it here") : `${seasonal(d) ? "Not here yet" : "Not yet earned"}. ${howToGet(d)}`}`}
+        onClick={() => (open ? !here && place(value, `the ${d.name.toLowerCase()}`) : setStatus(`${seasonal(d) ? "Not here yet" : "Not yet earned"}. ${howToGet(d)}.`))}
       >
         <span className="chars-figure decor-figure">
           <Thumb p={pic(value, () => decorSprite(d.id)?.img)} box={88} faded={!open} />
@@ -225,7 +239,7 @@ export function DecorPicker({ snap, spot, onStep }: { snap: Snapshot; spot: stri
 
       {chars ? (
         <>
-          <div className="chars-toolbar">
+          <div className="chars-toolbar" ref={stepRef}>
             <div className="seg" role="group" aria-label="Kind of decoration">
               {KINDS.map((k) => (
                 <button key={k.id} aria-pressed={chars === k.id} onClick={() => setChars(k.id)}>
@@ -270,6 +284,7 @@ export function DecorPicker({ snap, spot, onStep }: { snap: Snapshot; spot: stri
               <span className="quiet">{current === null ? "Here now" : (def?.label ?? " ")}</span>
             </button>
             <button
+              ref={charCardRef}
               className="chars-card decor-card"
               aria-pressed={!!charValue}
               onClick={() => {

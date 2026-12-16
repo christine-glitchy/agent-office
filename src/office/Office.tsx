@@ -3,6 +3,8 @@ import { Snapshot, api } from "../api";
 import { deptsFor } from "../campus/departments";
 import type { AreaId, StopId } from "../game/achievements";
 import { fullLineUp } from "../game/stops";
+import { seasonArrivals } from "../campus/season";
+import type { Outlook } from "./weather";
 import { themeDef } from "../themes";
 import { Focus, World } from "./world";
 
@@ -20,6 +22,7 @@ export function Office({
   selected,
   travel,
   cosState,
+  look,
   dialogOpen,
   onWorld,
   onOpenAgent,
@@ -34,6 +37,8 @@ export function Office({
   selected: string | null;
   travel: { id: string; n: number } | null;
   cosState: "idle" | "busy" | "asking" | "brief";
+  /** The season, event and weather now (App works it out from the date and Settings). */
+  look: Outlook;
   dialogOpen: boolean;
   onWorld: (w: World) => void;
   onOpenAgent: (id: string) => void;
@@ -110,6 +115,26 @@ export function Office({
   useEffect(() => {
     if (travel) world.current?.goTo(travel.id);
   }, [travel]);
+
+  // A new season or event (a new day, even with no new snapshot): the campus dresses again, once.
+  useEffect(() => {
+    world.current?.refreshScene();
+  }, [look.scene?.season, look.scene?.event]);
+
+  // What falls outdoors; only a change redraws.
+  useEffect(() => {
+    world.current?.setWeather(look.weather, look.density);
+  }, [look.weather, look.density]);
+
+  // An event's decorations arrive the first time the app is open during it (D44): in every game
+  // mode and every theme, silently (no toast). Asked once per event a session; the backend checks
+  // the date. A failure only means they arrive next time, so it's logged rather than shown.
+  const arrivals = useRef(
+    seasonArrivals((ev, date) => {
+      api.seasonArrived(ev, date).catch((e) => console.warn(`Couldn't bring in the ${ev} decorations; they'll come next time:`, e));
+    }),
+  );
+  useEffect(() => arrivals.current(look.event, look.date, game), [look.event, look.date, game]);
 
   useEffect(() => {
     world.current?.setGame(game);

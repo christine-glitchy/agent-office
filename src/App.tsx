@@ -2,7 +2,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { listen } from "@tauri-apps/api/event";
 import { Screen, Snapshot, api, hostName, isBusy } from "./api";
 import { Office } from "./office/Office";
-import { setTheme } from "./office/art";
+import { setScenery, setTheme } from "./office/art";
+import { outlook } from "./office/weather";
 import { themeDef } from "./themes";
 import "./themes/themes.css";
 import "./characters/characters.css";
@@ -174,6 +175,11 @@ export default function App() {
   // Before anything draws: the campus and every portrait wear the theme you picked.
   const theme = themeDef(snap.theme).id;
   setTheme(theme);
+  // And what it wears for the time of year (D42), from today's date: the campus themes only. Worked
+  // out on every render, so on each snapshot that changes and every 30 s (the `now` tick above), and
+  // a new day or season is picked up even in an idle office; only a change redraws anything.
+  const look = outlook(snap.scenery, themeDef(theme).campus);
+  setScenery(look.scene);
   setLooks(snap.looks);
   // The names you gave characters.
   setCharacterNames(snap.wardrobe?.names);
@@ -196,6 +202,7 @@ export default function App() {
         selected={agent?.id ?? (open?.kind === "cos" ? (cosAgent?.id ?? null) : null)}
         travel={travel}
         cosState={cosState}
+        look={look}
         dialogOpen={!!open || !!terminal}
         onWorld={(w) => {
           world.current = w;
@@ -323,7 +330,7 @@ export default function App() {
       {open?.kind === "addroom" && (
         <AddRoomDialog host={host} dept={open.dept} onAdded={(path) => open.dept && setFiling({ path, dept: open.dept, at: Date.now() })} onClose={close} />
       )}
-      {open?.kind === "settings" && <SettingsDialog setup={snap.setup} theme={theme} gameMode={snap.game?.mode ?? null} openAll={!!snap.game?.openAll} onClose={close} />}
+      {open?.kind === "settings" && <SettingsDialog setup={snap.setup} theme={theme} scenery={snap.scenery} gameMode={snap.game?.mode ?? null} openAll={!!snap.game?.openAll} onClose={close} />}
       {open?.kind === "staff" && (
         <StaffCard
           id={open.id}

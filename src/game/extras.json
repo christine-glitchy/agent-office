@@ -1,15 +1,151 @@
 {
   "format": 1,
   "items": [
-    { "id": "star-lantern", "kind": "decoration", "name": "Star lantern", "unlock": "starter" },
-    { "id": "plush-pile", "kind": "decoration", "name": "Plush pile", "unlock": "starter" },
-    { "id": "flower-planter", "kind": "decoration", "name": "Flower planter", "unlock": "starter" },
-    { "id": "balloon-bunch", "kind": "decoration", "name": "Balloon bunch", "unlock": "starter" },
-    { "id": "lightstick-vase", "kind": "decoration", "name": "Lightstick vase", "unlock": "starter" },
-    { "id": "cloud-lamp", "kind": "decoration", "name": "Cloud lamp", "unlock": "starter" },
-    { "id": "mirror-ball", "kind": "decoration", "name": "Mirror ball", "unlock": "achievement:tour-fan-meeting", "earn": "Play a show at the lounge karaoke" },
-    { "id": "gold-record", "kind": "decoration", "name": "Gold record display", "unlock": "achievement:tour-recording", "earn": "Play a show in a vocal booth" },
-    { "id": "fountain", "kind": "decoration", "name": "Terrace fountain", "unlock": "achievement:open-house", "earn": "Step into all seven areas (Open house)" },
-    { "id": "tour-banner", "kind": "decoration", "name": "World-tour banner", "unlock": "achievement:world-tour", "earn": "Play all five stops in all four cities (World tour)" }
+    {
+      "id": "star-lantern",
+      "kind": "decoration",
+      "name": "Star lantern",
+      "unlock": "starter"
+    },
+    {
+      "id": "plush-pile",
+      "kind": "decoration",
+      "name": "Plush pile",
+      "unlock": "starter"
+    },
+    {
+      "id": "flower-planter",
+      "kind": "decoration",
+      "name": "Flower planter",
+      "unlock": "starter"
+    },
+    {
+      "id": "balloon-bunch",
+      "kind": "decoration",
+      "name": "Balloon bunch",
+      "unlock": "starter"
+    },
+    {
+      "id": "lightstick-vase",
+      "kind": "decoration",
+      "name": "Lightstick vase",
+      "unlock": "starter"
+    },
+    {
+      "id": "cloud-lamp",
+      "kind": "decoration",
+      "name": "Cloud lamp",
+      "unlock": "starter"
+    },
+    {
+      "id": "mirror-ball",
+      "kind": "decoration",
+      "name": "Mirror ball",
+      "unlock": "achievement:tour-fan-meeting",
+      "earn": "Play a show at the lounge karaoke"
+    },
+    {
+      "id": "gold-record",
+      "kind": "decoration",
+      "name": "Gold record display",
+      "unlock": "achievement:tour-recording",
+      "earn": "Play a show in a vocal booth"
+    },
+    {
+      "id": "fountain",
+      "kind": "decoration",
+      "name": "Terrace fountain",
+      "unlock": "achievement:open-house",
+      "earn": "Step into all seven areas (Open house)"
+    },
+    {
+      "id": "tour-banner",
+      "kind": "decoration",
+      "name": "World-tour banner",
+      "unlock": "achievement:world-tour",
+      "earn": "Play all five stops in all four cities (World tour)"
+    },
+    {
+      "id": "trophy-display",
+      "kind": "decoration",
+      "name": "Award trophy display",
+      "unlock": "season:year-end-awards",
+      "earn": "Arrives with the Year-End Awards (from 15 Dec)"
+    },
+    {
+      "id": "gold-garland",
+      "kind": "decoration",
+      "name": "Gold garland",
+      "unlock": "season:year-end-awards",
+      "earn": "Arrives with the Year-End Awards (from 15 Dec)"
+    },
+    {
+      "id": "letter-board",
+      "kind": "decoration",
+      "name": "Fan-letter board",
+      "unlock": "season:fan-love-week",
+      "earn": "Arrives with Fan Love Week (from 8 Feb)"
+    },
+    {
+      "id": "heart-lightstick",
+      "kind": "decoration",
+      "name": "Heart lightstick",
+      "unlock": "season:fan-love-week",
+      "earn": "Arrives with Fan Love Week (from 8 Feb)"
+    },
+    {
+      "id": "festival-lantern",
+      "kind": "decoration",
+      "name": "Festival lantern",
+      "unlock": "season:campus-festival",
+      "earn": "Arrives with the Campus Festival (from 15 May)"
+    },
+    {
+      "id": "stall-sign",
+      "kind": "decoration",
+      "name": "Food-stall sign",
+      "unlock": "season:campus-festival",
+      "earn": "Arrives with the Campus Festival (from 15 May)"
+    },
+    {
+      "id": "pumpkin-lantern",
+      "kind": "decoration",
+      "name": "Pumpkin lantern",
+      "unlock": "season:costume-party",
+      "earn": "Arrives with the Costume Party (from 24 Oct)"
+    },
+    {
+      "id": "costume-rack",
+      "kind": "decoration",
+      "name": "Costume rack",
+      "unlock": "season:costume-party",
+      "earn": "Arrives with the Costume Party (from 24 Oct)"
+    }
+  ],
+  "events": [
+    {
+      "id": "year-end-awards",
+      "name": "Year-End Awards",
+      "from": "12-15",
+      "to": "01-07"
+    },
+    {
+      "id": "fan-love-week",
+      "name": "Fan Love Week",
+      "from": "02-08",
+      "to": "02-21"
+    },
+    {
+      "id": "campus-festival",
+      "name": "Campus Festival",
+      "from": "05-15",
+      "to": "05-31"
+    },
+    {
+      "id": "costume-party",
+      "name": "Costume Party",
+      "from": "10-24",
+      "to": "11-07"
+    }
   ]
 }

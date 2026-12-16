@@ -61,6 +61,13 @@ extra`). An unreadable file is backed up to `office.json.bad-<unix ms>` before d
 saving is suspended for the session if that backup fails. Decorations and unlocks: commands
 `set_decor` and `open_all_extras`; the shared catalogue `src/game/extras.json` is read by Rust
 (`include_str!`) and TypeScript.
+**(IDOLVERSE, batch 3B)** `scenery` (lenient, own `extra`) holds seasonal looks, weather and
+hemisphere; commands `set_scenery` and `season_arrived(event, date)` (grants an event's items once,
+in every game mode, silently; the date must be inside the event window and within 36 h of now).
+Seasons and weather are worked out offline in the frontend (`src/campus/season.ts`,
+`src/office/weather.ts`, deterministic per local day); art in `season-art.ts` and `weather-art.ts`.
+The scene keys the prop cache; weather draws outdoors only, under every status layer, and never
+raises the quiet redraw rate.
 
 ## Constraints
 

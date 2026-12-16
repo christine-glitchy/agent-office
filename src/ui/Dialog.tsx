@@ -24,6 +24,26 @@ export function Ornament({ kind }: { kind?: OrnamentKind }) {
 }
 
 /** The card you get when you talk to someone: a game-style dialog, every one in the same place. */
+/** Steps inside a card that Escape should undo before the card closes (the decoration picker's
+ * "A character…" step), newest last. Each says whether it took the Escape. Kept here rather than in
+ * each step's own key listener, so the order doesn't depend on which mounted first. */
+const escapeSteps: (() => boolean)[] = [];
+
+/** Registers a step-back for Escape; returns the function that removes it. */
+export function addEscapeStep(back: () => boolean): () => void {
+  escapeSteps.push(back);
+  return () => {
+    const i = escapeSteps.lastIndexOf(back);
+    if (i >= 0) escapeSteps.splice(i, 1);
+  };
+}
+
+/** Escape inside a card: the newest step that's open goes back. Says whether one did. */
+export function escapeStep(): boolean {
+  for (let i = escapeSteps.length - 1; i >= 0; i--) if (escapeSteps[i]()) return true;
+  return false;
+}
+
 export function Dialog({
   label,
   wide,
@@ -54,9 +74,14 @@ export function Dialog({
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
+        // Already taken (by a step inside, or a card over this one).
+        if (e.defaultPrevented) return;
         // Escape closes an open skill list first, not the whole card.
         if (document.querySelector(".slash-menu, .more-menu")) return;
         e.stopPropagation();
+        e.preventDefault();
+        // A step inside the card goes back first, however late it mounted.
+        if (escapeStep()) return;
         onClose();
       }
     };

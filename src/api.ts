@@ -243,6 +243,17 @@ export interface Snapshot {
   game: GameView;
   /** What you've done to characters: the names you gave them. */
   wardrobe: Wardrobe;
+  /** Settings → Seasons and weather. */
+  scenery: Scenery;
+}
+
+/** Settings → Seasons and weather. Defaults: seasonal on, weather "gentle", hemisphere "auto". */
+export interface Scenery {
+  /** Seasonal looks on the campus (blossom, leaves, snow). */
+  seasonal: boolean;
+  weather: "off" | "gentle" | "full";
+  /** "auto" follows the Mac's time zone. */
+  hemisphere: "auto" | "north" | "south";
 }
 
 /** Everything about characters that's yours rather than a pack's (later: companions, accessories, decor). */
@@ -408,6 +419,15 @@ export const api = {
   setDecor: (slot: string, value: string | null) => invoke<void>("set_decor", { slot, value }),
   /** "Open everything": one-way and idempotent. */
   openAllExtras: () => invoke<void>("open_all_extras"),
+  /** Settings → Seasons and weather. Values off the fixed lists are refused. */
+  setScenery: (seasonal: boolean, weather: Scenery["weather"], hemisphere: Scenery["hemisphere"]) =>
+    invoke<void>("set_scenery", { seasonal, weather, hemisphere }),
+  /**
+   * A seasonal event (an `events` id in extras.json) is on, by the user's LOCAL date "YYYY-MM-DD".
+   * Its items join `game.unlocked` in any game mode, silently. Refused if the date isn't in the
+   * event's window or isn't today (±36 h of UTC). Resolves true if anything new arrived.
+   */
+  seasonArrived: (event: string, date: string) => invoke<boolean>("season_arrived", { event, date }),
 };
 
 /** Time until a limit resets, short: "37m", "3h", "2d". */

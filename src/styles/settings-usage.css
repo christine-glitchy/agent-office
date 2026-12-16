@@ -788,3 +788,19 @@ blockquote .link-more {
   gap: var(--s-3);
 }
 
+
+/* Seasons and weather: a label beside each choice. */
+.setting-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: var(--s-4);
+}
+
+.setting-row > span {
+  min-width: 8.5em;
+  margin-bottom: var(--s-3);
+  font-size: var(--t-md);
+  font-weight: var(--w-semi);
+  color: var(--ink);
+}

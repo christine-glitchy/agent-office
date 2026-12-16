@@ -174,10 +174,19 @@ describe("decoration art (batch 3A)", () => {
     expect(statusSafe("#2a2433")).toEqual([]);
   });
 
-  it("the catalogue has the ten decorations this art draws", () => {
-    expect(ITEMS.sort()).toEqual(
-      ["balloon-bunch", "cloud-lamp", "flower-planter", "fountain", "gold-record", "lightstick-vase", "mirror-ball", "plush-pile", "star-lantern", "tour-banner"].sort(),
+  it("the catalogue has the eighteen decorations this art draws (ten from 3A, eight seasonal from 3B)", () => {
+    expect([...ITEMS].sort()).toEqual(
+      [
+        "balloon-bunch", "cloud-lamp", "flower-planter", "fountain", "gold-record", "lightstick-vase", "mirror-ball", "plush-pile", "star-lantern", "tour-banner",
+        "trophy-display", "gold-garland", "letter-board", "heart-lightstick", "festival-lantern", "stall-sign", "pumpkin-lantern", "costume-rack",
+      ].sort(),
     );
+  });
+
+  it("no two catalogue items look the same (each seasonal item is its own drawing)", () => {
+    office.setTheme("dream");
+    const looks = new Set(ITEMS.map((id) => pixels(decor.decorSprite(id)!.img).join("|")));
+    expect(looks.size).toBe(ITEMS.length);
   });
 
   for (const t of THEMES) {
